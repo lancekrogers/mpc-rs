@@ -2,6 +2,7 @@
 
 pub mod chop;
 pub mod dsp;
+pub mod export;
 pub mod fx;
 pub mod kit;
 pub mod levels;
@@ -17,6 +18,7 @@ pub mod sample_edit;
 pub mod sample_file;
 pub mod seq;
 pub mod seqedit;
+pub mod song;
 pub mod stretch;
 pub mod take;
 pub mod timing;

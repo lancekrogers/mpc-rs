@@ -340,6 +340,9 @@ impl Seq {
         self.hold_fresh();
         std::mem::swap(&mut self.live_last, &mut self.live_now);
         self.live_now.clear();
+        if self.song_step() {
+            return self.end_at(frame);
+        }
         let next = match self.queued.take() {
             Some(q) => q,
             None if self.once => return self.end_at(frame),
@@ -367,6 +370,7 @@ impl Seq {
         self.finish_held(frame);
         self.playing = false;
         self.recording = false;
+        self.song_pos = None;
         self.pos = 0.0;
         false
     }

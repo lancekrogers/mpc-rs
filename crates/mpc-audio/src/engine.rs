@@ -66,6 +66,12 @@ pub enum Command {
         seen: Option<u64>,
     },
     Warps(Box<WarpSet>),
+    /// PLAY in Song: the song from entry `from`, over and over.
+    PlaySong {
+        from: usize,
+    },
+    /// The song list, edited by the app.
+    Song(Vec<usize>),
     Levels {
         full: bool,
         sixteen: SixteenLevels,
@@ -97,6 +103,7 @@ pub enum Trash {
     Sequence(Box<SeqData>),
     Warps(Box<WarpSet>),
     Config(Box<SeqConfig>),
+    Song(Vec<usize>),
 }
 
 /// Transport as last rendered.
@@ -135,6 +142,7 @@ pub struct Status {
     leaked: AtomicU64,
     warp_misses: AtomicU64,
     rec_offset: AtomicU32,
+    song_pos: AtomicI64,
 }
 
 impl Status {
@@ -177,6 +185,11 @@ impl Status {
     /// Frames live hits are stamped earlier by, from the output latency.
     pub fn rec_offset(&self) -> u32 {
         self.rec_offset.load(Ordering::Relaxed)
+    }
+    /// The song entry playing, while a song plays.
+    pub fn song_pos(&self) -> Option<usize> {
+        let p = self.song_pos.load(Ordering::Relaxed);
+        (p >= 0).then_some(p as usize)
     }
     pub fn transport(&self) -> Transport {
         let f = |a: &AtomicU64| f64::from_bits(a.load(Ordering::Relaxed));
@@ -373,6 +386,11 @@ impl Engine {
                 p.mixer_mut()
                     .set_slices(pad as usize, &points[..count as usize]);
             }
+            Command::PlaySong { from } => p.play_song(from, false),
+            Command::Song(song) => {
+                let old = p.set_song(song);
+                self.discard(Trash::Song(old));
+            }
         }
     }
 
@@ -430,6 +448,8 @@ impl Engine {
         s.tick.store(t.tick.to_bits(), r);
         s.length.store(t.length.to_bits(), r);
         s.bpm.store(t.bpm.to_bits(), r);
+        let song_pos = self.player.seq().song_pos();
+        s.song_pos.store(song_pos.map_or(-1, |p| p as i64), r);
         s.not_recorded.store(self.player.seq().dropped(), r);
         s.warp_misses.store(self.player.mixer().warp_misses(), r);
         s.active_voices
