@@ -12,7 +12,7 @@ use crate::kit::Kit;
 use crate::mixer::BLOCK;
 use crate::params::js_round;
 use crate::player::Player;
-use crate::project::{Chop, Metronome, Pad, Project};
+use crate::project::{Metronome, Project};
 use crate::timing::{ticks_per_bar, ticks_per_frame};
 
 /// -96 dBFS: below this the tail counts as silence.
@@ -157,15 +157,6 @@ pub fn resample_name(index: usize) -> String {
     format!("resample-seq{}", index + 1)
 }
 
-/// The pad fields a resample (or any fresh take) resets: the whole sample, no chop. The
-/// caller then sets the pad's sample to the new library entry.
-pub fn fresh_patch(pad: &mut Pad) {
-    pad.params.start = 0.0;
-    pad.params.end = 1.0;
-    pad.params.loop_point = 0.0;
-    pad.chop = Chop::default();
-}
-
 /// Stereo float audio as a 24-bit PCM WAV, byte for byte as term-mpc's `encodeWav24`.
 pub fn encode_wav24(l: &[f32], r: &[f32], rate: u32) -> Vec<u8> {
     let frames = l.len().min(r.len());
@@ -214,7 +205,7 @@ fn file_base(name: &str, fallback: &str) -> String {
     let mut out = String::new();
     let mut run = false;
     for c in name
-        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
         .chars()
     {
         if ok(c) {
@@ -325,18 +316,6 @@ pub fn export_song(
         rate,
         progress,
     )
-}
-
-/// Saves audio as a new sample WAV (`fallback` name "sample"), as a take or resample is
-/// saved. Returns the path.
-pub fn save_sample(
-    dir: &Path,
-    name: &str,
-    l: &[f32],
-    r: &[f32],
-    rate: u32,
-) -> Result<PathBuf, ExportError> {
-    write_new(dir, name, "sample", &encode_wav24(l, r, rate))
 }
 
 #[cfg(test)]

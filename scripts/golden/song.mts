@@ -144,7 +144,7 @@ function edits() {
   joins.push({ name: "long", project: long });
   const empty = newProject("empty");
   joins.push({ name: "empty", project: empty });
-  const names = ["My Song/1", "  a\u00e9\u{1f941}b//c  ", "...", "..x.y", "", "\ufeffz", "z".repeat(80), "a:*?b"];
+  const names = ["My Song/1", "  a\u00e9\u{1f941}b//c  ", "...", "..x.y", "", "\ufeffz", "z".repeat(80), "a:*?b", "\u0085x\u0085", "\u2028 y\u3000"];
   const blank = join(scratch, "names");
   mkdirSync(blank, { recursive: true });
   return {
