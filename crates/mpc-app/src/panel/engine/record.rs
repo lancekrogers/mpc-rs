@@ -342,12 +342,7 @@ pub fn recall(m: &mut EngineModel) {
 
 /// Points sampling at the project: long takes into its `samples/`, its saved channels.
 pub fn attach(m: &mut EngineModel) {
-    let samples = m
-        .session
-        .dir
-        .as_ref()
-        .filter(|d| mpc_core::project::lock_holder(d).is_none())
-        .map(|d| d.join("samples"));
+    let samples = m.session.writable_dir().map(|d| d.join("samples"));
     let channels = saved_channels(m);
     let Some(s) = m.sampling.as_mut() else {
         return;

@@ -8,10 +8,12 @@ mod midi;
 mod pads;
 mod project;
 mod record;
+mod safety;
 mod sample;
 mod screens;
 mod seq;
 mod song;
+mod term_mpc;
 mod transport;
 
 use crate::panel::gfx;

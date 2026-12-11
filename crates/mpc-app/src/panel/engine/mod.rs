@@ -156,12 +156,9 @@ impl EngineModel {
 
     /// Takes a crash left half written in the project's `samples/`, kept as WAVs.
     fn recover_takes(&mut self) {
-        let Some(dir) = self.session.dir.clone() else {
+        let Some(dir) = self.session.writable_dir() else {
             return;
         };
-        if mpc_core::project::lock_holder(&dir).is_some() {
-            return;
-        }
         if let Some(last) = crate::capture::recover_takes(&dir.join("samples")).pop() {
             self.say(last);
         }
@@ -346,6 +343,8 @@ impl EngineModel {
     fn replace_session(&mut self, session: Session, kit: Kit) {
         self.closing();
         self.send([Command::Stop, Command::StopAll]);
+        let mut session = session;
+        session.read_only = self.session.read_only;
         let old = std::mem::replace(&mut self.session, session);
         self.kit = kit;
         self.deck = Deck::default();
@@ -435,7 +434,7 @@ impl EngineModel {
             return;
         }
         self.dirty_since = None;
-        if self.session.dir.is_none() {
+        if self.session.dir.is_none() || self.session.read_only {
             return;
         }
         let keep = self.session.message.clone();
@@ -454,7 +453,7 @@ impl EngineModel {
 
     /// The app is closing: save what changed into the project folder.
     pub fn closing(&mut self) {
-        if self.session.dirty && self.session.dir.is_some() {
+        if self.session.dirty && self.session.dir.is_some() && !self.session.read_only {
             let _ = self.session.save();
         }
     }
@@ -475,6 +474,25 @@ impl PanelModel for EngineModel {
 
     fn view(&self) -> PanelView {
         view::build(self)
+    }
+
+    fn setting(&self, key: &str) -> Option<serde_json::Value> {
+        self.session.project.app.as_ref()?.get(key).cloned()
+    }
+
+    fn set_setting(&mut self, key: &str, value: Option<serde_json::Value>) {
+        let app = self
+            .session
+            .project
+            .app
+            .get_or_insert_with(Default::default);
+        let changed = match value {
+            Some(v) => app.insert(key.into(), v.clone()) != Some(v),
+            None => app.remove(key).is_some(),
+        };
+        if changed && self.session.writable_dir().is_some() {
+            self.session.dirty = true;
+        }
     }
 
     fn act(&mut self, action: PanelAction) {

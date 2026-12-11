@@ -22,12 +22,14 @@ use mpc_core::record::RecConfig;
 use session::Session;
 
 const USAGE: &str =
-    "usage: mpc-rs [--project <dir> | --kit <dir>] [--simple | --probe] [--buffer <frames>]
+    "usage: mpc-rs [--project <dir> [--read-only] | --kit <dir>] [--simple | --probe] [--buffer <frames>]
               [--fullscreen] [--touch window|direct|auto] [--touch-device <path>]
               [--input <name|default|index> | --input list]
        mpc-rs --panel-demo [--fullscreen]
 
-  --project <dir>    open a term-mpc project folder and save into it (created on first save)
+  --project <dir>    open a term-mpc project folder and save into it (created on first save);
+                     changes are saved by themselves, without asking
+  --read-only        write nothing: no saves, takes, exports or imports
   --kit <dir>        play a folder with a term-mpc project.json, or a folder of WAVs (not saved)
   --panel            the full panel (the default)
   --simple           the simple pad grid with a transport bar instead of the panel
@@ -36,7 +38,8 @@ const USAGE: &str =
   --buffer <frames>  requested audio buffer (default 256; the device default if refused)
   --fullscreen       start fullscreen
   --touch <mode>     window: touches from the window only; direct: also read the touchscreen
-                     itself (Linux, needs the input group); auto (default): direct when possible
+                     itself (Linux, needs the input group); auto (default): direct when possible.
+                     Applies to the panel and the grid
   --touch-device <p> the touchscreen to read, e.g. /dev/input/event9 (default: found by itself)
   --input <device>   input to sample from: a name from --input list, default, or an index;
                      it is opened only when sampling starts, and a missing one is never replaced
@@ -47,6 +50,7 @@ struct Args {
     project: Option<PathBuf>,
     kit: Option<PathBuf>,
     probe: bool,
+    read_only: bool,
     /// The simple pad grid instead of the panel.
     grid: bool,
     buffer: Option<u32>,
@@ -60,6 +64,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         project: None,
         kit: None,
         probe: false,
+        read_only: false,
         grid: false,
         buffer: Some(256),
         fullscreen: false,
@@ -76,6 +81,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
                 out.grid = true;
             }
             "--simple" => out.grid = true,
+            "--read-only" => out.read_only = true,
             "--panel" => out.grid = false,
             "--fullscreen" => out.fullscreen = true,
             "--touch" => {
@@ -147,13 +153,17 @@ fn main() -> ExitCode {
         (None, Some(dir)) => Session::kit_folder(dir).map_err(|e| format!("kit: {e}")),
         (None, None) => Session::bundled().map_err(|e| format!("kit: {e}")),
     };
-    let (session, kit) = match opened {
+    let (mut session, kit) = match opened {
         Ok(x) => x,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(1);
         }
     };
+    if args.read_only {
+        session.read_only = true;
+        session.message = "read-only: nothing is saved or written".into();
+    }
     for (id, why) in &kit.missing {
         eprintln!("sample {id}: {why}");
     }
@@ -210,7 +220,12 @@ fn main() -> ExitCode {
             .with_sampling(sampling)
             .with_midi(midi)
             .with_link(link);
-        return panel::run(model, args.fullscreen, panel::EngineModel::closing);
+        return panel::run(
+            model,
+            args.fullscreen,
+            args.touch,
+            panel::EngineModel::closing,
+        );
     }
     let midi = midi::Midi::start(&midi_args, &mut audio);
     let mut app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
@@ -249,6 +264,7 @@ mod tests {
                 project: None,
                 kit: Some("/k".into()),
                 probe: true,
+                read_only: false,
                 grid: true,
                 buffer: Some(128),
                 fullscreen: true,
@@ -281,6 +297,8 @@ mod tests {
         assert!(parse("--project").is_err());
         assert!(parse("--project /a --kit /b").is_err());
         assert_eq!(parse("--project /a").unwrap().project, Some("/a".into()));
+        assert!(parse("--project /a --read-only").unwrap().read_only);
+        assert!(!parse("--project /a").unwrap().read_only);
         assert_eq!(parse("--help").unwrap_err(), "");
         assert!(
             parse("--touch sideways")

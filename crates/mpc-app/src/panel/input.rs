@@ -5,8 +5,12 @@
 //! releases). Buttons: held while any contact holds them; pressed by the first,
 //! released by the last. Knobs, the encoder and the fader belong to the contact that
 //! grabbed them until it lifts. The mouse egui emulates from the first finger is ignored.
+//!
+//! Fingers read straight from the touchscreen ([`PanelInput::direct`]) act the same way. While
+//! they own touch, window touches are only counted: they grab nothing and their cancel
+//! releases nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Event, Key, MouseWheelUnit, PointerButton, Pos2, TouchPhase};
 
@@ -14,8 +18,9 @@ use super::keys::{KeyIndex, Variant, base_key, spec_of};
 use super::layout::{Kind, Layout, Target};
 use super::model::{Contact, ControlId, Light, PanelAction, PanelView};
 use super::table::{Group, pad_binding};
-use crate::expressive::{PadExpression, key_key, mouse_key, touch_key};
+use crate::expressive::{DIRECT_DEVICE, PadExpression, key_key, mouse_key, touch_key};
 use crate::layout::KEY_VELOCITY;
+use crate::touch::Hand;
 use mpc_core::expression::ContactKey;
 
 /// Points of drag that turn a knob through its whole 270 degrees.
@@ -61,6 +66,12 @@ pub struct PanelInput {
     pub expr: PadExpression,
     /// Which expression contact each touch is.
     touch_keys: BTreeMap<u64, ContactKey>,
+    /// Fingers from the touchscreen read directly, by kernel tracking id.
+    direct: BTreeMap<u64, Grab>,
+    /// The direct path plays; window touches only calibrate.
+    direct_owns: bool,
+    /// Window touches down while the direct path plays.
+    counted: BTreeSet<u64>,
 }
 
 impl Default for PanelInput {
@@ -76,6 +87,9 @@ impl Default for PanelInput {
             out: Vec::new(),
             expr: PadExpression::default(),
             touch_keys: BTreeMap::new(),
+            direct: BTreeMap::new(),
+            direct_owns: false,
+            counted: BTreeSet::new(),
         }
     }
 }
@@ -94,9 +108,21 @@ impl PanelInput {
         self.grabs().any(|g| *g == Grab::Pad(pad))
     }
 
+    /// Window touches down now, playing or only counted.
+    pub fn window_touches(&self) -> usize {
+        self.touches.len() + self.counted.len()
+    }
+
+    /// Whether window touches play (false) or only calibrate (true); set by the direct path
+    /// once a frame, before `handle`.
+    pub fn set_direct_owns(&mut self, owns: bool) {
+        self.direct_owns = owns;
+    }
+
     fn grabs(&self) -> impl Iterator<Item = &Grab> {
         self.touches
             .values()
+            .chain(self.direct.values())
             .chain(self.mouse.iter())
             .chain(self.key_grabs.values())
     }
@@ -125,13 +151,25 @@ impl PanelInput {
                     touched = true;
                     let contact = Contact::Touch(id.0);
                     let force = force.map(f64::from);
+                    if self.counted.contains(&id.0)
+                        || (self.direct_owns
+                            && *phase == TouchPhase::Start
+                            && !self.touches.contains_key(&id.0))
+                    {
+                        if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+                            self.counted.remove(&id.0);
+                        } else {
+                            self.counted.insert(id.0);
+                        }
+                        continue;
+                    }
                     match phase {
                         TouchPhase::Start => {
                             if let Some(old) = self.touches.remove(&id.0) {
-                                self.release(old, contact);
+                                self.release(old, contact, false);
                             }
                             self.touch_keys.insert(id.0, touch_key(device_id.0, id.0));
-                            let g = self.start(*pos, contact, force, layout, view);
+                            let g = self.start(*pos, contact, (force, None), layout, view);
                             self.touches.insert(id.0, g);
                         }
                         TouchPhase::Move => match self.touches.get(&id.0).copied() {
@@ -148,7 +186,7 @@ impl PanelInput {
                         },
                         TouchPhase::End | TouchPhase::Cancel => {
                             if let Some(g) = self.touches.remove(&id.0) {
-                                self.release(g, contact);
+                                self.release(g, contact, *phase == TouchPhase::Cancel);
                             }
                         }
                     }
@@ -170,19 +208,24 @@ impl PanelInput {
                     ..
                 } => {
                     if *pressed {
-                        if touched || !self.touches.is_empty() || self.mouse.is_some() {
+                        if touched
+                            || !self.touches.is_empty()
+                            || !self.counted.is_empty()
+                            || self.mouse.is_some()
+                        {
                             continue;
                         }
                         self.hover = Some(*pos);
-                        self.mouse = Some(self.start(*pos, Contact::Mouse, None, layout, view));
+                        self.mouse =
+                            Some(self.start(*pos, Contact::Mouse, (None, None), layout, view));
                     } else if let Some(g) = self.mouse.take() {
-                        self.release(g, Contact::Mouse);
+                        self.release(g, Contact::Mouse, false);
                     }
                 }
                 Event::PointerGone => {
                     self.hover = None;
                     if let Some(g) = self.mouse.take() {
-                        self.release(g, Contact::Mouse);
+                        self.release(g, Contact::Mouse, false);
                     }
                 }
                 Event::MouseWheel { unit, delta, .. } => {
@@ -205,7 +248,7 @@ impl PanelInput {
                     let (base, _) = base_key(*key, *physical_key);
                     if !*pressed {
                         if let Some(g) = self.key_grabs.remove(&base) {
-                            self.release(g, Contact::Key(base));
+                            self.release(g, Contact::Key(base), false);
                         }
                     } else if let Some(spec) = spec_of(*key, *physical_key, *modifiers) {
                         self.key(&spec, base, *repeat, view);
@@ -214,7 +257,7 @@ impl PanelInput {
                 Event::Copy => {
                     self.key("ctrl+c", Key::C, false, view);
                     if let Some(g) = self.key_grabs.remove(&Key::C) {
-                        self.release(g, Contact::Key(Key::C));
+                        self.release(g, Contact::Key(Key::C), false);
                     }
                 }
                 Event::WindowFocused(false) => self.release_all(),
@@ -230,8 +273,57 @@ impl PanelInput {
         std::mem::take(&mut self.out)
     }
 
+    /// This frame's fingers from the touchscreen read directly, before `handle`; their
+    /// actions come out of `handle` first.
+    pub fn direct(&mut self, hands: &[Hand], layout: &Layout, view: &PanelView) {
+        for hand in hands {
+            match *hand {
+                Hand::Down {
+                    id,
+                    pos,
+                    force,
+                    area,
+                } => {
+                    let contact = Contact::Direct(id);
+                    if let Some(old) = self.direct.remove(&id) {
+                        self.release(old, contact, true);
+                    }
+                    let g = self.start(pos, contact, (force, area), layout, view);
+                    self.direct.insert(id, g);
+                }
+                Hand::Move {
+                    id,
+                    pos,
+                    force,
+                    area,
+                } => match self.direct.get(&id).copied() {
+                    Some(Grab::Drag(d)) => {
+                        let d = self.drag(d, pos, layout, view);
+                        self.direct.insert(id, Grab::Drag(d));
+                    }
+                    Some(Grab::Pad(_)) => {
+                        let key = self.key_of(Contact::Direct(id));
+                        self.expr.moved(key, pos, force, area);
+                    }
+                    _ => {}
+                },
+                Hand::Up { id } => {
+                    if let Some(g) = self.direct.remove(&id) {
+                        self.release(g, Contact::Direct(id), false);
+                    }
+                }
+                Hand::Abort { id } => {
+                    if let Some(g) = self.direct.remove(&id) {
+                        self.release(g, Contact::Direct(id), true);
+                    }
+                }
+            }
+        }
+    }
+
     fn key_of(&self, contact: Contact) -> ContactKey {
         match contact {
+            Contact::Direct(id) => touch_key(DIRECT_DEVICE, id),
             Contact::Touch(id) => self
                 .touch_keys
                 .get(&id)
@@ -261,16 +353,21 @@ impl PanelInput {
         });
     }
 
-    /// Lets go of everything held: focus lost, or the panel is closing.
+    /// Lets go of everything held: focus lost, or the panel is closing. A gesture cut short
+    /// does not finish (a touch on the encoder is not a push).
     pub fn release_all(&mut self) {
         for (id, g) in std::mem::take(&mut self.touches) {
-            self.release(g, Contact::Touch(id));
+            self.release(g, Contact::Touch(id), true);
         }
+        for (id, g) in std::mem::take(&mut self.direct) {
+            self.release(g, Contact::Direct(id), true);
+        }
+        self.counted.clear();
         if let Some(g) = self.mouse.take() {
-            self.release(g, Contact::Mouse);
+            self.release(g, Contact::Mouse, true);
         }
         for (k, g) in std::mem::take(&mut self.key_grabs) {
-            self.release(g, Contact::Key(k));
+            self.release(g, Contact::Key(k), true);
         }
     }
 
@@ -302,7 +399,7 @@ impl PanelInput {
         &mut self,
         pos: Pos2,
         contact: Contact,
-        force: Option<f64>,
+        (force, area): (Option<f64>, Option<f64>),
         layout: &Layout,
         view: &PanelView,
     ) -> Grab {
@@ -315,7 +412,7 @@ impl PanelInput {
         match (target, placed.kind) {
             (Target::Pad(pad), _) => {
                 let key = self.key_of(contact);
-                let hit = self.expr.down(key, pad, placed.rect, pos, force, None);
+                let hit = self.expr.down(key, pad, placed.rect, pos, force, area);
                 self.pad_down(pad, hit, contact, view.shift);
                 Grab::Pad(pad)
             }
@@ -396,7 +493,7 @@ impl PanelInput {
         self.wheel.insert(p.id, acc);
     }
 
-    fn release(&mut self, g: Grab, contact: Contact) {
+    fn release(&mut self, g: Grab, contact: Contact, cut: bool) {
         match g {
             Grab::Nothing => {}
             Grab::Pad(pad) => {
@@ -420,7 +517,7 @@ impl PanelInput {
                 }
             }
             Grab::Drag(d) => {
-                if d.kind == Kind::Encoder && d.travel < TAP_SLOP {
+                if d.kind == Kind::Encoder && d.travel < TAP_SLOP && !cut {
                     self.out.push(PanelAction::Press {
                         control: d.id,
                         contact,

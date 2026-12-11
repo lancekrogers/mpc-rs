@@ -39,6 +39,10 @@ pub struct Calibrator {
     pairs: VecDeque<Pair>,
     suspects: Vec<Pair>,
     fitted: Option<Fitted>,
+    /// The fit came from settings and fewer than [`NEEDED`] fresh pairs back it yet.
+    restored: bool,
+    /// A restored fit was dropped because touches disagreed with it; cleared by the reader.
+    pub rejected: bool,
     /// Why the last fit was dropped, for the readout.
     pub dropped: Option<&'static str>,
     pub paired: u64,
@@ -54,6 +58,19 @@ impl Calibrator {
         self.pairs.len()
     }
 
+    pub fn restored(&self) -> bool {
+        self.restored
+    }
+
+    /// Starts from a fit learned earlier in the same geometry. It plays at once, is kept
+    /// while fresh taps agree, and is dropped by two disagreeing ones.
+    pub fn restore(&mut self, map: Affine, rms: f64) {
+        self.invalidate("restored");
+        self.dropped = None;
+        self.fitted = Some(Fitted { map, rms, pairs: 0 });
+        self.restored = true;
+    }
+
     pub fn window_down(&mut self, at: Instant, pos: Point) {
         self.window.push(Down { at, pos });
     }
@@ -67,6 +84,7 @@ impl Calibrator {
             self.dropped = Some(why);
         }
         self.fitted = None;
+        self.restored = false;
         self.pairs.clear();
         self.suspects.clear();
         self.window.clear();
@@ -153,7 +171,12 @@ impl Calibrator {
             self.suspects.push(pair);
             if self.suspects.len() >= MOVED_AFTER {
                 let fresh = std::mem::take(&mut self.suspects);
-                self.invalidate("touches stopped matching (window moved?)");
+                if self.restored {
+                    self.rejected = true;
+                    self.invalidate("the saved calibration did not match");
+                } else {
+                    self.invalidate("touches stopped matching (window moved?)");
+                }
                 self.pairs.extend(fresh);
                 self.refit();
             }
@@ -168,6 +191,18 @@ impl Calibrator {
     }
 
     fn refit(&mut self) {
+        if self.restored {
+            if let Some(f) = self.fitted.as_mut() {
+                f.pairs = self.pairs.len();
+            }
+            if self.pairs.len() < NEEDED {
+                return;
+            }
+            match fit_robust(&self.pairs.iter().copied().collect::<Vec<_>>(), TOL, NEEDED) {
+                Some(r) if r.kept.len() >= NEEDED => self.restored = false,
+                _ => return,
+            }
+        }
         let pairs: Vec<Pair> = self.pairs.iter().copied().collect();
         let had = self.fitted.is_some();
         self.fitted = fit_robust(&pairs, TOL, NEEDED).map(|r| {
@@ -358,6 +393,42 @@ mod tests {
         let f = c.fitted().unwrap();
         assert!(f.rms < 1e-6);
         assert_eq!(c.pair_count(), 5);
+    }
+
+    #[test]
+    fn a_restored_fit_holds_while_taps_agree_until_fresh_pairs_replace_it() {
+        let t0 = Instant::now();
+        let mut c = Calibrator::default();
+        let m = truth();
+        c.restore(m, 0.5);
+        assert!(c.restored() && c.fitted().is_some());
+        for (i, s) in SPOTS[..3].iter().enumerate() {
+            tap(&mut c, t0, i as u64 * 500, *s, &m);
+            assert!(c.fitted().is_some(), "agreeing tap {i} keeps the saved fit");
+            assert!(c.restored());
+        }
+        tap(&mut c, t0, 1500, SPOTS[3], &m);
+        assert!(!c.restored(), "four fresh pairs take over");
+        assert!(c.fitted().unwrap().rms < 1e-6);
+        assert!(!c.rejected);
+    }
+
+    #[test]
+    fn two_disagreeing_taps_reject_a_restored_fit() {
+        let t0 = Instant::now();
+        let mut c = Calibrator::default();
+        let moved = Affine {
+            row_x: [0.0, 1280.0, -220.0],
+            row_y: [-800.0, 0.0, 690.0],
+        };
+        c.restore(truth(), 0.5);
+        tap(&mut c, t0, 0, SPOTS[0], &moved);
+        assert!(c.fitted().is_some(), "one stray tap is not enough");
+        tap(&mut c, t0, 500, SPOTS[1], &moved);
+        assert!(c.fitted().is_none());
+        assert!(c.rejected && !c.restored());
+        assert_eq!(c.pair_count(), 2, "the disagreeing taps start the new fit");
+        assert_eq!(c.dropped, Some("the saved calibration did not match"));
     }
 
     #[test]

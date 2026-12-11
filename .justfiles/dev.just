@@ -25,7 +25,7 @@ golden termmpc:
     just _term scripts/golden/sessions.mts "{{termmpc}}" fixtures/sessions
     just _term scripts/golden/seqedit.mts "{{termmpc}}" fixtures/projects fixtures/seqedit.json
 
-# Save every project fixture from mpc-rs (with edits) and check term-mpc reads them back
+# Save every project fixture from mpc-rs (with edits) and one from the panel; check term-mpc reads them back
 roundtrip termmpc:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -33,6 +33,8 @@ roundtrip termmpc:
     mkdir -p "$out"
     cargo run -q -p mpc-core --example roundtrip -- fixtures/projects "$out"
     just _term scripts/golden/roundtrip.mts "{{termmpc}}" fixtures/projects "$out"
+    MPC_RS_PANEL_SAVE_DIR="$out/panel" cargo test -q -p mpc-app a_project_saved_from_the_panel_keeps_unknown_keys > /dev/null
+    just _term scripts/golden/panel-save.mts "{{termmpc}}" fixtures/projects/starter-beat/project.json "$out/panel"
 
 # Record a take in mpc-rs, save it, and check term-mpc renders the saved project the same
 crossrender termmpc:

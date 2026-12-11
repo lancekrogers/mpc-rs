@@ -2,7 +2,10 @@
 //!
 //! The window still gets the first touches; each window touch-down is paired with the device
 //! touch-down nearest in time to learn the device-to-window map. Until that map is trusted the
-//! window path plays the pads; after, the device path does and window touches only calibrate.
+//! window path plays; after, the device path does and window touches only calibrate.
+//!
+//! [`Touch::poll`] owns that decision and hands back the device's contacts in window points;
+//! the pad grid ([`Touch::frame`]) and the panel each play them their own way.
 
 pub mod calib;
 pub mod fit;
@@ -10,8 +13,9 @@ pub mod fit;
 mod linux;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod mt;
+pub mod saved;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -106,6 +110,30 @@ impl View {
     }
 }
 
+/// A device contact the window should act on, in window points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Hand {
+    Down {
+        id: u64,
+        pos: Pos2,
+        force: Option<f64>,
+        area: Option<f64>,
+    },
+    Move {
+        id: u64,
+        pos: Pos2,
+        force: Option<f64>,
+        area: Option<f64>,
+    },
+    Up {
+        id: u64,
+    },
+    /// Let go without finishing the gesture: focus or the device was lost.
+    Abort {
+        id: u64,
+    },
+}
+
 #[derive(Debug, Default)]
 pub struct Out {
     pub hits: Vec<PadHit>,
@@ -118,10 +146,15 @@ pub struct Touch {
     started: bool,
     rx: Option<Receiver<Msg>>,
     path: Path,
-    calib: Calibrator,
+    pub calib: Calibrator,
     direct_owns: bool,
     down: BTreeMap<u64, Point>,
+    /// Device contacts handed to the window: owned, focused, inside it.
+    accepted: BTreeSet<u64>,
+    /// The grid's pad under each accepted contact.
     held: BTreeMap<u64, usize>,
+    /// Why the direct path is not in use, when the user asked for it or it was lost.
+    note: Option<&'static str>,
     view: Option<View>,
     pub max_direct: usize,
     pub unfocused_ignored: u64,
@@ -138,7 +171,9 @@ impl Touch {
             calib: Calibrator::default(),
             direct_owns: false,
             down: BTreeMap::new(),
+            accepted: BTreeSet::new(),
             held: BTreeMap::new(),
+            note: None,
             view: None,
             max_direct: 0,
             unfocused_ignored: 0,
@@ -174,6 +209,7 @@ impl Touch {
     fn unavailable(&mut self, why: String) {
         if self.options.mode == Mode::Direct {
             eprintln!("touch: {why}; using window touch");
+            self.note = Some("touch: window only");
         }
         self.path = Path::Window(why);
     }
@@ -182,31 +218,44 @@ impl Touch {
         matches!(self.path, Path::Direct(_)) && self.calib.fitted().is_some()
     }
 
-    /// The path that plays pads changes only when no finger is down on either path,
+    /// Device contacts play, and window touches only calibrate.
+    pub fn owns(&self) -> bool {
+        self.direct_owns
+    }
+
+    /// The touchscreen read directly, once it is open.
+    pub fn device(&self) -> Option<&DeviceInfo> {
+        match &self.path {
+            Path::Direct(info) => Some(info),
+            _ => None,
+        }
+    }
+
+    /// The path that plays changes only when no finger is down on either path,
     /// so one touch can never be played by both.
-    fn settle_owner(&mut self, probe: &Probe) {
-        if self.down.is_empty() && probe.active_touches() == 0 {
+    fn settle_owner(&mut self, window_active: usize) {
+        if self.down.is_empty() && window_active == 0 {
             self.direct_owns = self.drives();
         }
     }
 
-    fn release_held(&mut self, out: &mut Out) {
-        for (_, pad) in std::mem::take(&mut self.held) {
-            out.actions.push(PadAction::Release { pad });
+    fn abort_all(&mut self, out: &mut Vec<Hand>) {
+        for id in std::mem::take(&mut self.accepted) {
+            out.push(Hand::Abort { id });
         }
     }
 
-    /// Runs before `Probe::handle` for the same frame, and tells it whether window touches play.
-    pub fn frame(
+    /// Reads the device and decides who plays. Runs once a frame before the window's own
+    /// touches are handled; `window_active` is how many window touches are down.
+    pub fn poll(
         &mut self,
         ctx: &egui::Context,
         view: View,
         now: Instant,
         events: &[Event],
-        rects: &[Rect; PADS],
-        probe: &mut Probe,
-    ) -> Out {
-        let mut out = Out::default();
+        window_active: usize,
+    ) -> Vec<Hand> {
+        let mut out = Vec::new();
         if !self.started {
             self.start(ctx);
         }
@@ -217,11 +266,11 @@ impl Touch {
                 self.calib.invalidate("window moved");
             }
             if prev.focused && !view.focused {
-                self.release_held(&mut out);
+                self.abort_all(&mut out);
             }
         }
         self.view = Some(view);
-        self.settle_owner(probe);
+        self.settle_owner(window_active);
 
         let msgs: Vec<Msg> = self
             .rx
@@ -229,18 +278,22 @@ impl Touch {
             .map_or(Vec::new(), |rx| rx.try_iter().collect());
         for msg in msgs {
             match msg {
-                Msg::Opened(info) => self.path = Path::Direct(info),
+                Msg::Opened(info) => {
+                    self.note = None;
+                    self.path = Path::Direct(info);
+                }
                 Msg::Unavailable(why) => self.unavailable(why),
                 Msg::Lost(why) => {
-                    self.release_held(&mut out);
+                    self.abort_all(&mut out);
                     self.down.clear();
                     self.calib.invalidate("touchscreen lost");
                     self.direct_owns = false;
+                    self.note = Some("touch: direct lost");
                     self.path = Path::Window(format!("direct touch lost: {why}"));
                 }
                 Msg::Frame { contacts, seen } => {
                     for c in contacts {
-                        self.contact(c, seen, view, rects, probe, &mut out);
+                        self.contact(c, seen, view, window_active, &mut out);
                     }
                 }
             }
@@ -258,11 +311,6 @@ impl Touch {
             }
         }
         self.calib.settle(now);
-        if self.held.is_empty() {
-            probe.expr.release_device(DIRECT_DEVICE);
-        }
-        probe.direct_owns_touch = self.direct_owns;
-        probe.max_simultaneous = probe.max_simultaneous.max(self.max_direct);
         out
     }
 
@@ -271,13 +319,12 @@ impl Touch {
         c: Contact,
         seen: Instant,
         view: View,
-        rects: &[Rect; PADS],
-        probe: &mut Probe,
-        out: &mut Out,
+        window_active: usize,
+        out: &mut Vec<Hand>,
     ) {
         match c.phase {
             Phase::Down => {
-                self.settle_owner(probe);
+                self.settle_owner(window_active);
                 self.down.insert(c.id, c.pos);
                 self.max_direct = self.max_direct.max(self.down.len());
                 self.calib.device_down(seen, c.pos);
@@ -295,16 +342,76 @@ impl Touch {
                     self.outside_ignored += 1;
                     return;
                 }
-                let pad = pad_at(rects, pos);
-                let key = touch_key(DIRECT_DEVICE, c.id);
-                let velocity = pad.map(|p| {
-                    probe
-                        .expr
-                        .down(key, p, rects[p], pos, c.force, c.area)
-                        .velocity
+                self.accepted.insert(c.id);
+                out.push(Hand::Down {
+                    id: c.id,
+                    pos,
+                    force: c.force,
+                    area: c.area,
                 });
+            }
+            Phase::Move => {
+                if let Some(p) = self.down.get_mut(&c.id) {
+                    *p = c.pos;
+                }
+                if self.accepted.contains(&c.id)
+                    && let Some(f) = self.calib.fitted()
+                {
+                    let [x, y] = f.map.apply(c.pos);
+                    out.push(Hand::Move {
+                        id: c.id,
+                        pos: pos2(x as f32, y as f32),
+                        force: c.force,
+                        area: c.area,
+                    });
+                }
+            }
+            Phase::Up => {
+                self.down.remove(&c.id);
+                if self.accepted.remove(&c.id) {
+                    out.push(Hand::Up { id: c.id });
+                }
+            }
+        }
+    }
+
+    /// The pad grid: runs before `Probe::handle` for the same frame, and tells it whether
+    /// window touches play.
+    pub fn frame(
+        &mut self,
+        ctx: &egui::Context,
+        view: View,
+        now: Instant,
+        events: &[Event],
+        rects: &[Rect; PADS],
+        probe: &mut Probe,
+    ) -> Out {
+        let mut out = Out::default();
+        for hand in self.poll(ctx, view, now, events, probe.active_touches()) {
+            self.play(hand, rects, probe, &mut out);
+        }
+        if self.held.is_empty() {
+            probe.expr.release_device(DIRECT_DEVICE);
+        }
+        probe.direct_owns_touch = self.direct_owns;
+        probe.max_simultaneous = probe.max_simultaneous.max(self.max_direct);
+        out
+    }
+
+    fn play(&mut self, hand: Hand, rects: &[Rect; PADS], probe: &mut Probe, out: &mut Out) {
+        match hand {
+            Hand::Down {
+                id,
+                pos,
+                force,
+                area,
+            } => {
+                let pad = pad_at(rects, pos);
+                let key = touch_key(DIRECT_DEVICE, id);
+                let velocity =
+                    pad.map(|p| probe.expr.down(key, p, rects[p], pos, force, area).velocity);
                 if let (Some(pad), Some(velocity)) = (pad, velocity) {
-                    self.held.insert(c.id, pad);
+                    self.held.insert(id, pad);
                     out.hits.push(PadHit {
                         pad,
                         velocity,
@@ -315,7 +422,7 @@ impl Touch {
                 }
                 let press = LastPress {
                     source: Source::Direct,
-                    touch_id: Some(c.id),
+                    touch_id: Some(id),
                     pos: Some(pos),
                     pad,
                     velocity,
@@ -323,27 +430,43 @@ impl Touch {
                 probe.last = Some(press);
                 probe.last_touch = Some(press);
             }
-            Phase::Move => {
-                if let Some(p) = self.down.get_mut(&c.id) {
-                    *p = c.pos;
-                }
-                if self.held.contains_key(&c.id)
-                    && let Some(f) = self.calib.fitted()
-                {
-                    let [x, y] = f.map.apply(c.pos);
-                    let key = touch_key(DIRECT_DEVICE, c.id);
+            Hand::Move {
+                id,
+                pos,
+                force,
+                area,
+            } => {
+                if self.held.contains_key(&id) {
                     probe
                         .expr
-                        .moved(key, pos2(x as f32, y as f32), c.force, c.area);
+                        .moved(touch_key(DIRECT_DEVICE, id), pos, force, area);
                 }
             }
-            Phase::Up => {
-                self.down.remove(&c.id);
-                probe.expr.up(touch_key(DIRECT_DEVICE, c.id));
-                if let Some(pad) = self.held.remove(&c.id) {
+            Hand::Up { id } => {
+                probe.expr.up(touch_key(DIRECT_DEVICE, id));
+                if let Some(pad) = self.held.remove(&id) {
                     out.actions.push(PadAction::Release { pad });
                 }
             }
+            Hand::Abort { id } => {
+                if let Some(pad) = self.held.remove(&id) {
+                    out.actions.push(PadAction::Release { pad });
+                }
+            }
+        }
+    }
+
+    /// A short note for a corner of the panel; None when there is nothing to say.
+    pub fn badge(&self) -> Option<String> {
+        match &self.path {
+            Path::Direct(_) => Some(match self.calib.fitted() {
+                Some(_) if self.calib.restored() && self.calib.pair_count() == 0 => {
+                    "touch: direct (saved)".into()
+                }
+                Some(_) => "touch: direct".into(),
+                None => format!("touch: calibrating {}/{NEEDED}", self.calib.pair_count()),
+            }),
+            _ => self.note.map(str::to_string),
         }
     }
 

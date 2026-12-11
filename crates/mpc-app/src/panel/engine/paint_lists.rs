@@ -125,7 +125,7 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
                 Icon::Input,
                 vec![
                     format!("Seq {:02} onto a tapped pad", super::seq::current(m) + 1),
-                    if m.session.dir.is_some() {
+                    if m.session.writable_dir().is_some() {
                         "written to samples/".into()
                     } else {
                         "needs a project folder".into()

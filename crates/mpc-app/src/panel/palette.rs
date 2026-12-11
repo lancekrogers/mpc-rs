@@ -25,6 +25,8 @@ pub const PAD_NAME: Color32 = rgb(238, 238, 240);
 pub const PAD_NAME_UNDER_SHIFT: Color32 = rgb(150, 150, 156);
 pub const PAD_NUMBER: Color32 = rgb(170, 170, 176);
 pub const SELECTED: Color32 = rgb(255, 214, 60);
+/// Notes on the status line: read-only, the touch path.
+pub const BADGE: Color32 = rgb(255, 170, 30);
 
 /// SHIFT functions: readable even when SHIFT is off, glowing when it is on.
 pub const SHIFT_NAME: Color32 = rgb(190, 74, 70);

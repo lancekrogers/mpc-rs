@@ -13,7 +13,7 @@ use mpc_audio::{
 use mpc_core::Kit;
 use mpc_core::export::resample_to_pad;
 use mpc_core::limits::MAX_SAMPLE_SECONDS;
-use mpc_core::project::{self, Project};
+use mpc_core::project::Project;
 use mpc_core::record::{Finished, MeterReading, RecConfig, RecState, StopReason, Take};
 use mpc_core::record_source::InputChannels;
 use mpc_core::take::TAKE_RATE;
@@ -253,10 +253,7 @@ pub fn store(
 ) -> Result<String, String> {
     let name = pad_name(pad);
     let note = describe(take);
-    let writable = session
-        .dir
-        .clone()
-        .filter(|d| project::lock_holder(d).is_none());
+    let writable = session.writable_dir();
     match writable {
         Some(dir) => {
             let stored = store_take(&dir, &mut session.project, pad, take, prefix)
@@ -325,9 +322,7 @@ pub fn resample(
     pad: usize,
 ) -> Result<String, String> {
     let dir = session
-        .dir
-        .clone()
-        .filter(|d| project::lock_holder(d).is_none())
+        .writable_dir()
         .ok_or("RESAMPLE needs a project folder it may write")?;
     let r = resample_to_pad(kit.clone(), &mut session.project, &dir, index, pad)
         .map_err(|e| format!("RESAMPLE failed: {e}"))?;
@@ -360,6 +355,7 @@ fn describe(take: &Take) -> String {
 mod tests {
     use super::*;
     use mpc_audio::fake::FakeInputs;
+    use mpc_core::project;
     use mpc_core::record::THRESHOLD_MIN_DB;
     use std::path::{Path, PathBuf};
 

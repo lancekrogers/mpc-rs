@@ -248,7 +248,8 @@ fn is_wav(path: &std::path::Path) -> bool {
 
 /// AIFF, FLAC, Ogg Vorbis or MP3: decoded, stored beside it as a WAV, put on the pad.
 fn import(m: &mut EngineModel, pad: usize, path: &std::path::Path) {
-    let Some(dir) = m.session.dir.clone() else {
+    let Some(dir) = m.session.writable_dir() else {
+        m.say(super::sample::no_folder(m, "import"));
         return;
     };
     let opts = mpc_core::import::ImportOptions::default();

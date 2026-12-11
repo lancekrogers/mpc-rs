@@ -18,6 +18,8 @@ pub struct Session {
     pub dirty: bool,
     /// Effect settings as the running effects have them; saved with the project.
     pub fx: FxSettings,
+    /// `--read-only`: nothing is written anywhere (saves, takes, exports, imports).
+    pub read_only: bool,
 }
 
 impl Session {
@@ -31,6 +33,7 @@ impl Session {
             dir: None,
             copies: Vec::new(),
             dirty: false,
+            read_only: false,
             message: "bundled kit: --project DIR opens a folder to save into".into(),
         };
         Ok((session, kit))
@@ -50,6 +53,7 @@ impl Session {
             dir: None,
             copies: Vec::new(),
             dirty: false,
+            read_only: false,
             message: format!("kit {}: read only", dir.display()),
         };
         Ok((session, kit))
@@ -73,6 +77,7 @@ impl Session {
                 copies: Vec::new(),
                 message,
                 dirty: false,
+                read_only: false,
             };
             return Ok((session, kit));
         }
@@ -102,6 +107,7 @@ impl Session {
             dir: Some(dir.to_path_buf()),
             copies,
             dirty: false,
+            read_only: false,
             message: format!("new project in {} (saved on SAVE)", dir.display()),
         };
         Ok((session, kit))
@@ -120,13 +126,25 @@ impl Session {
             dir: Some(dir.to_path_buf()),
             copies: Vec::new(),
             dirty: true,
+            read_only: false,
             message: format!("new project {name}"),
         };
         (session, kit)
     }
 
+    /// The project folder, when files may be written into it: not read-only, not locked by
+    /// a running term-mpc.
+    pub fn writable_dir(&self) -> Option<PathBuf> {
+        self.dir
+            .clone()
+            .filter(|d| !self.read_only && project::lock_holder(d).is_none())
+    }
+
     /// Saves into a new folder `dir`, taking the samples the project keeps beside it along.
     pub fn save_as(&mut self, dir: &Path) -> Result<(), String> {
+        if self.read_only {
+            return Err("read-only (--read-only)".into());
+        }
         if dir.join(project::PROJECT_FILE).exists() {
             return Err(format!("{} already holds a project", dir.display()));
         }
@@ -168,6 +186,9 @@ impl Session {
     }
 
     fn try_save(&mut self) -> Result<(), String> {
+        if self.read_only {
+            return Err("read-only (--read-only)".into());
+        }
         let Some(dir) = self.dir.clone() else {
             return Err("no project folder (start with --project DIR)".into());
         };

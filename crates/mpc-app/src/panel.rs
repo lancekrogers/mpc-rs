@@ -4,6 +4,7 @@
 
 mod controls;
 mod demo;
+mod direct;
 mod display;
 mod draw;
 mod engine;
@@ -16,6 +17,8 @@ mod palette;
 pub mod table;
 
 #[cfg(test)]
+mod direct_tests;
+#[cfg(test)]
 mod input_tests;
 #[cfg(test)]
 pub(crate) mod render;
@@ -25,6 +28,7 @@ use std::process::ExitCode;
 use egui::{Ui, ViewportCommand};
 
 pub use demo::DemoModel;
+pub use direct::DirectTouch;
 pub use engine::EngineModel;
 pub use input::PanelInput;
 pub use layout::Layout;
@@ -35,6 +39,8 @@ pub struct Panel<M: PanelModel> {
     pub model: M,
     pub input: PanelInput,
     layout: Option<Layout>,
+    /// The touchscreen read directly; None reads touches from the window only.
+    pub direct: Option<DirectTouch>,
 }
 
 impl<M: PanelModel> Panel<M> {
@@ -43,7 +49,13 @@ impl<M: PanelModel> Panel<M> {
             model,
             input: PanelInput::default(),
             layout: None,
+            direct: None,
         }
+    }
+
+    pub fn with_touch(mut self, options: crate::touch::Options) -> Self {
+        self.direct = Some(DirectTouch::new(options));
+        self
     }
 
     /// Reads this frame's input, passes the actions on, and paints. Returns the actions.
@@ -57,12 +69,33 @@ impl<M: PanelModel> Panel<M> {
         self.model.begin(now);
         let before = self.model.view();
         self.input.tick(now);
+        if let Some(direct) = self.direct.as_mut() {
+            let geometry = ui.input(|i| {
+                (
+                    crate::touch::View::read(i),
+                    i.viewport().fullscreen.unwrap_or(false),
+                )
+            });
+            direct.frame(
+                ui.ctx(),
+                geometry,
+                std::time::Instant::now(),
+                &events,
+                &mut self.input,
+                &layout,
+                &before,
+                &mut self.model,
+            );
+        }
         let actions = self.input.handle(&events, &layout, &before);
         for a in &actions {
             self.model.act(a.clone());
         }
         let busy = self.model.tick(now);
-        let view = self.model.view();
+        let mut view = self.model.view();
+        if let Some(badge) = self.direct.as_ref().and_then(DirectTouch::badge) {
+            view.badges.push(badge);
+        }
         draw::draw(ui.painter(), &layout, &view, &self.input);
         self.layout = Some(layout);
         let wait = if busy { 16 } else { 250 };
@@ -124,13 +157,23 @@ pub fn run_from_args(args: impl IntoIterator<Item = String>) -> Option<ExitCode>
             }
         }
     }
-    Some(run(DemoModel::with_drum_names(), fullscreen, |_| {}))
+    Some(run(
+        DemoModel::with_drum_names(),
+        fullscreen,
+        crate::touch::Options::default(),
+        |_| {},
+    ))
 }
 
 /// Opens the panel window over `model` until it is closed.
-pub fn run<M: PanelModel + 'static>(model: M, fullscreen: bool, on_quit: fn(&mut M)) -> ExitCode {
+pub fn run<M: PanelModel + 'static>(
+    model: M,
+    fullscreen: bool,
+    touch: crate::touch::Options,
+    on_quit: fn(&mut M),
+) -> ExitCode {
     let app = PanelApp {
-        panel: Panel::new(model),
+        panel: Panel::new(model).with_touch(touch),
         on_quit,
     };
     let options = eframe::NativeOptions {

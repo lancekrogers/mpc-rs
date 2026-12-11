@@ -368,10 +368,16 @@ fn status(painter: &Painter, r: Rect, view: &PanelView) {
         view.project,
         if view.shift { "SHIFT ON" } else { "" }
     );
-    let rw = painter
+    let mut rw = painter
         .layout_no_wrap(right.clone(), font.clone(), pal::PRINT)
         .size()
         .x;
+    if !view.badges.is_empty() {
+        let badges = format!("{}  ", view.badges.join("  "));
+        let at = pos2(r.right() - rw, r.center().y);
+        let rect = painter.text(at, Align2::RIGHT_CENTER, badges, font.clone(), pal::BADGE);
+        rw += rect.width();
+    }
     let left = Rect::from_min_max(r.min, pos2(r.max.x - rw - 8.0, r.max.y));
     painter.with_clip_rect(left).text(
         r.left_center(),

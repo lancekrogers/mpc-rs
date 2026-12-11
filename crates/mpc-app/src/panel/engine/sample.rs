@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use mpc_core::Sample;
-use mpc_core::project;
 use mpc_core::sample_edit::{PadPatch, assign_sample, normalize_sample, trim_sample, zoom_range};
 use mpc_core::sample_file::save_sample as write_sample;
 
@@ -240,11 +239,7 @@ pub fn put_sample(
     name: &str,
     patch: &PadPatch,
 ) -> Result<String, String> {
-    let writable = m
-        .session
-        .dir
-        .clone()
-        .filter(|d| project::lock_holder(d).is_none());
+    let writable = m.session.writable_dir();
     m.undo_point();
     let id = match writable {
         Some(dir) => {
@@ -313,6 +308,17 @@ fn normalize(m: &mut EngineModel) {
     }
 }
 
+/// Why `what` cannot write a file here.
+pub fn no_folder(m: &EngineModel, what: &str) -> String {
+    if m.session.read_only {
+        format!("{what}: read-only, nothing is written")
+    } else if m.session.dir.is_some() {
+        format!("{what}: the project is open in term-mpc")
+    } else {
+        format!("{what} needs a project folder (--project DIR)")
+    }
+}
+
 /// SHIFT+SAMPLE SELECT: the selected pad's sample as a new file in the project.
 pub fn save_sample(m: &mut EngineModel) {
     let sel = m.sel;
@@ -323,8 +329,8 @@ pub fn save_sample(m: &mut EngineModel) {
         ));
         return;
     };
-    let Some(dir) = m.session.dir.clone() else {
-        m.say("SAVE SAMPLE needs a project folder (--project DIR)");
+    let Some(dir) = m.session.writable_dir() else {
+        m.say(no_folder(m, "SAVE SAMPLE"));
         return;
     };
     let name = m.sample_name(sel).unwrap_or("sample").to_string();

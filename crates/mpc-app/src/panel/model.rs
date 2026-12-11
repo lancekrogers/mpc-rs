@@ -17,12 +17,20 @@ pub trait PanelModel {
     fn tick(&mut self, _now: f64) -> bool {
         false
     }
+    /// A value kept in the app settings (saved with the project, where there is one).
+    fn setting(&self, _key: &str) -> Option<serde_json::Value> {
+        None
+    }
+    /// Keeps a value in the app settings; None removes it.
+    fn set_setting(&mut self, _key: &str, _value: Option<serde_json::Value>) {}
 }
 
 /// Which finger, the mouse, or which key holds a pad or control down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Contact {
     Touch(u64),
+    /// A finger on the touchscreen read directly, by its kernel tracking id.
+    Direct(u64),
     Mouse,
     Key(Key),
 }
@@ -251,6 +259,8 @@ pub struct PanelView {
     pub power: bool,
     pub project: String,
     pub status: String,
+    /// Short notes drawn on the status line beside the project name (read-only, touch).
+    pub badges: Vec<String>,
     /// The display drawn as graphics; None draws [`Self::display`] as text.
     pub gfx: Option<super::gfx::Screen>,
 }

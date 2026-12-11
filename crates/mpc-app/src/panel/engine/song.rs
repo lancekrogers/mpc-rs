@@ -145,8 +145,8 @@ fn to_sequence(m: &mut EngineModel) {
 
 fn ask_name(m: &mut EngineModel) {
     m.ui.song.menu = false;
-    let Some(dir) = m.session.dir.clone() else {
-        m.say("export needs a project folder (--project DIR)");
+    let Some(dir) = m.session.writable_dir() else {
+        m.say(super::sample::no_folder(m, "export"));
         return;
     };
     let hint = format!("to recordings/<name>.wav in {}", folder_name(&dir));
@@ -166,8 +166,8 @@ pub fn export_audio(m: &mut EngineModel, name: &str) {
         m.say("an export is already rendering");
         return;
     }
-    let Some(dir) = m.session.dir.as_ref().map(|d| export_dir(d)) else {
-        m.say("export needs a project folder (--project DIR)");
+    let Some(dir) = m.session.writable_dir().map(|d| export_dir(&d)) else {
+        m.say(super::sample::no_folder(m, "export"));
         return;
     };
     let kit = m.kit.clone();
