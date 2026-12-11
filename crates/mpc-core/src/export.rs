@@ -13,8 +13,10 @@ use crate::mixer::BLOCK;
 use crate::params::js_round;
 use crate::player::Player;
 use crate::project::{Metronome, Project};
-use crate::sample_file::encode_wav24;
+use crate::sample_edit::{assign_sample, fresh_patch};
+use crate::sample_file::{encode_wav24, sample_path, write_atomic};
 use crate::timing::{ticks_per_bar, ticks_per_frame};
+use crate::wav::{Sample, read_wav};
 
 /// -96 dBFS: below this the tail counts as silence.
 pub const SILENCE: f64 = 1.6e-5;
@@ -158,6 +160,46 @@ pub fn resample(kit: Kit, project: &Project, index: usize, rate: u32) -> Rendere
 pub fn resample_name(index: usize) -> String {
     format!("resample-seq{}", index + 1)
 }
+
+/// A resample written to a file and put on a pad.
+#[derive(Debug)]
+pub struct Resampled {
+    pub path: PathBuf,
+    /// As the project's library stores it: `./samples/<file>`.
+    pub library_path: String,
+    pub id: String,
+    /// What the file holds, quantised to 24 bits, for the pad to play.
+    pub sample: Sample,
+}
+
+/// Renders sequence `index` at 44.1 kHz, writes it as `<project_dir>/samples/resample-seqN.wav`
+/// and puts it on `pad` with the whole sample and no slices, as term-mpc's Resample does.
+pub fn resample_to_pad(
+    kit: Kit,
+    project: &mut Project,
+    project_dir: &Path,
+    index: usize,
+    pad: usize,
+) -> io::Result<Resampled> {
+    let out = resample(kit, project, index, RESAMPLE_RATE);
+    let bytes = encode_wav24(RESAMPLE_RATE, &out.l, &out.r);
+    let sample = read_wav(io::Cursor::new(&bytes)).map_err(|e| io::Error::other(e.to_string()))?;
+    let dir = project_dir.join("samples");
+    fs::create_dir_all(&dir)?;
+    let path = sample_path(&dir, &resample_name(index));
+    write_atomic(&path, &bytes)?;
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    let library_path = format!("./samples/{file}");
+    let id = assign_sample(project, pad, &library_path, &fresh_patch(&[0.0]));
+    Ok(Resampled {
+        path,
+        library_path,
+        id,
+        sample,
+    })
+}
+
+const RESAMPLE_RATE: u32 = 44_100;
 
 /// `<dir>/<name>.wav` for a typed name: characters other than letters, digits, space, `_`,
 /// `.` and `-` become `-`, leading dots go, 64 characters at most, `fallback` when nothing

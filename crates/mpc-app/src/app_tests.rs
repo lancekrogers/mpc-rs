@@ -440,3 +440,50 @@ fn a_stored_take_plays_from_its_pad_without_reopening() {
     assert_eq!(controller.status().leaked(), 0);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_resample_plays_from_its_pad_as_the_saved_project_does() {
+    let dir = std::env::temp_dir().join(format!("mpc-rs-app-resample-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ctx = egui::Context::default();
+    let mut app = null_app(&dir);
+    for (tick, pad) in [(0, 0), (480, 1), (960, 2)] {
+        app.session.project.sequences[0]
+            .insert(mpc_core::project::NoteEvent::new(tick, pad, 110, 240));
+    }
+    frame(&ctx, &mut app, vec![]);
+    let pad = 9;
+    let note = crate::capture::resample(&mut app.session, &mut app.kit, 0, pad).unwrap();
+    assert!(note.contains("./samples/resample-seq1.wav"), "{note}");
+    assert!(dir.join("samples/resample-seq1.wav").is_file());
+    assert!(app.session.dirty);
+    frame(&ctx, &mut app, vec![]);
+    assert_eq!(app.pad_names[pad], "resample-seq1");
+    pull(&mut app, 512);
+    let Audio::Null {
+        controller,
+        backend,
+    } = &mut app.audio
+    else {
+        unreachable!()
+    };
+    controller.collect_trash();
+    controller.hit(pad, 127);
+    let live = backend.pull(4096);
+    assert!(live.iter().any(|&x| x.abs() > 0.01));
+    assert_eq!(controller.status().leaked(), 0);
+
+    app.session.save().unwrap();
+    let (reopened, kit) = Session::open(&dir).unwrap();
+    assert_eq!(reopened.project.pads[pad].chop.points, vec![0.0]);
+    let mut player = mpc_core::Player::new(kit, &reopened.project, 44_100);
+    let (mut l, mut r) = (vec![0.0f32; 4096], vec![0.0f32; 4096]);
+    player.hit(pad, 127);
+    player.render(&mut l, &mut r);
+    let saved: Vec<f32> = l.iter().zip(&r).flat_map(|(a, b)| [*a, *b]).collect();
+    assert_eq!(
+        live, saved,
+        "the live pad plays what the saved project plays"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

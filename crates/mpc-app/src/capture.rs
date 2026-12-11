@@ -9,6 +9,7 @@ use mpc_audio::{
     spawn_pump,
 };
 use mpc_core::Kit;
+use mpc_core::export::resample_to_pad;
 use mpc_core::project::{self, Project};
 use mpc_core::record::{Finished, MeterReading, RecConfig, RecState, StopReason, Take};
 use mpc_core::take::{pad_name, place_on_kit, store_take, take_wav};
@@ -197,6 +198,7 @@ pub fn store(
             let stored = store_take(&dir, &mut session.project, pad, take, prefix)
                 .map_err(|e| format!("take not stored: {e}"))?;
             place_on_kit(kit, pad, stored.sample, &stored.id);
+            session.dirty = true;
             Ok(format!(
                 "recorded → pad {name} · {note} · {} (saved with the project on SAVE)",
                 stored.library_path
@@ -210,6 +212,32 @@ pub fn store(
             ))
         }
     }
+}
+
+/// Resample: renders sequence `index` of the open project onto `pad`, written to the project's
+/// `samples/`. The app hands the new sample to the running engine on its next frame.
+pub fn resample(
+    session: &mut Session,
+    kit: &mut Kit,
+    index: usize,
+    pad: usize,
+) -> Result<String, String> {
+    let dir = session
+        .dir
+        .clone()
+        .filter(|d| project::lock_holder(d).is_none())
+        .ok_or("RESAMPLE needs a project folder it may write")?;
+    let r = resample_to_pad(kit.clone(), &mut session.project, &dir, index, pad)
+        .map_err(|e| format!("RESAMPLE failed: {e}"))?;
+    let seconds = r.sample.frames() as f64 / r.sample.rate as f64;
+    place_on_kit(kit, pad, r.sample, &r.id);
+    session.dirty = true;
+    Ok(format!(
+        "RESAMPLE: SEQ {} → pad {} · {seconds:.2}s · {}",
+        index + 1,
+        pad_name(pad),
+        r.library_path
+    ))
 }
 
 fn describe(take: &Take) -> String {
