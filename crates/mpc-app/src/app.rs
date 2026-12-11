@@ -36,6 +36,7 @@ pub struct PadApp {
     show_probe: bool,
     rects: [Rect; PADS],
     lit_until: [f64; PADS],
+    pub(crate) midi: crate::midi::Midi,
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
     #[cfg(test)]
@@ -57,6 +58,7 @@ impl PadApp {
             show_probe,
             rects: [Rect::NOTHING; PADS],
             lit_until: [0.0; PADS],
+            midi: crate::midi::Midi::Off(""),
             #[cfg(test)]
             played: Vec::new(),
             #[cfg(test)]
@@ -77,7 +79,7 @@ impl PadApp {
     pub fn show(&mut self, ui: &mut Ui) {
         let area = ui.max_rect();
         let base = (area.height() / 40.0).clamp(12.0, 22.0);
-        let rows = if self.show_probe { PROBE_ROWS } else { 1 };
+        let rows = if self.show_probe { PROBE_ROWS + 1 } else { 1 };
         let (probe_area, rest) = split_probe(area, rows as f32 * base * 1.35 + 12.0);
         let (bar_area, pad_area) = split_probe(rest, (area.height() / 14.0).clamp(36.0, 64.0));
         let bar_area = bar_area.shrink2(egui::vec2(8.0, 4.0));
@@ -110,16 +112,22 @@ impl PadApp {
         for h in &hits {
             self.lit_until[h.pad] = now + FLASH_SECONDS;
         }
+        if let Some(pad) = self.midi.new_hit() {
+            self.lit_until[pad] = now + FLASH_SECONDS;
+        }
         #[cfg(test)]
         self.played.extend(hits);
 
         let painter = ui.painter();
         painter.rect_filled(area, 0.0, BG);
-        let lines = if self.show_probe {
+        let mut lines = if self.show_probe {
             probe_lines(&self.probe, &self.audio, &self.kit_name)
         } else {
             vec![status_line(&self.probe, &self.audio, &self.kit_name)]
         };
+        if self.show_probe {
+            lines.push(self.midi.probe_line());
+        }
         let avail = probe_area.width() - 20.0;
         let widest = |size: f32| {
             lines

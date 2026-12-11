@@ -2,6 +2,7 @@
 
 pub mod dsp;
 pub mod kit;
+pub mod midi;
 pub mod mixer;
 pub mod pad;
 pub mod params;

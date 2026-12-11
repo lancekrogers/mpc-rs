@@ -9,3 +9,4 @@ publish.workspace = true
 mpc-core.workspace = true
 cpal.workspace = true
 rtrb.workspace = true
+midir.workspace = true

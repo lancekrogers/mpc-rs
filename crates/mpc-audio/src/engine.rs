@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use mpc_core::Mixer;
 
+use crate::sender::Sender;
+
 /// Largest block rendered at once; bigger device buffers are rendered in chunks.
 pub const MAX_BLOCK: usize = 2048;
 pub const COMMAND_CAPACITY: usize = 256;
@@ -52,12 +54,16 @@ impl Status {
     pub(crate) fn note_stream_error(&self) {
         self.stream_errors.fetch_add(1, Ordering::Relaxed);
     }
+    pub(crate) fn note_dropped(&self) {
+        self.dropped_commands.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// The UI side: sends commands without blocking.
 pub struct Controller {
     tx: rtrb::Producer<Command>,
     status: Arc<Status>,
+    aux: Option<rtrb::Producer<Command>>,
 }
 
 impl Controller {
@@ -86,12 +92,18 @@ impl Controller {
     pub fn status(&self) -> &Arc<Status> {
         &self.status
     }
+
+    /// A second sender for another thread (MIDI); there is one, so later calls get None.
+    pub fn take_sender(&mut self) -> Option<Sender> {
+        Some(Sender::new(self.aux.take()?, self.status.clone()))
+    }
 }
 
 /// The audio side: owned by the real-time callback.
 pub struct Engine {
     mixer: Mixer,
     rx: rtrb::Consumer<Command>,
+    aux: rtrb::Consumer<Command>,
     status: Arc<Status>,
     l: Box<[f32]>,
     r: Box<[f32]>,
@@ -99,14 +111,17 @@ pub struct Engine {
 
 pub fn engine_pair(mixer: Mixer) -> (Controller, Engine) {
     let (tx, rx) = rtrb::RingBuffer::new(COMMAND_CAPACITY);
+    let (aux_tx, aux) = rtrb::RingBuffer::new(COMMAND_CAPACITY);
     let status = Arc::new(Status::default());
     let controller = Controller {
         tx,
         status: status.clone(),
+        aux: Some(aux_tx),
     };
     let engine = Engine {
         mixer,
         rx,
+        aux,
         status,
         l: vec![0.0; MAX_BLOCK].into_boxed_slice(),
         r: vec![0.0; MAX_BLOCK].into_boxed_slice(),
@@ -133,7 +148,7 @@ impl Engine {
 
     /// `process` without the per-callback bookkeeping, for callers that split one callback.
     pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
-        while let Ok(cmd) = self.rx.pop() {
+        while let Ok(cmd) = self.rx.pop().or_else(|_| self.aux.pop()) {
             match cmd {
                 Command::Hit { pad, velocity } => {
                     self.mixer.trigger(pad as usize, velocity);
