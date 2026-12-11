@@ -111,6 +111,20 @@ mod tests {
     }
 
     #[test]
+    fn a_project_file_carries_both() {
+        let p = Project::from_json(
+            r#"{"version": 3, "fullLevel": true, "sixteenLevels": {"on": true, "type": "tune", "pad": 17}}"#,
+        )
+        .unwrap();
+        let (full, six) = from_project(&p);
+        assert!(full);
+        assert_eq!((six.on, six.kind, six.pad), (true, SixteenType::Tune, 17));
+        let (full, six) = from_project(&Project::from_json(r#"{"version": 3}"#).unwrap());
+        assert!(!full);
+        assert_eq!(six, SixteenLevels::default());
+    }
+
+    #[test]
     fn a_project_carries_both() {
         let mut p = Project::new("t");
         p.rest.insert("fullLevel".into(), json!(true));

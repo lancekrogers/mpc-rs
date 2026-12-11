@@ -293,14 +293,20 @@ pub fn slice_for_pad(points: &[f64], local: usize) -> Option<usize> {
 
 /// Manual chop while the pad plays: the slice point for a tap `elapsed` output frames after
 /// the hit started sounding (the hit frame plus the pad's Offset, minus any input latency).
-/// `None` when the tap falls outside the window.
-pub fn chop_mark_point(pad: &PadParams, sample_frames: usize, elapsed: f64) -> Option<f64> {
+/// `rate_ratio` is the sample's rate over the output rate. `None` when the tap falls outside
+/// the window.
+pub fn chop_mark_point(
+    pad: &PadParams,
+    sample_frames: usize,
+    rate_ratio: f64,
+    elapsed: f64,
+) -> Option<f64> {
     let span = (pad.end - pad.start).abs() * sample_frames as f64;
     if span < 2.0 {
         return None;
     }
     let rate = 2f64.powf((pad.semi + pad.fine / 100.0) / 12.0);
-    let mut point = elapsed * rate / span;
+    let mut point = elapsed * rate_ratio * rate / span;
     if pad.reverse {
         point = 1.0 - point;
     }
@@ -396,13 +402,18 @@ mod tests {
             semi: 12.0,
             ..PadParams::default()
         };
-        assert_eq!(chop_mark_point(&pad, 1000, 250.0), Some(0.5));
+        assert_eq!(chop_mark_point(&pad, 1000, 1.0, 250.0), Some(0.5));
         let rev = PadParams {
             reverse: true,
             ..PadParams::default()
         };
-        assert_eq!(chop_mark_point(&rev, 1000, 250.0), Some(0.75));
-        assert_eq!(chop_mark_point(&rev, 1000, 1000.0), None);
+        assert_eq!(chop_mark_point(&rev, 1000, 1.0, 250.0), Some(0.75));
+        assert_eq!(chop_mark_point(&rev, 1000, 1.0, 1000.0), None);
+        let at_48k = chop_mark_point(&PadParams::default(), 44100, 44100.0 / 48000.0, 24000.0);
+        assert!(
+            (at_48k.unwrap() - 0.5).abs() < 1e-12,
+            "half a second in at 48 kHz"
+        );
     }
 
     #[test]

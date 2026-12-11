@@ -157,3 +157,46 @@ impl Mixer {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Kit;
+
+    #[test]
+    fn slice_tables_velocities_and_banks() {
+        let mut m = Mixer::new(Kit::default(), 44_100);
+        assert_eq!(m.slices(0), [0.0]);
+        m.set_slices(3, &[]);
+        assert_eq!(m.slices(3), [0.0]);
+        let many: Vec<f64> = (0..20).map(|i| i as f64 / 20.0).collect();
+        m.set_slices(3, &many);
+        assert_eq!(m.slices(3), &many[..MAX_SLICES]);
+        assert_eq!(m.hits.slice(3, 15), Some((0.75, 1.0)));
+        assert_eq!(m.hits.slice(3, 16), None);
+        m.set_slices(PAD_COUNT, &[0.0, 0.5]);
+        assert!(m.slices(PAD_COUNT).is_empty());
+
+        assert_eq!(m.recorded_velocity(5, 77), 77);
+        m.set_sixteen_levels(SixteenLevels {
+            on: true,
+            kind: SixteenType::Velocity,
+            pad: 40,
+        });
+        assert_eq!(m.recorded_velocity(16, 77), 8);
+        assert_eq!(m.recorded_velocity(31, 77), 127);
+        let r = m.hits.resolve(16 + 8, 77, false, &m.kit.pads);
+        assert_eq!((r.src, r.velocity), (40, 71.0));
+        m.set_full_level(true);
+        assert_eq!(m.recorded_velocity(16, 77), 127);
+        m.set_sixteen_levels(SixteenLevels {
+            on: true,
+            kind: SixteenType::Tune,
+            pad: 40,
+        });
+        let r = m.hits.resolve(16 + 3, 77, false, &m.kit.pads);
+        assert_eq!((r.velocity, r.semi_offset), (127.0, 0.0));
+        let r = m.hits.resolve(16 + 3, 77, true, &m.kit.pads);
+        assert_eq!(r.velocity, 77.0);
+    }
+}
