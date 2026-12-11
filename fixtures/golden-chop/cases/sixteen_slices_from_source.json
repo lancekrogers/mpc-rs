@@ -1,0 +1,83 @@
+{
+ "name": "sixteen_slices_from_source",
+ "frames": 6144,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": true,
+  "type": "tune",
+  "pad": 0
+ },
+ "samples": {
+  "noise": "samples/noise.f32",
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps",
+   "chop": {
+    "on": true,
+    "type": "regions8",
+    "threshold": 50,
+    "points": [
+     0,
+     0.125,
+     0.25,
+     0.375,
+     0.5,
+     0.625,
+     0.75,
+     0.875
+    ]
+   }
+  },
+  "5": {
+   "sample": "noise",
+   "chop": {
+    "on": true,
+    "type": "manual",
+    "threshold": 50,
+    "points": [
+     0,
+     0.9
+    ]
+   }
+  }
+ },
+ "slices": {
+  "0": [
+   0,
+   0.125,
+   0.25,
+   0.375,
+   0.5,
+   0.625,
+   0.75,
+   0.875
+  ],
+  "5": [
+   0,
+   0.9
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 5,
+   "vel": 127,
+   "slice": 2
+  },
+  {
+   "frame": 1500,
+   "pad": 9,
+   "vel": 127,
+   "slice": 6
+  },
+  {
+   "frame": 3000,
+   "pad": 1,
+   "vel": 127,
+   "slice": 7
+  }
+ ]
+}

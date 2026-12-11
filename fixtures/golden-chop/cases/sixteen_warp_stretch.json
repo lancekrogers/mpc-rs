@@ -1,0 +1,44 @@
+{
+ "name": "sixteen_warp_stretch",
+ "frames": 8192,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": true,
+  "type": "velocity",
+  "pad": 2
+ },
+ "samples": {
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "2": {
+   "sample": "steps",
+   "warp": 140
+  },
+  "6": {
+   "sample": "steps",
+   "warp": 60
+  }
+ },
+ "slices": {
+  "2": [
+   0
+  ],
+  "6": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 6,
+   "vel": 127
+  },
+  {
+   "frame": 3500,
+   "pad": 15,
+   "vel": 127
+  }
+ ]
+}

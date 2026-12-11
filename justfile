@@ -7,6 +7,7 @@ set dotenv-load := false
 mod check '.justfiles/check.just'
 
 import '.justfiles/dev.just'
+import '.justfiles/chop.just'
 
 [private]
 @default:

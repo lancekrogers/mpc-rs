@@ -1,0 +1,122 @@
+{
+ "name": "full_level_sixteen_velocity",
+ "frames": 8192,
+ "bpm": 120,
+ "fullLevel": true,
+ "sixteenLevels": {
+  "on": true,
+  "type": "velocity",
+  "pad": 0
+ },
+ "samples": {
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps"
+  }
+ },
+ "slices": {
+  "0": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 512,
+   "pad": 1,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 1024,
+   "pad": 2,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 1536,
+   "pad": 3,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 2048,
+   "pad": 4,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 2560,
+   "pad": 5,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 3072,
+   "pad": 6,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 3584,
+   "pad": 7,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 4096,
+   "pad": 8,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 4608,
+   "pad": 9,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 5120,
+   "pad": 10,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 5632,
+   "pad": 11,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 6144,
+   "pad": 12,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 6656,
+   "pad": 13,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 7168,
+   "pad": 14,
+   "vel": 20,
+   "live": true
+  },
+  {
+   "frame": 7680,
+   "pad": 15,
+   "vel": 20,
+   "live": true
+  }
+ ]
+}

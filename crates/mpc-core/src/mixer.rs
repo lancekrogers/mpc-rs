@@ -1,9 +1,11 @@
-use crate::kit::{Kit, PAD_COUNT, PADS};
+use crate::kit::{Kit, PAD_COUNT};
 use crate::pad::{PadParams, Warp, WarpMode};
 use crate::params::{db_to_gain, offset_seconds};
 use crate::project::AutoParam;
 use crate::stretch::time_stretch;
 use crate::voice::{Rates, Source, Start, Voice};
+
+mod hits;
 
 pub const MAX_VOICES: usize = 32;
 /// Extra slots so fading voices never block a new one.
@@ -110,6 +112,7 @@ pub struct Mixer {
     bus_l: [f32; BLOCK],
     bus_r: [f32; BLOCK],
     warps: Box<WarpSet>,
+    hits: hits::Hits,
 }
 
 impl Mixer {
@@ -137,6 +140,7 @@ impl Mixer {
             bus_l: [0.0; BLOCK],
             bus_r: [0.0; BLOCK],
             warps: Box::default(),
+            hits: hits::Hits::default(),
         };
         m.prepare_warps();
         m
@@ -197,9 +201,8 @@ impl Mixer {
             return;
         };
         *param_field(p, param) = value;
-        let p = &self.kit.pads[pad];
         for v in self.voices.iter_mut().filter(|v| v.active && v.pad == pad) {
-            v.refresh(p);
+            v.refresh(&self.kit.pads[v.params_pad]);
         }
     }
 
@@ -273,14 +276,9 @@ impl Mixer {
 
     /// Note On pads release; One Shot pads ignore it.
     pub fn release(&mut self, pad: usize) {
-        let Some(p) = self.kit.pads.get(pad) else {
-            return;
-        };
-        if !p.note_on {
-            return;
-        }
         for v in &mut self.voices {
-            if v.active && v.pad == pad {
+            let p = &self.kit.pads[v.params_pad];
+            if v.active && v.pad == pad && p.note_on {
                 v.release(p, &self.rates);
             }
         }
@@ -288,17 +286,7 @@ impl Mixer {
 
     /// Plays a pad, and the pad it links to. False if the pad did not start a voice.
     pub fn trigger(&mut self, pad: usize, velocity: u8) -> bool {
-        if !self.start_pad(pad, velocity) {
-            return false;
-        }
-        let link = self.kit.pads[pad].pad_link as usize;
-        if link > 0 {
-            let target = (pad / PADS) * PADS + link - 1;
-            if target != pad {
-                self.start_pad(target, velocity);
-            }
-        }
-        true
+        self.play(pad, velocity, None, false)
     }
 
     fn cut_pad(&mut self, pad: usize) {
@@ -309,10 +297,12 @@ impl Mixer {
         }
     }
 
-    fn start_pad(&mut self, pad: usize, velocity: u8) -> bool {
-        let Some(p) = self.kit.pads.get(pad) else {
+    fn start_pad(&mut self, pad: usize, velocity: u8, slice: Option<usize>, seq: bool) -> bool {
+        if self.kit.pads.get(pad).is_none_or(|own| own.mute) {
             return false;
-        };
+        }
+        let hit = self.hits.resolve(pad, velocity, seq, &self.kit.pads);
+        let p = &self.kit.pads[hit.src];
         let Some(sample_idx) = p.sample.filter(|_| !p.mute) else {
             return false;
         };
@@ -344,7 +334,10 @@ impl Mixer {
         }
         if p.mute_group > 0 {
             for v in &mut self.voices {
-                if v.active && v.pad != pad && self.kit.pads[v.pad].mute_group == p.mute_group {
+                if v.active
+                    && v.pad != pad
+                    && self.kit.pads[v.params_pad].mute_group == p.mute_group
+                {
                     v.fade_out();
                 }
             }
@@ -359,17 +352,23 @@ impl Mixer {
         } else {
             (p.loop_point * n).floor()
         };
+        if let Some((a, b)) = slice.and_then(|i| self.hits.slice(hit.src, i)) {
+            let span = e - s;
+            e = s + (b * span).ceil();
+            s += (a * span).floor();
+            loop_start = s;
+        }
         if e - s < 2.0 {
             return false;
         }
-        let mut rate = 2f64.powf((p.semi + p.fine / 100.0) / 12.0);
+        let mut rate = 2f64.powf((p.semi + hit.semi_offset + p.fine / 100.0) / 12.0);
         let mut source = Source::Sample;
         let factor = warp_factor(p, win_e - win_s, sample.rate as f64, self.bpm);
         if (factor - 1.0).abs() > 1e-4 {
             if p.warp_mode == WarpMode::Pitch {
-                rate = 1.0 / factor;
+                rate = 2f64.powf(hit.semi_offset / 12.0) / factor;
             } else {
-                let key = (pad, sample_idx, win_s as usize, win_e as usize, factor);
+                let key = (hit.src, sample_idx, win_s as usize, win_e as usize, factor);
                 let Some(i) = self.warps.find(key) else {
                     self.warp_misses += 1;
                     return false;
@@ -391,12 +390,15 @@ impl Mixer {
             loop_start,
             reverse: p.reverse,
             inc: sample.rate as f64 / self.rate as f64 * rate,
-            velocity: velocity as f64,
+            velocity: hit.velocity,
             delay: offset_seconds(p.offset, self.bpm) * self.rates.sr,
+            params_pad: hit.src,
+            cutoff: hit.cutoff,
+            filter_type: hit.filter_type,
         };
         let slot = self.alloc_voice();
         self.age += 1;
-        self.voices[slot].start(&start, &self.kit.pads[pad], self.age, &self.rates);
+        self.voices[slot].start(&start, &self.kit.pads[hit.src], self.age, &self.rates);
         true
     }
 
@@ -483,7 +485,7 @@ impl Mixer {
         self.bus_l.fill(0.0);
         self.bus_r.fill(0.0);
         for v in self.voices.iter_mut().filter(|v| v.active) {
-            v.refresh(&self.kit.pads[v.pad]);
+            v.refresh(&self.kit.pads[v.params_pad]);
         }
         self.block_target = db_to_gain(self.kit_db) * self.main_volume * self.main_volume;
         self.block_g0 = self.gain_now;
@@ -517,7 +519,7 @@ impl Mixer {
                     }
                 },
             };
-            let p = &kit.pads[v.pad];
+            let p = &kit.pads[v.params_pad];
             v.render(p, l, r, &mut bus_l[a..b], &mut bus_r[a..b], rates);
         }
     }

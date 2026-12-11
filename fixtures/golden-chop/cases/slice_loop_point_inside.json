@@ -1,0 +1,53 @@
+{
+ "name": "slice_loop_point_inside",
+ "frames": 6144,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": false,
+  "type": "velocity",
+  "pad": 0
+ },
+ "samples": {
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps",
+   "loop": true,
+   "loopLock": false,
+   "loopPoint": 0.4,
+   "noteOn": true,
+   "chop": {
+    "on": true,
+    "type": "manual",
+    "threshold": 50,
+    "points": [
+     0,
+     0.2,
+     0.6
+    ]
+   }
+  }
+ },
+ "slices": {
+  "0": [
+   0,
+   0.2,
+   0.6
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127,
+   "slice": 1
+  },
+  {
+   "frame": 5000,
+   "pad": 0,
+   "up": true
+  }
+ ]
+}

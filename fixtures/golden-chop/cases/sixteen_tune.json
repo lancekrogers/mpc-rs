@@ -1,0 +1,295 @@
+{
+ "name": "sixteen_tune",
+ "frames": 10240,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": true,
+  "type": "tune",
+  "pad": 3
+ },
+ "samples": {
+  "noise": "samples/noise.f32",
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "1": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  },
+  "2": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "3": {
+   "sample": "steps",
+   "start": 0.05,
+   "end": 0.6,
+   "volumeDb": -3,
+   "pan": -10,
+   "velSens": 100,
+   "ampDecay": 40,
+   "ampDecayFrom": "end",
+   "semi": -2
+  },
+  "4": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "5": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  },
+  "6": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "7": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  },
+  "8": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "9": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  },
+  "10": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "11": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  },
+  "12": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "13": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  },
+  "14": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": true
+  },
+  "15": {
+   "sample": "noise",
+   "pan": 40,
+   "semi": 5,
+   "volumeDb": 3,
+   "cutoff": 20,
+   "filterType": "hpf4",
+   "noteOn": false
+  }
+ },
+ "slices": {
+  "0": [
+   0
+  ],
+  "1": [
+   0
+  ],
+  "2": [
+   0
+  ],
+  "3": [
+   0
+  ],
+  "4": [
+   0
+  ],
+  "5": [
+   0
+  ],
+  "6": [
+   0
+  ],
+  "7": [
+   0
+  ],
+  "8": [
+   0
+  ],
+  "9": [
+   0
+  ],
+  "10": [
+   0
+  ],
+  "11": [
+   0
+  ],
+  "12": [
+   0
+  ],
+  "13": [
+   0
+  ],
+  "14": [
+   0
+  ],
+  "15": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 18,
+   "pad": 0,
+   "vel": 100
+  },
+  {
+   "frame": 618,
+   "pad": 1,
+   "vel": 100
+  },
+  {
+   "frame": 1218,
+   "pad": 2,
+   "vel": 100
+  },
+  {
+   "frame": 1818,
+   "pad": 3,
+   "vel": 100
+  },
+  {
+   "frame": 2418,
+   "pad": 4,
+   "vel": 100
+  },
+  {
+   "frame": 3018,
+   "pad": 5,
+   "vel": 100
+  },
+  {
+   "frame": 3618,
+   "pad": 6,
+   "vel": 100
+  },
+  {
+   "frame": 4218,
+   "pad": 7,
+   "vel": 100
+  },
+  {
+   "frame": 4818,
+   "pad": 8,
+   "vel": 100
+  },
+  {
+   "frame": 5418,
+   "pad": 9,
+   "vel": 100
+  },
+  {
+   "frame": 6018,
+   "pad": 10,
+   "vel": 100
+  },
+  {
+   "frame": 6618,
+   "pad": 11,
+   "vel": 100
+  },
+  {
+   "frame": 7218,
+   "pad": 12,
+   "vel": 100
+  },
+  {
+   "frame": 7818,
+   "pad": 13,
+   "vel": 100
+  },
+  {
+   "frame": 8418,
+   "pad": 14,
+   "vel": 100
+  },
+  {
+   "frame": 9018,
+   "pad": 15,
+   "vel": 100
+  }
+ ]
+}
