@@ -9,6 +9,7 @@ mod click;
 mod data;
 mod live;
 mod run;
+mod song;
 mod triggers;
 
 pub use click::Click;
@@ -193,6 +194,8 @@ pub struct Seq {
     live_seq: usize,
     /// Static pad values replaced by automation playback, restored on stop.
     base: Vec<Option<f64>>,
+    song: Vec<usize>,
+    song_pos: Option<usize>,
 }
 
 impl Seq {
@@ -236,6 +239,8 @@ impl Seq {
             live_last: Vec::with_capacity(LIVE_CAPACITY),
             live_seq: 0,
             base: vec![None; PAD_COUNT * AutoParam::ALL.len()],
+            song: Vec::new(),
+            song_pos: None,
         }
     }
 
@@ -265,6 +270,7 @@ impl Seq {
             self.assign_ids(i);
         }
         self.log.clear();
+        self.song = song::valid(&p.song);
         let rec_offset = self.cfg.rec_offset;
         self.cfg = SeqConfig {
             rec_offset,
@@ -403,7 +409,9 @@ impl Seq {
             return;
         }
         if self.playing && !force {
-            self.queued = (index != self.cur).then_some(index);
+            if self.song_pos.is_none() {
+                self.queued = (index != self.cur).then_some(index);
+            }
             return;
         }
         if index != self.cur {
@@ -420,6 +428,7 @@ impl Seq {
         if let Some(s) = sequence {
             self.select_with(s, true, host);
         }
+        self.song_pos = None;
         self.once = once;
         self.start(if cont { self.pos } else { 0.0 }, host);
     }
@@ -476,6 +485,7 @@ impl Seq {
         self.recording = false;
         self.armed = false;
         self.counting = false;
+        self.song_pos = None;
         self.queued = None;
         for off in &mut self.offs {
             off.frame = f64::NEG_INFINITY;

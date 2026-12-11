@@ -102,6 +102,15 @@ impl Player {
         self.seq.stop(host!(self));
     }
 
+    pub fn play_song(&mut self, from: usize, once: bool) {
+        self.seq.play_song(from, once, host!(self));
+    }
+
+    /// Returns the old song list, to be dropped outside the callback.
+    pub fn set_song(&mut self, song: Vec<usize>) -> Vec<usize> {
+        self.seq.set_song(song)
+    }
+
     pub fn record(&mut self, on: Option<bool>) {
         self.seq.record(on, host!(self));
     }
