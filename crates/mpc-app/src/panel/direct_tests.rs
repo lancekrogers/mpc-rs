@@ -567,3 +567,20 @@ fn contact_size_from_the_device_sets_velocity_and_pressure_on_the_panel() {
         r.pressure
     );
 }
+
+#[test]
+fn taps_in_a_line_ask_for_spread_instead_of_counting_past_four() {
+    let mut r = Rig::new(Settings::default());
+    for (i, pad) in [0, 1, 2, 3, 0].into_iter().enumerate() {
+        let at = r.pad(pad);
+        r.tap(100 + i as u64, at);
+    }
+    assert!(r.direct.touch.calib.fitted().is_none());
+    assert_eq!(r.badge(), "touch: calibrating, spread the taps out");
+    for (i, pad) in [12, 9].into_iter().enumerate() {
+        let at = r.pad(pad);
+        r.tap(200 + i as u64, at);
+    }
+    r.step(vec![], vec![]);
+    assert_eq!(r.badge(), "touch: direct");
+}

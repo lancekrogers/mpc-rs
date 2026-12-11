@@ -37,6 +37,11 @@ check("term-mpc loads the panel's file as version 3", () => {
   assert.deepStrictEqual(panel.project.library, original.project.library, "library");
 });
 
+check("term-mpc reads the takeover modes the panel set", () => {
+  assert.deepStrictEqual(panel.project.takeover, raw.takeover);
+  assert.strictEqual(panel.project.takeover.fader, "scaled");
+});
+
 check("app settings reach term-mpc, the unknown one included", () => {
   for (const key of ["midi", "touch", "zzOther"]) assert.ok(key in panel.extra, `app.${key} missing`);
   assert.strictEqual(panel.extra.zzOther, "left alone");
@@ -56,6 +61,8 @@ check("app settings survive a save in term-mpc", () => {
   const kept = Object.keys(JSON.parse(readFileSync(again, "utf8")));
   const dropped = ["zzFuture", "takeover", "record"].filter((k) => !kept.includes(k));
   if (dropped.length > 0) console.log(`note  term-mpc's own save drops top-level keys it does not model: ${dropped.join(", ")}`);
+  const rec = JSON.parse(readFileSync(again, "utf8")).record ?? {};
+  if (!("channels" in rec)) console.log("note  term-mpc's own save drops record.channels (the panel's input channels)");
 });
 
 console.log(`${failed === 0 ? "ok" : "FAIL"}  panel-saved project read by term-mpc ${term.source.commit.slice(0, 12)}`);

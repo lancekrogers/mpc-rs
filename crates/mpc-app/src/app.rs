@@ -266,7 +266,11 @@ impl PadApp {
             lines.extend(self.touch.readout(&self.probe));
             lines
         } else {
-            vec![status_line(&self.probe, &self.audio, &self.kit_name)]
+            let mut line = status_line(&self.probe, &self.audio, &self.kit_name);
+            if self.session.read_only {
+                line = format!("read-only  |  {line}");
+            }
+            vec![line]
         };
         if self.show_probe {
             lines.push(self.midi.probe_line());

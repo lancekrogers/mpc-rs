@@ -67,6 +67,9 @@ Never run on a real device: three or more fingers, contact size and the
 saved touch calibration on Linux; MIDI with a controller (and, on Linux, ALSA
 MIDI and the app's own MIDI port); sampling from a real microphone; touch on
 macOS or Windows. Latency has not been measured; Windows has not been built.
+The current code was built and tested on macOS only. Code that only builds on
+Linux (the touchscreen reader's contact-size reads, ALSA MIDI, the app's own
+MIDI port) has never been compiled.
 On one Linux touchscreen laptop, earlier builds played two fingers at once
 and felt immediate.
 
@@ -141,7 +144,8 @@ maps onto the window from your first taps: tap four pads one at a time, not
 in a line. The status line of the panel says where it is:
 
 - `touch: calibrating 2/4`: still learning; the window's own touch plays,
-  two fingers at most.
+  two fingers at most. `touch: calibrating, spread the taps out` means the
+  taps so far were in a line.
 - `touch: direct`: the touchscreen plays every control, as many fingers as
   it reports, with contact size for velocity and pressure.
 - `touch: direct (saved)`: a calibration kept from an earlier run in the
@@ -149,6 +153,8 @@ in a line. The status line of the panel says where it is:
   taps that disagree with it drop it.
 - `touch: window only` or `touch: direct lost`: the touchscreen cannot be
   read (`--touch direct`) or went away.
+- No `touch:` note on Linux: the touchscreen could not be read and the window
+  plays, two fingers at most; `--touch direct` says why on the terminal.
 
 Calibrations are kept with the project (`--project`), by the touchscreen's
 name and the window geometry; a resize learns again. Touches outside the

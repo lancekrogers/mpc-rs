@@ -23,10 +23,8 @@ fn fixture() -> PathBuf {
 
 #[test]
 fn a_project_saved_from_the_panel_keeps_unknown_keys() {
-    let dir = std::env::var_os("MPC_RS_PANEL_SAVE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| scratch("panel-save"));
-    let _ = std::fs::remove_dir_all(&dir);
+    let out = std::env::var_os("MPC_RS_PANEL_SAVE_DIR").map(PathBuf::from);
+    let dir = out.clone().unwrap_or_else(|| scratch("panel-save"));
     std::fs::create_dir_all(&dir).unwrap();
     let mut raw: Value = serde_json::from_slice(&std::fs::read(fixture()).unwrap()).unwrap();
     raw["zzFuture"] = json!({"kept": true, "list": [1, 2, 3]});
@@ -46,7 +44,7 @@ fn a_project_saved_from_the_panel_keeps_unknown_keys() {
     r.turn("encoder", at("MIDI Sync Out"));
     r.tap("plus");
     r.turn("encoder", at("Fader Takeover") - at("MIDI Sync Out"));
-    r.tap("minus");
+    r.tap("plus");
     r.tap("b1");
     r.tap("samplerecord");
     r.turn("k1", 1);
@@ -63,10 +61,10 @@ fn a_project_saved_from_the_panel_keeps_unknown_keys() {
     assert_eq!(saved["zzFuture"], raw["zzFuture"]);
     assert_eq!(saved["app"]["zzOther"], "left alone");
     assert_eq!(saved["app"]["midi"]["MIDI Sync Out"], "Midi Clock");
-    assert!(saved["takeover"].is_object(), "{}", saved["takeover"]);
+    assert_eq!(saved["takeover"]["fader"], "scaled");
     assert_eq!(saved["record"]["channels"], "1");
     assert!(saved::find(saved["app"].get(saved::KEY), &g).is_some());
-    if std::env::var_os("MPC_RS_PANEL_SAVE_DIR").is_none() {
-        std::fs::remove_dir_all(&dir).unwrap();
+    if out.is_none() {
+        scratch("panel-save");
     }
 }
