@@ -5,7 +5,7 @@ use mpc_core::chop::MAX_SLICES;
 use mpc_core::levels::SixteenLevels;
 use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
-use mpc_core::{BLOCK, Player, WarpSet};
+use mpc_core::{BLOCK, KitChange, Player, WarpSet};
 
 use crate::sender::Sender;
 use crate::tap::OutputTap;
@@ -72,6 +72,8 @@ pub enum Command {
     },
     /// The song list, edited by the app.
     Song(Vec<usize>),
+    /// New or edited samples and pads, built off the audio thread.
+    Kit(Box<KitChange>),
     Levels {
         full: bool,
         sixteen: SixteenLevels,
@@ -104,6 +106,7 @@ pub enum Trash {
     Warps(Box<WarpSet>),
     Config(Box<SeqConfig>),
     Song(Vec<usize>),
+    Kit(Box<KitChange>),
 }
 
 /// Transport as last rendered.
@@ -388,6 +391,10 @@ impl Engine {
             Command::Slices { pad, points, count } => {
                 p.mixer_mut()
                     .set_slices(pad as usize, &points[..count as usize]);
+            }
+            Command::Kit(mut c) => {
+                p.mixer_mut().swap_kit(&mut c);
+                self.discard(Trash::Kit(c));
             }
             Command::PlaySong { from } => p.play_song(from, false),
             Command::Song(song) => {

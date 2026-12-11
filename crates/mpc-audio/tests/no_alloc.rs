@@ -6,7 +6,9 @@ use mpc_audio::{Command, NullBackend, write_converted};
 use mpc_core::project::{AutoEvent, AutoParam, BpmMode, Metronome, NoteEvent, Project};
 use mpc_core::seq::{SeqConfig, SeqData};
 use mpc_core::timing::Division;
-use mpc_core::{FilterType, Kit, Mixer, PadParams, Player, Sample, Warp, WarpMode, WarpSet};
+use mpc_core::{
+    FilterType, Kit, KitChange, Mixer, PadParams, Player, Sample, Warp, WarpMode, WarpSet,
+};
 
 struct Counting;
 
@@ -322,4 +324,63 @@ fn effects_on_the_render_path_do_not_allocate() {
         }
     });
     assert_eq!(n, 0, "allocations in the callback with effects installed");
+}
+
+#[test]
+fn swapping_samples_pads_and_slices_does_not_allocate() {
+    let k = kit();
+    let player = Player::from_kit(k.clone(), 48_000);
+    let tempos = player.mixer().tempos().to_vec();
+    let (mut ctl, mut null) = NullBackend::new(player, 2);
+    let mut out = vec![0.0f32; 700 * 2];
+    let changes: Vec<Box<KitChange>> = (0..6)
+        .map(|round| {
+            let mut next = k.clone();
+            let n = 4000 + round * 300;
+            next.samples
+                .push(Arc::new(Sample::mono(44_100, vec![0.3; n])));
+            next.sample_names.push(format!("take{round}"));
+            next.pads[round].sample = Some(next.samples.len() - 1);
+            if round % 2 == 1 {
+                next.samples[0] = Arc::new(Sample::mono(44_100, vec![0.1; 9000]));
+            }
+            Box::new(KitChange {
+                samples: next.samples.clone(),
+                names: next.sample_names.clone(),
+                pads: vec![(round, next.pads[round].clone())],
+                warps: Some(Box::new(WarpSet::build(&next, &tempos))),
+            })
+        })
+        .collect();
+    null.pull_into(&mut out);
+
+    let mut changes = changes.into_iter();
+    let n = counted(|| {
+        for round in 0..6 {
+            for pad in 0..16 {
+                ctl.hit(pad, 100);
+            }
+            null.pull_into(&mut out);
+            ctl.send(Command::Kit(changes.next().unwrap()));
+            ctl.send(Command::slices(round, &[0.0, 0.3, 0.6]));
+            ctl.send(Command::Levels {
+                full: round % 2 == 0,
+                sixteen: mpc_core::levels::SixteenLevels {
+                    on: round % 3 == 0,
+                    ..Default::default()
+                },
+            });
+            ctl.send(Command::HitSlice {
+                pad: round as u8,
+                velocity: 90,
+                slice: Some(2),
+            });
+            null.pull_into(&mut out);
+            null.pull_into(&mut out[..202]);
+        }
+    });
+    assert_eq!(n, 0, "allocations or frees swapping the kit");
+    assert_eq!(ctl.status().leaked(), 0, "every replaced kit came back");
+    ctl.collect_trash();
+    assert!(out.iter().any(|&x| x != 0.0));
 }

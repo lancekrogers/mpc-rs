@@ -70,6 +70,7 @@ pub struct PadApp {
     lit_until: [f64; PADS],
     touch: Touch,
     live: crate::live::Live,
+    pub(crate) sampling: Option<crate::capture::Sampling>,
     pub(crate) midi: crate::midi::Midi,
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
@@ -91,7 +92,8 @@ impl PadApp {
             banner: Rect::NOTHING,
             kit_name: kit.name.clone(),
             missing: Session::missing_note(kit),
-            live: crate::live::Live::new(&session.project),
+            live: crate::live::Live::new(kit, &session.project),
+            sampling: None,
             session,
             buttons: Buttons::default(),
             bar: Vec::new(),
@@ -184,7 +186,16 @@ impl PadApp {
         }
         let fresh = self.deck.refresh(&self.session, false);
         self.send(fresh);
-        let changed = self.live.changes(&self.session.project);
+        if let Some(sampling) = self.sampling.as_mut() {
+            for note in sampling.collect(&mut self.session, &mut self.kit) {
+                self.session.message = note;
+            }
+        }
+        let changed = self.live.changes(&self.kit, &self.session.project);
+        if changed.iter().any(|c| matches!(c, Command::Kit(_))) {
+            self.pad_names =
+                std::array::from_fn(|i| self.kit.sample_name(i).unwrap_or("").to_string());
+        }
         self.send(changed);
         let audio_on = self.transport().is_some();
         let mut controls: Vec<(Control, bool)> = self

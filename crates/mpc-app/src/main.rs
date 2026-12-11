@@ -172,6 +172,7 @@ fn main() -> ExitCode {
     let midi = midi::Midi::start(&midi_args, &mut audio);
     let mut app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
     app.midi = midi;
+    app.sampling = Some(sampling);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("mpc-rs")

@@ -26,7 +26,7 @@ mod voice;
 pub mod wav;
 
 pub use kit::{BANKS, Kit, KitError, PAD_COUNT, PADS};
-pub use mixer::{BLOCK, Event, MAX_VOICES, Mixer, WarpSet, render_offline};
+pub use mixer::{BLOCK, Event, KitChange, MAX_VOICES, Mixer, WarpSet, render_offline};
 pub use pad::{DecayFrom, FilterType, PadParams, Warp, WarpMode};
 pub use player::Player;
 pub use wav::{Sample, WavError, read_wav};

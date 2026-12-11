@@ -7,6 +7,9 @@ use crate::stretch::time_stretch;
 use crate::voice::{Rates, Source, Start, Voice};
 
 mod hits;
+mod live;
+
+pub use live::KitChange;
 
 pub const MAX_VOICES: usize = 32;
 /// Extra slots so fading voices never block a new one.

@@ -394,3 +394,49 @@ fn transport_text_has_glyphs_and_fits_wide_small_and_portrait_windows() {
         }
     }
 }
+
+#[test]
+fn a_stored_take_plays_from_its_pad_without_reopening() {
+    let dir = std::env::temp_dir().join(format!("mpc-rs-app-take-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ctx = egui::Context::default();
+    let mut app = null_app(&dir);
+    frame(&ctx, &mut app, vec![]);
+    let pad = 5;
+    let take = mpc_core::record::Take {
+        rate: 44_100,
+        l: vec![0.25; 3000],
+        r: vec![0.25; 3000],
+        reason: mpc_core::record::StopReason::Manual,
+        pre_roll: 0,
+        dropped_frames: 0,
+        xruns: 0,
+        peak: 0.25,
+    };
+    crate::capture::store(&mut app.session, &mut app.kit, pad, &take, "rec").unwrap();
+    frame(&ctx, &mut app, vec![]);
+    assert!(
+        app.pad_names[pad].starts_with("rec"),
+        "{}",
+        app.pad_names[pad]
+    );
+    pull(&mut app, 512);
+    let Audio::Null {
+        controller,
+        backend,
+    } = &mut app.audio
+    else {
+        unreachable!()
+    };
+    controller.collect_trash();
+    controller.hit(pad, 127);
+    let out = backend.pull(512);
+    let left: Vec<f32> = out.chunks(2).map(|f| f[0]).collect();
+    assert!(left[100] > 0.05, "the take plays: {}", left[100]);
+    assert!(
+        left[100..400].iter().all(|&x| x == left[100]),
+        "the steady take, not the kit's old sample"
+    );
+    assert_eq!(controller.status().leaked(), 0);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
