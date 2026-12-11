@@ -237,4 +237,21 @@ impl Held {
     pub fn any(&self) -> bool {
         self.pads.iter().flatten().any(|&s| s != 0)
     }
+
+    /// The pad a sounding note hit.
+    pub fn pad(&self, channel: u8, note: u8) -> Option<u8> {
+        self.pads
+            .get(channel as usize)?
+            .get(note as usize)?
+            .checked_sub(1)
+    }
+
+    /// The pads sounding notes on `channel` hit, lowest note first.
+    pub fn on_channel(&self, channel: u8) -> impl Iterator<Item = u8> + '_ {
+        self.pads
+            .get(channel as usize)
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.checked_sub(1))
+    }
 }

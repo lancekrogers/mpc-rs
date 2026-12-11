@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::mt::{
-    ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_SLOT, ABS_MT_TRACKING_ID, Axis, Contact, EV_ABS,
-    Fed, MAX_SLOTS, Mt,
+    ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_PRESSURE, ABS_MT_SLOT, ABS_MT_TOUCH_MAJOR,
+    ABS_MT_TRACKING_ID, ABS_MT_WIDTH_MAJOR, Axis, Contact, EV_ABS, Fed, MAX_SLOTS, Mt, Size,
 };
 use super::{DeviceInfo, Msg};
 
@@ -44,6 +44,7 @@ pub struct Device {
     info: DeviceInfo,
     x: Axis,
     y: Axis,
+    size: Size,
 }
 
 pub fn spawn(device: Option<PathBuf>, ctx: egui::Context) -> Receiver<Msg> {
@@ -88,7 +89,9 @@ fn run(device: Option<PathBuf>, tx: &Sender<Msg>, ctx: &egui::Context) {
 
 fn read_loop(dev: &Device, tx: &Sender<Msg>, ctx: &egui::Context) -> String {
     let fd = dev.file.as_raw_fd();
-    let mut mt = Mt::new(dev.info.slots, dev.x, dev.y);
+    let mut mt = Mt::new(dev.info.slots, dev.x, dev.y).with_size(dev.size);
+    // Sizes are extra: a device that will not report them still plays by position.
+    let _ = read_sizes(fd, &mut mt);
     match read_slots(fd, mt.slot_count()) {
         Ok((ids, xs, ys, cur)) => {
             mt.resync(&ids, &xs, &ys, cur, Duration::ZERO, false);
@@ -113,12 +116,15 @@ fn read_loop(dev: &Device, tx: &Sender<Msg>, ctx: &egui::Context) -> String {
             match mt.feed(kind, code, value, time) {
                 Fed::Nothing => {}
                 Fed::Frame(cs) => contacts.extend(cs),
-                Fed::Resync => match read_slots(fd, mt.slot_count()) {
-                    Ok((ids, xs, ys, cur)) => {
-                        contacts.extend(mt.resync(&ids, &xs, &ys, cur, time, true))
+                Fed::Resync => {
+                    let _ = read_sizes(fd, &mut mt);
+                    match read_slots(fd, mt.slot_count()) {
+                        Ok((ids, xs, ys, cur)) => {
+                            contacts.extend(mt.resync(&ids, &xs, &ys, cur, time, true))
+                        }
+                        Err(e) => return format!("resync after dropped events: {e}"),
                     }
-                    Err(e) => return format!("resync after dropped events: {e}"),
-                },
+                }
             }
         }
         if !contacts.is_empty() {
@@ -191,6 +197,19 @@ fn read_slots(fd: i32, slots: usize) -> io::Result<SlotState> {
     let ys = read(ABS_MT_POSITION_Y)?;
     let cur = absinfo(fd, ABS_MT_SLOT)?.value;
     Ok((ids, xs, ys, cur))
+}
+
+fn read_sizes(fd: i32, mt: &mut Mt) -> io::Result<()> {
+    let slots = mt.slot_count();
+    for code in mt.size().codes() {
+        let mut s = MtSlots {
+            code: u32::from(code),
+            values: [0; MAX_SLOTS],
+        };
+        ioctl_read(fd, EVIOCGMTSLOTS, &mut s)?;
+        mt.set_slot_sizes(code, &s.values[..slots]);
+    }
+    Ok(())
 }
 
 fn bit(bytes: &[u8], n: usize) -> bool {
@@ -280,6 +299,20 @@ fn open_one(path: &Path) -> Result<Device, String> {
     let x = absinfo(fd, ABS_MT_POSITION_X).map_err(|e| fail("x range", e))?;
     let y = absinfo(fd, ABS_MT_POSITION_Y).map_err(|e| fail("y range", e))?;
     let slot = absinfo(fd, ABS_MT_SLOT).map_err(|e| fail("slots", e))?;
+    let size_axis = |code: u16| {
+        bit(&abs, code as usize)
+            .then(|| absinfo(fd, code).ok())
+            .flatten()
+            .map(|a| Axis {
+                min: a.minimum,
+                max: a.maximum,
+            })
+    };
+    let size = Size {
+        pressure: size_axis(ABS_MT_PRESSURE),
+        major: size_axis(ABS_MT_TOUCH_MAJOR),
+        width: size_axis(ABS_MT_WIDTH_MAJOR),
+    };
     let mut name = [0u8; 256];
     ioctl_read(fd, EVIOCGNAME, &mut name).map_err(|e| fail("name", e))?;
     let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
@@ -316,6 +349,7 @@ fn open_one(path: &Path) -> Result<Device, String> {
             min: y.minimum,
             max: y.maximum,
         },
+        size,
     })
 }
 
@@ -396,7 +430,10 @@ mod tests {
         let all = touchscreens();
         eprintln!("touchscreens: {all:?}");
         let dev = open(None).expect("open");
-        eprintln!("{:?} x {:?} y {:?}", dev.info, dev.x, dev.y);
+        eprintln!(
+            "{:?} x {:?} y {:?} size {:?}",
+            dev.info, dev.x, dev.y, dev.size
+        );
         let (ids, xs, ys, cur) = read_slots(dev.file.as_raw_fd(), dev.info.slots).expect("slots");
         eprintln!("tracking {ids:?} x {xs:?} y {ys:?} current slot {cur}");
         assert!(dev.info.slots >= 2);

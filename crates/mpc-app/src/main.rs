@@ -1,6 +1,7 @@
 mod app;
 mod buttons;
 mod capture;
+mod expressive;
 mod input;
 mod kit;
 mod layout;

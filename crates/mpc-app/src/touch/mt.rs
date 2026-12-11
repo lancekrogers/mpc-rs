@@ -9,9 +9,12 @@ pub const EV_ABS: u16 = 0x03;
 pub const SYN_REPORT: u16 = 0;
 pub const SYN_DROPPED: u16 = 3;
 pub const ABS_MT_SLOT: u16 = 0x2f;
+pub const ABS_MT_TOUCH_MAJOR: u16 = 0x30;
+pub const ABS_MT_WIDTH_MAJOR: u16 = 0x32;
 pub const ABS_MT_POSITION_X: u16 = 0x35;
 pub const ABS_MT_POSITION_Y: u16 = 0x36;
 pub const ABS_MT_TRACKING_ID: u16 = 0x39;
+pub const ABS_MT_PRESSURE: u16 = 0x3a;
 pub const MAX_SLOTS: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +32,30 @@ pub struct Contact {
     pub pos: Point,
     /// Kernel timestamp of the frame (monotonic clock when the device accepted it).
     pub time: Duration,
+    /// 0..1 on the pressure axis, where the device has one.
+    pub force: Option<f64>,
+    /// 0..1 on the touch (else the approach) major axis, where the device has one.
+    pub area: Option<f64>,
+}
+
+/// The size axes a device reports besides position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Size {
+    pub pressure: Option<Axis>,
+    pub major: Option<Axis>,
+    pub width: Option<Axis>,
+}
+
+impl Size {
+    pub fn codes(self) -> impl Iterator<Item = u16> {
+        [
+            (self.pressure, ABS_MT_PRESSURE),
+            (self.major, ABS_MT_TOUCH_MAJOR),
+            (self.width, ABS_MT_WIDTH_MAJOR),
+        ]
+        .into_iter()
+        .filter_map(|(a, code)| a.map(|_| code))
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -44,6 +71,9 @@ struct Slot {
     tracking: i32,
     x: i32,
     y: i32,
+    pressure: i32,
+    major: i32,
+    width: i32,
     moved: bool,
     reported: Option<(i32, u64)>,
 }
@@ -54,6 +84,9 @@ impl Default for Slot {
             tracking: -1,
             x: 0,
             y: 0,
+            pressure: 0,
+            major: 0,
+            width: 0,
             moved: false,
             reported: None,
         }
@@ -75,6 +108,10 @@ impl Axis {
             (f64::from(v) - f64::from(self.min)) / span
         }
     }
+
+    fn unit(self, v: i32) -> f64 {
+        self.norm(v).clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Debug)]
@@ -85,6 +122,7 @@ pub struct Mt {
     next_id: u64,
     x: Axis,
     y: Axis,
+    size: Size,
 }
 
 impl Mt {
@@ -96,6 +134,25 @@ impl Mt {
             next_id: 1,
             x,
             y,
+            size: Size::default(),
+        }
+    }
+
+    pub fn with_size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn size(&self) -> Size {
+        self.size
+    }
+
+    /// One size axis for every slot, read from the device before a `resync`.
+    pub fn set_slot_sizes(&mut self, code: u16, values: &[i32]) {
+        for (slot, v) in self.slots.iter_mut().zip(values) {
+            if let Some(f) = slot_size(slot, code) {
+                *f = *v;
+            }
         }
     }
 
@@ -123,6 +180,14 @@ impl Mt {
                 self.current = usize::try_from(value)
                     .ok()
                     .filter(|&s| s < self.slots.len());
+            }
+            (EV_ABS, ABS_MT_PRESSURE | ABS_MT_TOUCH_MAJOR | ABS_MT_WIDTH_MAJOR) => {
+                if let Some(slot) = self.current.and_then(|s| self.slots.get_mut(s))
+                    && let Some(f) = slot_size(slot, code)
+                {
+                    *f = value;
+                    slot.moved = true;
+                }
             }
             (EV_ABS, ABS_MT_TRACKING_ID | ABS_MT_POSITION_X | ABS_MT_POSITION_Y) => {
                 if let Some(slot) = self.current.and_then(|s| self.slots.get_mut(s)) {
@@ -180,13 +245,21 @@ impl Mt {
 
     fn report(&mut self, time: Duration) -> Vec<Contact> {
         let mut out = Vec::new();
+        let size = self.size;
         for slot in &mut self.slots {
             let pos = [self.x.norm(slot.x), self.y.norm(slot.y)];
+            let force = size.pressure.map(|a| a.unit(slot.pressure));
+            let area = size
+                .major
+                .map(|a| a.unit(slot.major))
+                .or_else(|| size.width.map(|a| a.unit(slot.width)));
             let contact = |id, phase| Contact {
                 id,
                 phase,
                 pos,
                 time,
+                force,
+                area,
             };
             match slot.reported {
                 Some((t, id)) if t == slot.tracking && slot.moved => {
@@ -208,6 +281,15 @@ impl Mt {
             slot.moved = false;
         }
         out
+    }
+}
+
+fn slot_size(slot: &mut Slot, code: u16) -> Option<&mut i32> {
+    match code {
+        ABS_MT_PRESSURE => Some(&mut slot.pressure),
+        ABS_MT_TOUCH_MAJOR => Some(&mut slot.major),
+        ABS_MT_WIDTH_MAJOR => Some(&mut slot.width),
+        _ => None,
     }
 }
 
@@ -344,5 +426,93 @@ mod tests {
         );
         let out = run(&mut mt, &[tid(-1), SYN]);
         assert_eq!(frame(&out[0]), vec![(1, Phase::Up)]);
+    }
+
+    fn sized() -> Size {
+        Size {
+            pressure: Some(Axis { min: 0, max: 255 }),
+            major: Some(Axis { min: 0, max: 100 }),
+            width: Some(Axis { min: 0, max: 50 }),
+        }
+    }
+
+    fn sizes(f: &Fed) -> Vec<(Option<f64>, Option<f64>)> {
+        match f {
+            Fed::Frame(cs) => cs.iter().map(|c| (c.force, c.area)).collect(),
+            other => panic!("not a frame: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_size_codes_match_the_kernel_and_a_real_touchscreens_bitmap() {
+        assert_eq!(
+            (ABS_MT_TOUCH_MAJOR, ABS_MT_WIDTH_MAJOR, ABS_MT_PRESSURE),
+            (0x30, 0x32, 0x3a)
+        );
+        let abs = u64::from_str_radix("673800001000003", 16).unwrap();
+        for code in [
+            ABS_MT_SLOT,
+            ABS_MT_TOUCH_MAJOR,
+            ABS_MT_PRESSURE,
+            ABS_MT_TRACKING_ID,
+        ] {
+            assert!(abs & (1 << code) != 0, "{code:#x}");
+        }
+        assert!(abs & (1 << ABS_MT_WIDTH_MAJOR) == 0);
+    }
+
+    #[test]
+    fn pressure_and_size_ride_on_each_contact() {
+        let mut mt = Mt::new(2, AX, AX).with_size(sized());
+        let out = run(
+            &mut mt,
+            &[
+                tid(1),
+                x(1),
+                (EV_ABS, ABS_MT_PRESSURE, 51),
+                (EV_ABS, ABS_MT_TOUCH_MAJOR, 30),
+                SYN,
+            ],
+        );
+        assert_eq!(sizes(&out[0]), vec![(Some(0.2), Some(0.3))]);
+        let out = run(&mut mt, &[(EV_ABS, ABS_MT_PRESSURE, 255), SYN]);
+        assert_eq!(
+            frame(&out[0]),
+            vec![(1, Phase::Move)],
+            "pressing harder is a move"
+        );
+        assert_eq!(sizes(&out[0]), vec![(Some(1.0), Some(0.3))]);
+        let out = run(&mut mt, &[(EV_ABS, ABS_MT_PRESSURE, 999), SYN]);
+        assert_eq!(sizes(&out[0])[0].0, Some(1.0), "clamped");
+    }
+
+    #[test]
+    fn width_stands_in_for_a_missing_touch_major_and_none_without_axes() {
+        let size = Size {
+            major: None,
+            ..sized()
+        };
+        let mut mt = Mt::new(1, AX, AX).with_size(size);
+        let out = run(&mut mt, &[tid(1), (EV_ABS, ABS_MT_WIDTH_MAJOR, 25), SYN]);
+        assert_eq!(sizes(&out[0]), vec![(Some(0.0), Some(0.5))]);
+        assert_eq!(
+            size.codes().collect::<Vec<_>>(),
+            vec![ABS_MT_PRESSURE, ABS_MT_WIDTH_MAJOR]
+        );
+        let mut plain = Mt::new(1, AX, AX);
+        let out = run(&mut plain, &[tid(1), (EV_ABS, ABS_MT_PRESSURE, 9), SYN]);
+        assert_eq!(sizes(&out[0]), vec![(None, None)]);
+    }
+
+    #[test]
+    fn a_resync_takes_the_sizes_read_from_the_device() {
+        let mut mt = Mt::new(2, AX, AX).with_size(sized());
+        mt.set_slot_sizes(ABS_MT_TOUCH_MAJOR, &[10, 80]);
+        mt.set_slot_sizes(ABS_MT_PRESSURE, &[0, 102]);
+        mt.set_slot_sizes(ABS_MT_POSITION_X, &[500, 500]);
+        let cs = mt.resync(&[-1, 3], &[0, 0], &[0, 0], 1, T, true);
+        assert_eq!(cs.len(), 1);
+        assert_eq!((cs[0].force, cs[0].area), (Some(0.4), Some(0.8)));
+        assert_eq!(cs[0].pos, [0.0, 0.0], "a position code is not a size");
     }
 }

@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use egui::{Event, PointerButton, Pos2, Rect, TouchPhase};
 use mpc_core::PADS;
+use mpc_core::expression::ContactKey;
 
+use crate::expressive::{PadExpression, key_key, mouse_key, touch_key};
 use crate::layout::{KEY_VELOCITY, key_pad, pad_at, velocity_at};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +69,7 @@ pub struct Probe {
     pub last_touch: Option<LastPress>,
     /// Window touches only track and count; the touchscreen read directly plays the pads.
     pub direct_owns_touch: bool,
+    pub expr: PadExpression,
 }
 
 impl Probe {
@@ -88,15 +91,29 @@ impl Probe {
         let mut touched_this_frame = false;
         for event in events {
             match event {
-                Event::Touch { id, phase, pos, .. } => {
+                Event::Touch {
+                    device_id,
+                    id,
+                    phase,
+                    pos,
+                    force,
+                } => {
                     touched_this_frame = true;
+                    let key = touch_key(device_id.0, id.0);
+                    let force = force.map(f64::from);
                     match phase {
                         TouchPhase::Start => {
                             self.active.insert(id.0, *pos);
                             self.touch_starts += 1;
                             self.max_simultaneous = self.max_simultaneous.max(self.active.len());
-                            let press =
-                                self.press(Source::Touch, Some(id.0), *pos, rects, &mut hits);
+                            let press = self.press(
+                                Source::Touch,
+                                Some(id.0),
+                                (key, force),
+                                *pos,
+                                rects,
+                                &mut hits,
+                            );
                             if let Some(pad) = press.pad
                                 && !self.direct_owns_touch
                             {
@@ -108,9 +125,11 @@ impl Probe {
                             if let Some(p) = self.active.get_mut(&id.0) {
                                 *p = *pos;
                             }
+                            self.expr.moved(key, *pos, force, None);
                         }
                         TouchPhase::End | TouchPhase::Cancel => {
                             self.active.remove(&id.0);
+                            self.expr.up(key);
                             if let Some(pad) = self.held_touch.remove(&id.0) {
                                 self.actions.push(PadAction::Release { pad });
                             }
@@ -130,7 +149,14 @@ impl Probe {
                         self.pointer_ignored += 1;
                     } else {
                         self.mouse_presses += 1;
-                        let press = self.press(Source::Mouse, None, *pos, rects, &mut hits);
+                        let press = self.press(
+                            Source::Mouse,
+                            None,
+                            (mouse_key(), None),
+                            *pos,
+                            rects,
+                            &mut hits,
+                        );
                         self.held_mouse = press.pad;
                     }
                 }
@@ -139,9 +165,13 @@ impl Probe {
                     pressed: false,
                     ..
                 } => {
+                    self.expr.up(mouse_key());
                     if let Some(pad) = self.held_mouse.take() {
                         self.actions.push(PadAction::Release { pad });
                     }
+                }
+                Event::PointerMoved(pos) if self.held_mouse.is_some() => {
+                    self.expr.moved(mouse_key(), *pos, None, None);
                 }
                 Event::Key {
                     key,
@@ -149,6 +179,7 @@ impl Probe {
                     ..
                 } => {
                     if let Some(pad) = key_pad(*key) {
+                        self.expr.up(key_key(*key));
                         self.actions.push(PadAction::Release { pad });
                     }
                 }
@@ -165,22 +196,20 @@ impl Probe {
                 {
                     if let Some(pad) = key_pad(*key) {
                         self.key_presses += 1;
+                        let velocity = self.expr.press(key_key(*key), pad, KEY_VELOCITY).velocity;
                         self.record(LastPress {
                             source: Source::Key,
                             touch_id: None,
                             pos: None,
                             pad: Some(pad),
-                            velocity: Some(KEY_VELOCITY),
+                            velocity: Some(velocity),
                         });
                         hits.push(PadHit {
                             pad,
-                            velocity: KEY_VELOCITY,
+                            velocity,
                             source: Source::Key,
                         });
-                        self.actions.push(PadAction::Hit {
-                            pad,
-                            velocity: KEY_VELOCITY,
-                        });
+                        self.actions.push(PadAction::Hit { pad, velocity });
                     }
                 }
                 _ => {}
@@ -194,14 +223,22 @@ impl Probe {
         &mut self,
         source: Source,
         touch_id: Option<u64>,
+        (key, force): (ContactKey, Option<f64>),
         pos: Pos2,
         rects: &[Rect; PADS],
         hits: &mut Vec<PadHit>,
     ) -> LastPress {
         let pad = pad_at(rects, pos);
-        let velocity = pad.map(|p| velocity_at(rects[p], pos));
+        let plays = !(source == Source::Touch && self.direct_owns_touch);
+        let velocity = pad.map(|p| {
+            if plays {
+                self.expr.down(key, p, rects[p], pos, force, None).velocity
+            } else {
+                velocity_at(rects[p], pos)
+            }
+        });
         if let (Some(pad), Some(velocity)) = (pad, velocity)
-            && !(source == Source::Touch && self.direct_owns_touch)
+            && plays
         {
             hits.push(PadHit {
                 pad,

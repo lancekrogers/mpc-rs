@@ -1,0 +1,463 @@
+//! Pad expression for every pad source: a hit velocity at touch-down, then a continuous
+//! pressure while held. Velocity comes from the platform's force where it reports one, else
+//! the contact's size, else where on the pad it landed. Pressure follows force or size, or
+//! without either, the contact's height on the pad it went down on.
+//!
+//! Pressure is smoothed with a one-pole filter of time constant [`PRESSURE_TAU`] (5 ms, under
+//! the engine's own 15 ms Pad FX ramp) and sent at most once per [`MIN_INTERVAL`] per contact.
+
+mod midi;
+mod range;
+#[cfg(test)]
+mod tests;
+
+pub use midi::aftertouch;
+pub use range::{MIN_SPREAD, Range, TRUSTED_AFTER};
+
+use crate::fx::FxCommand;
+use crate::midi::{VelocityCurve, curve_velocity};
+
+pub const PRESSURE_TAU: f64 = 0.005;
+pub const MIN_INTERVAL: f64 = 0.004;
+/// Pressure changes smaller than this are not sent.
+pub const DEADBAND: f64 = 1.0 / 256.0;
+/// The device key MIDI contacts are filed under.
+pub const MIDI_DEVICE: u64 = u64::MAX;
+
+/// One reading of a contact. `up` is the height in the pad it went down on, 0 at the
+/// bottom edge and 1 at the top (outside the pad goes past). `force` and `area` are the
+/// platform's, 0..1, when it reports them. `time` is in seconds on one clock for all.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Sample {
+    pub time: f64,
+    pub up: f32,
+    pub force: Option<f64>,
+    pub area: Option<f64>,
+}
+
+/// A contact: the device it came from (each learns its own range) and its id there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ContactKey {
+    pub device: u64,
+    pub id: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VelocitySource {
+    Force,
+    Area,
+    Position,
+    Key,
+    Midi,
+}
+
+impl VelocitySource {
+    pub fn label(self) -> &'static str {
+        match self {
+            VelocitySource::Force => "force",
+            VelocitySource::Area => "area",
+            VelocitySource::Position => "position",
+            VelocitySource::Key => "key",
+            VelocitySource::Midi => "midi",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Settings {
+    pub curve: VelocityCurve,
+    /// Gain on the measured strength before the curve: above 1 reaches loud hits sooner.
+    pub sensitivity: f64,
+    /// Every hit at 127.
+    pub full_level: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            curve: VelocityCurve::Linear,
+            sensitivity: 1.0,
+            full_level: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hit {
+    pub pad: usize,
+    /// 1-127.
+    pub velocity: u8,
+    pub source: VelocitySource,
+    /// The pressure the press starts with, 0..1.
+    pub pressure: f64,
+}
+
+impl Hit {
+    /// For a Pad FX pad (0-15).
+    pub fn pad_fx_down(&self) -> FxCommand {
+        FxCommand::PadFxDown {
+            pad: self.pad,
+            pressure: self.pressure,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PressureUpdate {
+    pub pad: usize,
+    pub pressure: f64,
+}
+
+impl PressureUpdate {
+    pub fn pad_fx(&self) -> FxCommand {
+        FxCommand::PadFxPressure {
+            pad: self.pad,
+            pressure: self.pressure,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Measure {
+    Force,
+    Area,
+    Slide,
+    Fixed,
+}
+
+/// What one device has shown: ranges at touch-down and while held, for force and for size.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct DeviceRanges {
+    pub hit_force: Range,
+    pub hold_force: Range,
+    pub hit_area: Range,
+    pub hold_area: Range,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Live {
+    key: ContactKey,
+    pad: usize,
+    measure: Measure,
+    /// The newest reading as a pressure, and the filter before and after it.
+    raw: f64,
+    prev: f64,
+    smooth: f64,
+    alpha: f64,
+    read_at: f64,
+    /// The filter's output as of the last reading or tick.
+    value: f64,
+    sent: f64,
+    sent_at: f64,
+    lo: f64,
+    hi: f64,
+}
+
+/// The last press and the pressure since, for the probe readout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Readout {
+    pub pad: usize,
+    pub velocity: u8,
+    pub source: VelocitySource,
+    pub force: Option<f64>,
+    pub area: Option<f64>,
+    pub pressure: f64,
+    /// Readings learned and whether the range is in use, for the source measured.
+    pub learned: Option<(u32, bool, (f64, f64))>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ExpressionEngine {
+    pub settings: Settings,
+    devices: Vec<(u64, DeviceRanges)>,
+    live: Vec<Live>,
+    pub last: Option<Readout>,
+}
+
+impl ExpressionEngine {
+    pub fn new(settings: Settings) -> Self {
+        ExpressionEngine {
+            settings,
+            ..Self::default()
+        }
+    }
+
+    pub fn ranges(&self, device: u64) -> Option<&DeviceRanges> {
+        self.devices
+            .iter()
+            .find(|(d, _)| *d == device)
+            .map(|(_, r)| r)
+    }
+
+    fn ranges_mut(&mut self, device: u64) -> &mut DeviceRanges {
+        let i = match self.devices.iter().position(|(d, _)| *d == device) {
+            Some(i) => i,
+            None => {
+                self.devices.push((device, DeviceRanges::default()));
+                self.devices.len() - 1
+            }
+        };
+        &mut self.devices[i].1
+    }
+
+    /// 0..1 strength to velocity: sensitivity, the curve, never 0, Full Level on top.
+    fn velocity(&self, strength: f32) -> u8 {
+        if self.settings.full_level {
+            return 127;
+        }
+        let mut n = strength.clamp(0.0, 1.0);
+        if self.settings.sensitivity != 1.0 {
+            n = (n * self.settings.sensitivity as f32).clamp(0.0, 1.0);
+        }
+        let v = (1.0 + n * 126.0).round() as u8;
+        curve_velocity(self.settings.curve, v).clamp(1, 127)
+    }
+
+    /// A fixed velocity (a key), with Full Level.
+    pub fn fixed_velocity(&self, velocity: u8) -> u8 {
+        if self.settings.full_level {
+            127
+        } else {
+            velocity.clamp(1, 127)
+        }
+    }
+
+    /// A contact went down on `pad`.
+    pub fn down(&mut self, key: ContactKey, pad: usize, s: Sample) -> Hit {
+        self.forget(key);
+        let r = *self.ranges_mut(key.device);
+        let force = s.force.filter(|f| f.is_finite());
+        let area = s.area.filter(|a| a.is_finite());
+        let (source, strength, measure, m) = match (force, area) {
+            (Some(f), _) if r.hit_force.trusted() => (
+                VelocitySource::Force,
+                r.hit_force.norm(f) as f32,
+                Measure::Force,
+                f,
+            ),
+            (_, Some(a)) if r.hit_area.trusted() => (
+                VelocitySource::Area,
+                r.hit_area.norm(a) as f32,
+                Measure::Area,
+                a,
+            ),
+            _ => (VelocitySource::Position, s.up, Measure::Slide, 0.0),
+        };
+        let learned = match (measure, force, area) {
+            (Measure::Area, _, _) | (_, None, Some(_)) => Some(r.hit_area),
+            (_, Some(_), _) => Some(r.hit_force),
+            _ => None,
+        };
+        let ranges = self.ranges_mut(key.device);
+        if let Some(f) = force {
+            ranges.hit_force.learn(f);
+        }
+        if let Some(a) = area {
+            ranges.hit_area.learn(a);
+        }
+        let velocity = self.velocity(strength);
+        let raw = match measure {
+            Measure::Slide => f64::from(s.up.clamp(0.0, 1.0)),
+            _ => self.pressure_of(key.device, measure, m),
+        };
+        self.live.push(Live {
+            key,
+            pad,
+            measure,
+            raw,
+            prev: raw,
+            smooth: raw,
+            alpha: 1.0,
+            read_at: s.time,
+            value: raw,
+            sent: raw,
+            sent_at: s.time,
+            lo: m,
+            hi: m,
+        });
+        self.last = Some(Readout {
+            pad,
+            velocity,
+            source,
+            force,
+            area,
+            pressure: raw,
+            learned: learned.map(|r| (r.count(), r.trusted(), r.bounds())),
+        });
+        Hit {
+            pad,
+            velocity,
+            source,
+            pressure: raw,
+        }
+    }
+
+    /// A key or a MIDI note: the given velocity; pressure full for a key, the velocity's for
+    /// a note until its aftertouch says otherwise.
+    pub fn press(
+        &mut self,
+        key: ContactKey,
+        pad: usize,
+        velocity: u8,
+        source: VelocitySource,
+        now: f64,
+    ) -> Hit {
+        self.forget(key);
+        let velocity = self.fixed_velocity(velocity);
+        let pressure = if source == VelocitySource::Midi {
+            f64::from(velocity) / 127.0
+        } else {
+            1.0
+        };
+        self.live.push(Live {
+            key,
+            pad,
+            measure: Measure::Fixed,
+            raw: pressure,
+            prev: pressure,
+            smooth: pressure,
+            alpha: 1.0,
+            read_at: now,
+            value: pressure,
+            sent: pressure,
+            sent_at: f64::NEG_INFINITY,
+            lo: 0.0,
+            hi: 0.0,
+        });
+        Hit {
+            pad,
+            velocity,
+            source,
+            pressure,
+        }
+    }
+
+    fn pressure_of(&self, device: u64, measure: Measure, m: f64) -> f64 {
+        let Some(r) = self.ranges(device) else {
+            return 0.0;
+        };
+        let (hold, hit) = match measure {
+            Measure::Force => (r.hold_force, r.hit_force),
+            Measure::Area => (r.hold_area, r.hit_area),
+            _ => return 0.0,
+        };
+        if hold.trusted() {
+            hold.norm(m)
+        } else {
+            hit.norm(m)
+        }
+    }
+
+    /// A new reading for a held contact. The pressure to send, if it is due.
+    pub fn moved(&mut self, key: ContactKey, s: Sample) -> Option<PressureUpdate> {
+        let i = self.live.iter().position(|l| l.key == key)?;
+        let l = self.live[i];
+        let m = match l.measure {
+            Measure::Force => s.force,
+            Measure::Area => s.area,
+            Measure::Slide => Some(f64::from(s.up.clamp(0.0, 1.0))),
+            Measure::Fixed => None,
+        }
+        .filter(|m| m.is_finite())?;
+        let raw = match l.measure {
+            Measure::Slide => m,
+            _ => self.pressure_of(key.device, l.measure, m),
+        };
+        let l = &mut self.live[i];
+        l.lo = l.lo.min(m);
+        l.hi = l.hi.max(m);
+        self.read(i, raw, s.time)
+    }
+
+    /// Externally measured pressure for a held contact (MIDI aftertouch), 0..1.
+    pub fn pressure(&mut self, key: ContactKey, pressure: f64, now: f64) -> Option<PressureUpdate> {
+        let i = self.live.iter().position(|l| l.key == key)?;
+        if !pressure.is_finite() {
+            return None;
+        }
+        self.read(i, pressure.clamp(0.0, 1.0), now)
+    }
+
+    /// One-pole smoothing per reading, its step set by the time since the previous one.
+    /// Readings at one instant replace each other, so the last of a frame wins.
+    fn read(&mut self, i: usize, raw: f64, now: f64) -> Option<PressureUpdate> {
+        let l = &mut self.live[i];
+        let dt = now - l.read_at;
+        if dt > 0.0 {
+            l.prev = l.smooth;
+            l.alpha = 1.0 - (-dt / PRESSURE_TAU).exp();
+            l.read_at = now;
+        }
+        l.raw = raw;
+        l.smooth = l.prev + (raw - l.prev) * l.alpha;
+        self.advance(i, now)
+    }
+
+    /// The filter's output at `now` (it keeps settling on the last reading), sent if due.
+    fn advance(&mut self, i: usize, now: f64) -> Option<PressureUpdate> {
+        let l = &mut self.live[i];
+        let since = (now - l.read_at).max(0.0);
+        let mut v = l.raw + (l.smooth - l.raw) * (-since / PRESSURE_TAU).exp();
+        if (v - l.raw).abs() < DEADBAND / 2.0 {
+            v = l.raw;
+        }
+        l.value = v;
+        if let Some(r) = self.last.as_mut().filter(|r| r.pad == l.pad) {
+            r.pressure = v;
+        }
+        if (v - l.sent).abs() < DEADBAND || now - l.sent_at < MIN_INTERVAL {
+            return None;
+        }
+        l.sent = v;
+        l.sent_at = now;
+        Some(PressureUpdate {
+            pad: l.pad,
+            pressure: v,
+        })
+    }
+
+    /// Once a frame: lets each held contact's filter settle up to `now` and sends what the
+    /// rate limit held back.
+    pub fn tick(&mut self, now: f64, mut out: impl FnMut(PressureUpdate)) {
+        for i in 0..self.live.len() {
+            if let Some(u) = self.advance(i, now) {
+                out(u);
+            }
+        }
+    }
+
+    /// The contact let go: the pad it held. Its readings while held teach the device's range.
+    pub fn up(&mut self, key: ContactKey) -> Option<usize> {
+        let i = self.live.iter().position(|l| l.key == key)?;
+        let l = self.live.remove(i);
+        let ranges = self.ranges_mut(key.device);
+        let hold = match l.measure {
+            Measure::Force => Some(&mut ranges.hold_force),
+            Measure::Area => Some(&mut ranges.hold_area),
+            _ => None,
+        };
+        if let Some(h) = hold {
+            h.learn(l.lo);
+            h.learn(l.hi);
+        }
+        Some(l.pad)
+    }
+
+    fn forget(&mut self, key: ContactKey) {
+        self.live.retain(|l| l.key != key);
+    }
+
+    /// Pads held now, by any contact.
+    pub fn held(&self) -> impl Iterator<Item = (ContactKey, usize)> + '_ {
+        self.live.iter().map(|l| (l.key, l.pad))
+    }
+
+    /// The smoothed pressure of the newest contact on `pad`.
+    pub fn pressure_on(&self, pad: usize) -> Option<f64> {
+        self.live
+            .iter()
+            .rev()
+            .find(|l| l.pad == pad)
+            .map(|l| l.value)
+    }
+}

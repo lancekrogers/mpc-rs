@@ -19,8 +19,9 @@ use std::time::Instant;
 use egui::{Event, Pos2, Rect, TouchPhase, Vec2, pos2};
 use mpc_core::PADS;
 
+use crate::expressive::{DIRECT_DEVICE, touch_key};
 use crate::input::{LastPress, PadAction, PadHit, Probe, Source};
-use crate::layout::{pad_at, velocity_at};
+use crate::layout::pad_at;
 use calib::{Calibrator, NEEDED};
 use fit::{Point, guess};
 use mt::{Contact, Phase};
@@ -257,6 +258,9 @@ impl Touch {
             }
         }
         self.calib.settle(now);
+        if self.held.is_empty() {
+            probe.expr.release_device(DIRECT_DEVICE);
+        }
         probe.direct_owns_touch = self.direct_owns;
         probe.max_simultaneous = probe.max_simultaneous.max(self.max_direct);
         out
@@ -292,7 +296,13 @@ impl Touch {
                     return;
                 }
                 let pad = pad_at(rects, pos);
-                let velocity = pad.map(|p| velocity_at(rects[p], pos));
+                let key = touch_key(DIRECT_DEVICE, c.id);
+                let velocity = pad.map(|p| {
+                    probe
+                        .expr
+                        .down(key, p, rects[p], pos, c.force, c.area)
+                        .velocity
+                });
                 if let (Some(pad), Some(velocity)) = (pad, velocity) {
                     self.held.insert(c.id, pad);
                     out.hits.push(PadHit {
@@ -317,9 +327,19 @@ impl Touch {
                 if let Some(p) = self.down.get_mut(&c.id) {
                     *p = c.pos;
                 }
+                if self.held.contains_key(&c.id)
+                    && let Some(f) = self.calib.fitted()
+                {
+                    let [x, y] = f.map.apply(c.pos);
+                    let key = touch_key(DIRECT_DEVICE, c.id);
+                    probe
+                        .expr
+                        .moved(key, pos2(x as f32, y as f32), c.force, c.area);
+                }
             }
             Phase::Up => {
                 self.down.remove(&c.id);
+                probe.expr.up(touch_key(DIRECT_DEVICE, c.id));
                 if let Some(pad) = self.held.remove(&c.id) {
                     out.actions.push(PadAction::Release { pad });
                 }
