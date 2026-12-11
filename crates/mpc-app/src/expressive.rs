@@ -142,7 +142,7 @@ fn keep(pressure: &mut [Option<f64>; PADS], u: PressureUpdate) {
     }
 }
 
-/// Fits beside the other probe rows: at most [`READOUT_CHARS`] characters.
+/// Short enough not to be the widest probe row (the window PATH row runs to 91 characters).
 fn describe(r: &Readout) -> String {
     let opt = |v: Option<f64>| v.map_or("-".into(), |v| format!("{v:.3}"));
     let range = r.learned.map_or(String::new(), |(n, used, (lo, hi))| {
@@ -164,13 +164,13 @@ fn describe(r: &Readout) -> String {
     )
 }
 
-pub const READOUT_CHARS: usize = 88;
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::layout::{pad_rects, velocity_at};
     use egui::{pos2, vec2};
+
+    const READOUT_CHARS: usize = 88;
 
     fn rects() -> [Rect; PADS] {
         pad_rects(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0)), 0.0)
