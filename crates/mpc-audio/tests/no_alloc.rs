@@ -113,3 +113,99 @@ fn the_callback_path_does_not_allocate() {
     let n = counted(|| write_converted(&mut engine, &mut scratch, &mut data, 2));
     assert_eq!(n, 0, "allocations converting to i16");
 }
+
+#[test]
+fn effects_on_the_render_path_do_not_allocate() {
+    use mpc_core::fx::FxCommand;
+    use mpc_core::fx::compressor::CompressorPatch;
+    use mpc_core::fx::flex_beat::FlexMode;
+    use mpc_core::fx::settings::FxSettings;
+
+    let noise: Vec<f32> = (0..20_000u32)
+        .map(|i| ((i * 7919 % 2003) as f32 / 1001.5) - 1.0)
+        .collect();
+    let mut kit = Kit {
+        samples: vec![Arc::new(Sample::mono(44_100, noise))],
+        sample_names: vec!["n".into()],
+        ..Kit::default()
+    };
+    for p in 0..16 {
+        kit.pads[p] = PadParams {
+            sample: Some(0),
+            ..PadParams::default()
+        };
+    }
+    let names = mpc_core::fx::knob::knob_fx_names();
+    let mut mixers: Vec<Mixer> = names
+        .iter()
+        .map(|name| {
+            let mut m = Mixer::new(kit.clone(), 48_000);
+            let mut s = FxSettings::default();
+            s.knob_fx.on = true;
+            s.knob_fx.kind = name.to_string();
+            s.knob_fx.params = mpc_core::fx::knob::knob_fx_defaults(name).unwrap();
+            s.knob_fx.pads = [true; mpc_core::PAD_COUNT];
+            s.compressor.bypass = false;
+            s.compressor.color = true;
+            s.compressor.amount = 0.5;
+            m.install_fx().apply_settings(&s);
+            m
+        })
+        .collect();
+    let (mut l, mut r) = (vec![0.0f32; 1000], vec![0.0f32; 1000]);
+    let n = counted(|| {
+        for (k, m) in mixers.iter_mut().enumerate() {
+            for round in 0..12usize {
+                let fx = m.fx_mut().unwrap();
+                let pad = (round + k) % 16;
+                fx.apply(FxCommand::PadFxDown { pad, pressure: 0.8 });
+                fx.apply(FxCommand::PadFxPressure { pad, pressure: 0.5 });
+                fx.apply(FxCommand::PadFxParam {
+                    pad,
+                    index: round % 3,
+                    value: 0.3,
+                });
+                fx.apply(FxCommand::KnobFxParam {
+                    index: round % 6,
+                    value: 0.7,
+                });
+                fx.apply(FxCommand::KnobFxOn(round % 5 != 3));
+                fx.apply(FxCommand::KnobFxBypass(round % 7 == 6));
+                fx.apply(FxCommand::KnobFxPad { pad, on: None });
+                fx.apply(FxCommand::FlexPad((round + k) % 16));
+                fx.apply(FxCommand::FlexMode(if round % 2 == 0 {
+                    FlexMode::Loop
+                } else {
+                    FlexMode::OneShot
+                }));
+                fx.apply(FxCommand::PadFxLatch(round % 4 == 1));
+                fx.apply(FxCommand::Compressor(CompressorPatch {
+                    in_boost: Some(0.1),
+                    ..CompressorPatch::default()
+                }));
+                fx.set_transport(round % 3 == 0, round as f64 * 240.0);
+                m.trigger(round % 16, 110);
+                m.render(&mut l[..333], &mut r[..333]);
+                m.render(&mut l, &mut r);
+                if round % 4 == 3 {
+                    m.fx_mut().unwrap().apply(FxCommand::PadFxUp { pad });
+                    m.release(round % 16);
+                }
+            }
+        }
+    });
+    assert_eq!(n, 0, "allocations with effects on");
+    assert!(l.iter().all(|x| x.is_finite()));
+
+    let mut m = Mixer::new(kit, 48_000);
+    m.install_fx();
+    let (mut ctl, mut null) = NullBackend::new(m, 2);
+    let mut out = vec![0.0f32; 2048 * 2];
+    let n = counted(|| {
+        for pad in 0..16 {
+            ctl.hit(pad, 100);
+            null.pull_into(&mut out);
+        }
+    });
+    assert_eq!(n, 0, "allocations in the callback with effects installed");
+}

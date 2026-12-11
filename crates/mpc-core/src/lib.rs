@@ -1,6 +1,7 @@
 //! Sampler core: samples, kits, pad parameters, the voice mixer and term-mpc's project file. No UI, audio device or threads.
 
 pub mod dsp;
+pub mod fx;
 pub mod kit;
 pub mod mixer;
 pub mod pad;

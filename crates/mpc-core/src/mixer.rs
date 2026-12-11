@@ -1,3 +1,4 @@
+use crate::fx::Fx;
 use crate::kit::{Kit, PAD_COUNT, PADS};
 use crate::pad::{PadParams, Warp, WarpMode};
 use crate::params::{db_to_gain, offset_seconds};
@@ -40,6 +41,7 @@ pub struct Mixer {
     bus_l: [f32; BLOCK],
     bus_r: [f32; BLOCK],
     warps: Vec<Option<Warped>>,
+    fx: Option<Box<Fx>>,
 }
 
 impl Mixer {
@@ -65,6 +67,7 @@ impl Mixer {
             bus_l: [0.0; BLOCK],
             bus_r: [0.0; BLOCK],
             warps: (0..PAD_COUNT).map(|_| None).collect(),
+            fx: None,
         };
         m.prepare_warps();
         m
@@ -85,6 +88,34 @@ impl Mixer {
         self.rate = rate.max(1);
         self.rates = Rates::new(self.rate as f64);
         self.limiter_release = limiter_release(self.rate);
+        if let Some(settings) = self.fx.as_ref().map(|fx| fx.settings()) {
+            self.install_fx().apply_settings(&settings);
+        }
+    }
+
+    /// Puts the effects behind the voices. Allocates their state; not for the audio callback.
+    pub fn install_fx(&mut self) -> &mut Fx {
+        self.fx.insert(Box::new(Fx::new(self.rate)))
+    }
+
+    pub fn fx(&self) -> Option<&Fx> {
+        self.fx.as_deref()
+    }
+
+    pub fn fx_mut(&mut self) -> Option<&mut Fx> {
+        self.fx.as_deref_mut()
+    }
+
+    /// Knob FX routing of a pad's sounding voices, after a hit or release on it.
+    fn route_fx(&mut self, pad: usize) {
+        if let Some(fx) = self.fx.as_deref_mut() {
+            let on = fx.routes(pad);
+            for (slot, v) in self.voices.iter().enumerate() {
+                if v.active && v.pad == pad {
+                    fx.route[slot] = on;
+                }
+            }
+        }
     }
 
     /// Replaces a pad's parameters. Rebuilds its warp render, so not for the audio callback.
@@ -137,6 +168,7 @@ impl Mixer {
 
     /// Note On pads release; One Shot pads ignore it.
     pub fn release(&mut self, pad: usize) {
+        self.route_fx(pad);
         let Some(p) = self.kit.pads.get(pad) else {
             return;
         };
@@ -153,6 +185,7 @@ impl Mixer {
     /// Plays a pad, and the pad it links to. False if the pad did not start a voice.
     pub fn trigger(&mut self, pad: usize, velocity: u8) -> bool {
         if !self.start_pad(pad, velocity) {
+            self.route_fx(pad);
             return false;
         }
         let link = self.kit.pads[pad].pad_link as usize;
@@ -162,6 +195,7 @@ impl Mixer {
                 self.start_pad(target, velocity);
             }
         }
+        self.route_fx(pad);
         true
     }
 
@@ -334,6 +368,9 @@ impl Mixer {
             let m = (n - done).min(BLOCK - self.block_pos);
             let (a, b) = (self.block_pos, self.block_pos + m);
             self.render_voices(a, b);
+            if let Some(fx) = self.fx.as_deref_mut() {
+                fx.process(&mut self.bus_l, &mut self.bus_r, a, b);
+            }
             self.master(a, &mut l[done..done + m], &mut r[done..done + m]);
             self.block_pos = if b == BLOCK { 0 } else { b };
             if b == BLOCK {
@@ -352,6 +389,12 @@ impl Mixer {
         self.block_target = db_to_gain(self.kit_db) * self.main_volume * self.main_volume;
         self.block_g0 = self.gain_now;
         self.block_step = (self.block_target - self.block_g0) / BLOCK as f64;
+        if let Some(fx) = self.fx.as_deref_mut() {
+            fx.begin_block(self.bpm);
+            for (slot, v) in self.voices.iter().enumerate().filter(|(_, v)| v.active) {
+                fx.route[slot] = fx.routes(v.pad);
+            }
+        }
     }
 
     fn render_voices(&mut self, a: usize, b: usize) {
@@ -362,9 +405,10 @@ impl Mixer {
             bus_l,
             bus_r,
             rates,
+            fx,
             ..
         } = self;
-        for v in voices.iter_mut().filter(|v| v.active) {
+        for (slot, v) in voices.iter_mut().enumerate().filter(|(_, v)| v.active) {
             let (l, r) = match v.source {
                 Source::Sample => {
                     let s = &kit.samples[v.sample];
@@ -379,7 +423,11 @@ impl Mixer {
                 },
             };
             let p = &kit.pads[v.pad];
-            v.render(p, l, r, &mut bus_l[a..b], &mut bus_r[a..b], rates);
+            let (out_l, out_r) = match fx.as_deref_mut() {
+                Some(fx) if fx.route[slot] => (&mut fx.knob_l[..], &mut fx.knob_r[..]),
+                _ => (&mut bus_l[..], &mut bus_r[..]),
+            };
+            v.render(p, l, r, &mut out_l[a..b], &mut out_r[a..b], rates);
         }
     }
 

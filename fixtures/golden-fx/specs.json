@@ -1,0 +1,2079 @@
+{
+ "knobFx": [
+  {
+   "name": "Delay",
+   "params": [
+    {
+     "label": "Time",
+     "min": 1,
+     "max": 2000,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.3157894736842105,
+     "curve": "exp",
+     "sync": {
+      "param": 3,
+      "choices": [
+       "1/32",
+       "1/16T",
+       "1/32D",
+       "1/16",
+       "1/8T",
+       "1/16D",
+       "1/8",
+       "1/4T",
+       "1/8D",
+       "1/4",
+       "2/4T",
+       "1/4D",
+       "2/4",
+       "5/8",
+       "3/4",
+       "7/8",
+       "4/4",
+       "5/4",
+       "6/4",
+       "8/4"
+      ]
+     }
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.35,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Sync",
+     "min": 0,
+     "max": 1,
+     "unit": "",
+     "decimals": 0,
+     "default": 1,
+     "curve": "choice",
+     "choices": [
+      "Off",
+      "On"
+     ]
+    },
+    {
+     "label": "Damping",
+     "min": 1000,
+     "max": 20000,
+     "unit": "Hz",
+     "decimals": 2,
+     "default": 0.6941346394792774,
+     "curve": "exp"
+    },
+    {
+     "label": "Width",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Diff Delay",
+   "params": [
+    {
+     "label": "Time",
+     "min": 1,
+     "max": 1000,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.4375,
+     "curve": "exp",
+     "sync": {
+      "param": 3,
+      "choices": [
+       "1/64",
+       "1/32",
+       "1/16T",
+       "1/32D",
+       "1/16",
+       "1/8T",
+       "1/16D",
+       "1/8",
+       "1/4T",
+       "1/8D",
+       "1/4",
+       "1/2T",
+       "1/4D",
+       "2/4",
+       "4/4T",
+       "3/4",
+       "4/4"
+      ]
+     }
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Sync",
+     "min": 0,
+     "max": 1,
+     "unit": "",
+     "decimals": 0,
+     "default": 1,
+     "curve": "choice",
+     "choices": [
+      "Off",
+      "On"
+     ]
+    },
+    {
+     "label": "Diffusion",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "High Damp",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Tape Delay",
+   "params": [
+    {
+     "label": "Time",
+     "min": 0,
+     "max": 8,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.625,
+     "curve": "choice",
+     "choices": [
+      "1",
+      "1/2",
+      "1/2.",
+      "1/4",
+      "1/4.",
+      "1/8",
+      "1/8.",
+      "1/16",
+      "1/16."
+     ]
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Wow/Flut",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    },
+    {
+     "label": "Ramp",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Spread",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Sample Delay",
+   "params": [
+    {
+     "label": "Left",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 1,
+     "default": 0,
+     "curve": "linear"
+    },
+    {
+     "label": "Right",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 1,
+     "default": 0.04,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Reverb Small",
+   "params": [
+    {
+     "label": "Pre-Delay",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.04,
+     "curve": "linear"
+    },
+    {
+     "label": "Time",
+     "min": 0.4,
+     "max": 71.5,
+     "unit": "s",
+     "decimals": 1,
+     "default": 0.15636946861883996,
+     "curve": "exp",
+     "maxInf": true
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "ER/Tail Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Density",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Low Cut",
+     "min": 1,
+     "max": 1000,
+     "unit": "Hz",
+     "decimals": 0,
+     "default": 0.5340199971093208,
+     "curve": "exp"
+    }
+   ]
+  },
+  {
+   "name": "Reverb Medium",
+   "params": [
+    {
+     "label": "Pre-Delay",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.04,
+     "curve": "linear"
+    },
+    {
+     "label": "Time",
+     "min": 0.4,
+     "max": 71.5,
+     "unit": "s",
+     "decimals": 1,
+     "default": 0.31034353648403096,
+     "curve": "exp",
+     "maxInf": true
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "ER/Tail Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Density",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Low Cut",
+     "min": 1,
+     "max": 1000,
+     "unit": "Hz",
+     "decimals": 0,
+     "default": 0.5340199971093208,
+     "curve": "exp"
+    }
+   ]
+  },
+  {
+   "name": "Reverb Large",
+   "params": [
+    {
+     "label": "Pre-Delay",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.04,
+     "curve": "linear"
+    },
+    {
+     "label": "Time",
+     "min": 0.4,
+     "max": 71.5,
+     "unit": "s",
+     "decimals": 1,
+     "default": 0.46671300510287095,
+     "curve": "exp",
+     "maxInf": true
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "ER/Tail Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Density",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Low Cut",
+     "min": 1,
+     "max": 1000,
+     "unit": "Hz",
+     "decimals": 0,
+     "default": 0.5340199971093208,
+     "curve": "exp"
+    }
+   ]
+  },
+  {
+   "name": "Spring Reverb",
+   "params": [
+    {
+     "label": "Pre-Delay",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0,
+     "curve": "linear"
+    },
+    {
+     "label": "Time",
+     "min": 1,
+     "max": 10,
+     "unit": "s",
+     "decimals": 1,
+     "default": 0.1111111111111111,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Width",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.7,
+     "curve": "linear"
+    },
+    {
+     "label": "Diffusion",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Low Cut",
+     "min": 20,
+     "max": 1000,
+     "unit": "Hz",
+     "decimals": 1,
+     "default": 0.5150539804460446,
+     "curve": "exp"
+    }
+   ]
+  },
+  {
+   "name": "HP Filter",
+   "params": [
+    {
+     "label": "Frequency",
+     "min": 10,
+     "max": 19999,
+     "unit": "Hz",
+     "decimals": 0,
+     "default": 0.3941310912154123,
+     "curve": "exp"
+    },
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "LP Filter",
+   "params": [
+    {
+     "label": "Frequency",
+     "min": 22,
+     "max": 19999,
+     "unit": "Hz",
+     "decimals": 0,
+     "default": 0.7215267235141867,
+     "curve": "exp"
+    },
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "BP Filter",
+   "params": [
+    {
+     "label": "Frequency",
+     "min": 55,
+     "max": 20000,
+     "unit": "Hz",
+     "decimals": 1,
+     "default": 0.49191759799125556,
+     "curve": "exp"
+    },
+    {
+     "label": "Resonance",
+     "min": 0.7,
+     "max": 20,
+     "unit": "",
+     "decimals": 1,
+     "default": 0.04145077720207254,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Bus Compressor",
+   "params": [
+    {
+     "label": "Attack",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Release",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Threshold",
+     "min": -50,
+     "max": 0,
+     "unit": "dB",
+     "decimals": 0,
+     "default": 0.64,
+     "curve": "linear"
+    },
+    {
+     "label": "Ratio",
+     "min": 1,
+     "max": 20,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.15789473684210525,
+     "curve": "linear"
+    },
+    {
+     "label": "Output",
+     "min": -6,
+     "max": 24,
+     "unit": "dB",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Limiter",
+   "params": [
+    {
+     "label": "Gain",
+     "min": -12,
+     "max": 36,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.25,
+     "curve": "linear"
+    },
+    {
+     "label": "Ceiling",
+     "min": -24,
+     "max": 0,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.9874999999999999,
+     "curve": "linear"
+    },
+    {
+     "label": "Release",
+     "min": 10,
+     "max": 10000,
+     "unit": "ms",
+     "decimals": 1,
+     "default": 0.33333333333333337,
+     "curve": "exp"
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Pumper",
+   "params": [
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "choice",
+     "choices": [
+      "Bar",
+      "1/2",
+      "1/2T",
+      "1/4",
+      "1/4T",
+      "1/8",
+      "1/8T",
+      "1/16",
+      "1/16T",
+      "1/32",
+      "1/32T"
+     ]
+    },
+    {
+     "label": "Shape",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.7,
+     "curve": "linear"
+    },
+    {
+     "label": "Attack",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "linear"
+    },
+    {
+     "label": "Hold",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "linear"
+    },
+    {
+     "label": "Release",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Transient",
+   "params": [
+    {
+     "label": "Attack",
+     "min": -100,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Shape",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Sustain",
+     "min": -100,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Noise Gate",
+   "params": [
+    {
+     "label": "Threshold",
+     "min": -120,
+     "max": 0,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.5833333333333334,
+     "curve": "linear"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": -120,
+     "unit": "dB",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    },
+    null,
+    {
+     "label": "Attack",
+     "min": 0.01,
+     "max": 1000,
+     "unit": "ms",
+     "decimals": 2,
+     "default": 0.4,
+     "curve": "exp"
+    },
+    {
+     "label": "Hold",
+     "min": 0,
+     "max": 1000,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.05,
+     "curve": "linear"
+    },
+    {
+     "label": "Release",
+     "min": 1,
+     "max": 3000,
+     "unit": "ms",
+     "decimals": 2,
+     "default": 0.5751884543241927,
+     "curve": "exp"
+    }
+   ]
+  },
+  {
+   "name": "Amp Sim",
+   "params": [
+    {
+     "label": "Cab Model",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "choice",
+     "choices": [
+      "D.I.",
+      "Brit",
+      "1x8\"",
+      "1x12\"",
+      "2x10\"",
+      "2x12",
+      "4x10\"",
+      "4x12\"",
+      "1x15\" Bass",
+      "4x10\" Bass",
+      "Radio"
+     ]
+    },
+    {
+     "label": "Drive",
+     "min": 0,
+     "max": 11,
+     "unit": "",
+     "decimals": 1,
+     "default": 0.36363636363636365,
+     "curve": "linear"
+    },
+    {
+     "label": "Soft Clip",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Bass",
+     "min": -12,
+     "max": 12,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Mid",
+     "min": -12,
+     "max": 12,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Treble",
+     "min": -12,
+     "max": 12,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.5,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Tube Drive",
+   "params": [
+    {
+     "label": "Drive",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Headroom",
+     "min": -30,
+     "max": 0,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0.8,
+     "curve": "linear"
+    },
+    {
+     "label": "Saturation",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Soft Clipper",
+   "params": [
+    {
+     "label": "Drive",
+     "min": 1,
+     "max": 10000,
+     "unit": "%",
+     "decimals": 1,
+     "default": 0.5,
+     "curve": "exp"
+    },
+    {
+     "label": "Shape",
+     "min": 0,
+     "max": 2,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "Tanh",
+      "Sine",
+      "Parabolic"
+     ]
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    },
+    {
+     "label": "True Peak",
+     "min": 0,
+     "max": 1,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "Off",
+      "On"
+     ]
+    },
+    {
+     "label": "Rel Time",
+     "min": 0.1,
+     "max": 100,
+     "unit": "ms",
+     "decimals": 1,
+     "default": 0.6666666666666667,
+     "curve": "exp"
+    },
+    {
+     "label": "Post Lvl",
+     "min": -80,
+     "max": 0,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 1,
+     "curve": "linear",
+     "minInf": true
+    }
+   ]
+  },
+  {
+   "name": "Ensemble",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0.1,
+     "max": 10,
+     "unit": "Hz",
+     "decimals": 1,
+     "default": 0.4515449934959717,
+     "curve": "exp"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 24,
+     "unit": "ms",
+     "decimals": 2,
+     "default": 0.16666666666666666,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Delay",
+     "min": 0,
+     "max": 24,
+     "unit": "ms",
+     "decimals": 2,
+     "default": 0.3333333333333333,
+     "curve": "linear"
+    },
+    {
+     "label": "Shimmer",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Width",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.8,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Multi-Chorus",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0.1,
+     "max": 10,
+     "unit": "Hz",
+     "decimals": 1,
+     "default": 0.38907562519182176,
+     "curve": "exp"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 24,
+     "unit": "ms",
+     "decimals": 2,
+     "default": 0.125,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Voices",
+     "min": 0,
+     "max": 2,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "choice",
+     "choices": [
+      "3",
+      "4",
+      "6"
+     ]
+    },
+    {
+     "label": "Delay",
+     "min": 0,
+     "max": 24,
+     "unit": "ms",
+     "decimals": 2,
+     "default": 0.4166666666666667,
+     "curve": "linear"
+    },
+    null
+   ]
+  },
+  {
+   "name": "Phaser",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0.1,
+     "max": 10,
+     "unit": "Hz",
+     "decimals": 2,
+     "default": 0.3494850021680094,
+     "curve": "exp"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.7,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Model",
+     "min": 0,
+     "max": 3,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "Vibe",
+      "Stone",
+      "Ninety",
+      "Tron"
+     ]
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    null
+   ]
+  },
+  {
+   "name": "Flanger",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0.02,
+     "max": 10,
+     "unit": "Hz",
+     "decimals": 2,
+     "default": 0.40641800807190165,
+     "curve": "exp"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Auto-Wah",
+   "params": [
+    {
+     "label": "Sens",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    },
+    {
+     "label": "Center",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Attack",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    },
+    {
+     "label": "Release",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Auto-Pan",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    null,
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Vintage Emulator",
+   "params": [
+    {
+     "label": "Type",
+     "min": 0,
+     "max": 3,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3333333333333333,
+     "curve": "choice",
+     "choices": [
+      "#0",
+      "#1",
+      "#2",
+      "#3"
+     ]
+    },
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Vinyl Emulator",
+   "params": [
+    {
+     "label": "Tone",
+     "min": 0,
+     "max": 100,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Crackle",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    },
+    {
+     "label": "Pitch",
+     "min": 10,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Tape Emulator",
+   "params": [
+    {
+     "label": "Wow",
+     "min": 10,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    },
+    {
+     "label": "Noise",
+     "min": 10,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "linear"
+    },
+    {
+     "label": "Pitch",
+     "min": 20,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "linear"
+    },
+    null,
+    null,
+    null
+   ]
+  }
+ ],
+ "padFx": [
+  {
+   "name": "Half Speed",
+   "params": [
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 2,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "choice",
+     "choices": [
+      "x1.5",
+      "x2",
+      "x4"
+     ]
+    },
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    },
+    null
+   ]
+  },
+  {
+   "name": "Chorus",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0.4,
+     "max": 3.2,
+     "unit": "Hz",
+     "decimals": 2,
+     "default": 0.25,
+     "curve": "linear"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Flanger",
+   "params": [
+    {
+     "label": "Rate",
+     "min": 0.02,
+     "max": 10,
+     "unit": "Hz",
+     "decimals": 2,
+     "default": 0.5,
+     "curve": "exp"
+    },
+    {
+     "label": "Depth",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.6,
+     "curve": "linear"
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Phaser",
+   "params": [
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "choice",
+     "choices": [
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    {
+     "label": "Range",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.7,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Comb Filter",
+   "params": [
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "choice",
+     "choices": [
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "name": "LP Filter",
+   "params": [
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "choice",
+     "choices": [
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    {
+     "label": "Range",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "HP Filter",
+   "params": [
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "choice",
+     "choices": [
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    {
+     "label": "Range",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "BP Filter",
+   "params": [
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Speed",
+     "min": 0,
+     "max": 10,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.1,
+     "curve": "choice",
+     "choices": [
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    {
+     "label": "Range",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.3,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Ring Mod",
+   "params": [
+    {
+     "label": "Max Freq",
+     "min": 40,
+     "max": 400,
+     "unit": "Hz",
+     "decimals": 2,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "name": "LoFi",
+   "params": [
+    {
+     "label": "Bitcrush",
+     "min": 24,
+     "max": 2,
+     "unit": "",
+     "decimals": 2,
+     "default": 0.75,
+     "curve": "linear"
+    },
+    {
+     "label": "Decimator",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    null
+   ]
+  },
+  {
+   "name": "Color",
+   "params": [
+    {
+     "label": "Mode",
+     "min": 0,
+     "max": 5,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "Cassette",
+      "Flutter",
+      "Tube Amp",
+      "Vinyl",
+      "Saturation",
+      "Radio"
+     ]
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "name": "Granulator",
+   "params": [
+    {
+     "label": "Density",
+     "min": 1,
+     "max": 300,
+     "unit": "/s",
+     "decimals": 1,
+     "default": 0.6,
+     "curve": "exp"
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.2,
+     "curve": "linear"
+    },
+    {
+     "label": "Grain Len",
+     "min": 10,
+     "max": 200,
+     "unit": "ms",
+     "decimals": 1,
+     "default": 0.5,
+     "curve": "exp"
+    }
+   ]
+  },
+  {
+   "name": "Beat Repeat",
+   "params": [
+    {
+     "label": "Division",
+     "min": 0,
+     "max": 7,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.5714285714285714,
+     "curve": "choice",
+     "choices": [
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    {
+     "label": "Reverse",
+     "min": 0,
+     "max": 1,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "Off",
+      "On"
+     ]
+    },
+    {
+     "label": "Resonance",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0,
+     "curve": "linear"
+    }
+   ]
+  },
+  {
+   "name": "Rev Stepper",
+   "params": [
+    {
+     "label": "Delay Time",
+     "min": 0,
+     "max": 7,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.2857142857142857,
+     "curve": "choice",
+     "choices": [
+      "1/4",
+      "1/4t",
+      "1/8",
+      "1/8t",
+      "1/16",
+      "1/16t",
+      "1/32",
+      "1/64"
+     ]
+    },
+    {
+     "label": "Repeats",
+     "min": 2,
+     "max": 8,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.3333333333333333,
+     "curve": "linear"
+    },
+    null
+   ]
+  },
+  {
+   "name": "Delay",
+   "params": [
+    {
+     "label": "Time",
+     "min": 0,
+     "max": 16,
+     "unit": "",
+     "decimals": 0,
+     "default": 0.375,
+     "curve": "choice",
+     "choices": [
+      "1/1",
+      "1/2",
+      "1/4d",
+      "1/4",
+      "1/4t",
+      "1/8d",
+      "1/8",
+      "1/8t",
+      "1/16d",
+      "1/16",
+      "1/16t",
+      "1/32d",
+      "1/32",
+      "1/32t",
+      "1/64d",
+      "1/64",
+      "1/64t"
+     ]
+    },
+    {
+     "label": "Feedback",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.4,
+     "curve": "linear"
+    },
+    {
+     "label": "Range",
+     "min": 0,
+     "max": 2,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "Normal",
+      "X-Feedback",
+      "Ping-Pong"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Reverb",
+   "params": [
+    {
+     "label": "Pre-Delay",
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "decimals": 0,
+     "default": 0.08,
+     "curve": "linear"
+    },
+    {
+     "label": "Decay",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.5,
+     "curve": "linear"
+    },
+    {
+     "label": "Diffusion",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 0.7,
+     "curve": "linear"
+    }
+   ]
+  }
+ ],
+ "compressor": [
+  {
+   "name": "Compressor",
+   "params": [
+    {
+     "label": "Attack",
+     "min": 0.1,
+     "max": 150,
+     "unit": "ms",
+     "decimals": 3,
+     "default": 0.3,
+     "curve": "exp"
+    },
+    {
+     "label": "Release",
+     "min": 3,
+     "max": 300,
+     "unit": "ms",
+     "decimals": 1,
+     "default": 0.3,
+     "curve": "exp"
+    },
+    {
+     "label": "Amount",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 2,
+     "default": 0,
+     "curve": "linear"
+    },
+    null,
+    null,
+    {
+     "label": "In Boost",
+     "min": 0,
+     "max": 12,
+     "unit": "dB",
+     "decimals": 1,
+     "default": 0,
+     "curve": "linear"
+    }
+   ]
+  }
+ ],
+ "flexBeat": [
+  {
+   "name": "Flex Beat",
+   "params": [
+    {
+     "label": "Mode",
+     "min": 0,
+     "max": 1,
+     "unit": "",
+     "decimals": 0,
+     "default": 0,
+     "curve": "choice",
+     "choices": [
+      "One Shot",
+      "Loop"
+     ]
+    },
+    null,
+    {
+     "label": "Mix",
+     "min": 0,
+     "max": 100,
+     "unit": "%",
+     "decimals": 0,
+     "default": 1,
+     "curve": "linear"
+    }
+   ]
+  }
+ ],
+ "flexPads": [
+  "Empty",
+  "Chop 8ths",
+  "Chop Shuffle",
+  "Stutter 16th",
+  "Stutter Build",
+  "Baby Scratch",
+  "Chirp Scratch",
+  "Transform Scratch",
+  "Tape Stop",
+  "Spin Back",
+  "Reverse Beats",
+  "Reverse Bar",
+  "Half Time",
+  "Double Time",
+  "Gate 16ths",
+  "Gate Triplets"
+ ]
+}
