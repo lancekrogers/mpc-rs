@@ -422,3 +422,38 @@ fn swapping_samples_pads_and_slices_does_not_allocate() {
     ctl.collect_trash();
     assert!(out.iter().any(|&x| x != 0.0));
 }
+
+#[test]
+fn sending_midi_clock_does_not_allocate() {
+    let (mut ctl, mut null) = NullBackend::new(Player::from_kit(kit(), 48_000), 2);
+    let (clock, mut feed) = mpc_audio::clock_pair(48_000);
+    clock.shared().set_enabled(true);
+    null.engine_mut().set_clock_out(clock);
+    null.engine_mut().set_latency(300);
+    let mut out = vec![0.0f32; 4096 * 2];
+    null.pull_into(&mut out);
+    let n = counted(|| {
+        for round in 0..40 {
+            match round % 10 {
+                2 => {
+                    ctl.send(Command::Play { cont: false });
+                }
+                5 => {
+                    ctl.send(Command::Bpm(97.5));
+                }
+                7 => {
+                    ctl.send(Command::Stop);
+                }
+                9 => {
+                    ctl.send(Command::Play { cont: true });
+                }
+                _ => {}
+            }
+            null.pull_into(&mut out[..700]);
+            null.pull_into(&mut out);
+            while feed.rx.pop().is_ok() {}
+        }
+    });
+    assert_eq!(n, 0, "allocations sending clock");
+    assert_eq!(feed.shared.dropped(), 0);
+}

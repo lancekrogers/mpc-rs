@@ -118,3 +118,37 @@ fn the_output_tap_does_not_allocate_while_monitoring_or_resampling() {
     assert_eq!(n, 0, "allocations feeding the resample ring");
     assert!(cap.status().resample_dropped > 0, "the full-ring path ran");
 }
+
+#[test]
+fn the_output_tap_does_not_allocate_while_listening_for_recall() {
+    let (host, _ctl) = FakeInputs::new(&[], None, 48_000, 2);
+    let mut cap = Capture::new(Box::new(host), RecConfig::default());
+    cap.set_source(Source::Resample).unwrap();
+    let (_pads, mut engine) = engine_pair(Player::from_kit(Kit::default(), 44_100));
+    engine.set_tap(cap.output_tap(44_100));
+    cap.set_listening(true).unwrap();
+    let mut out = vec![0.0f32; 512 * 2];
+    let n = counted(|| {
+        for _ in 0..200 {
+            engine.process(&mut out, 2);
+        }
+    });
+    assert_eq!(n, 0, "allocations feeding Recall");
+    assert!(
+        cap.status().resample_dropped > 0,
+        "the tap fed the ring while idle"
+    );
+}
+
+#[test]
+fn a_feed_reading_chosen_channels_does_not_allocate() {
+    let (tx, _rx) = rtrb::RingBuffer::new(4_096);
+    let mut feed = InputFeed::with_channels(tx, 4, [3, 1], Arc::new(InputShared::default()));
+    let data = tone(512, 4);
+    let n = counted(|| {
+        for _ in 0..20 {
+            feed.write(&data);
+        }
+    });
+    assert_eq!(n, 0, "allocations in the input callback");
+}

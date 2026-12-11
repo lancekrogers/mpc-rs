@@ -1,0 +1,278 @@
+use super::*;
+use crate::midi::Channel;
+
+/// Deterministic jitter in -1..1.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0
+    }
+}
+
+fn pulses(
+    f: &mut ClockFollower,
+    bpm: f64,
+    from_us: f64,
+    n: usize,
+    jitter_us: f64,
+    rng: &mut Lcg,
+    out: &mut Vec<SyncAction>,
+) -> f64 {
+    let step = 60e6 / (bpm * PULSES_PER_QUARTER as f64);
+    let mut t = from_us;
+    for _ in 0..n {
+        let at = (t + jitter_us * rng.next()).max(0.0) as u64;
+        f.feed(at, &[0xF8], |a| out.push(a));
+        t += step;
+    }
+    t
+}
+
+#[test]
+fn settings_use_the_guides_names_and_values_and_survive_a_round_trip() {
+    let s = MidiSettings {
+        port: MidiPort::Usb,
+        in_channel: Channel::Only(9),
+        out_channel: 15,
+        pad_in: false,
+        pad_out: PadMidiOut::Empty,
+        sync_in: SyncMode::MidiClock,
+        sync_out: SyncMode::Mtc,
+        thru: true,
+        program_change: ProgramChange::Sequence,
+    };
+    let v = s.to_json();
+    assert_eq!(v["MIDI Port"], "USB");
+    assert_eq!(v["MIDI In Channel"], "10");
+    assert_eq!(v["MIDI Out Channel"], "16");
+    assert_eq!(v["Pad MIDI Out"], "Empty");
+    assert_eq!(v["MIDI Sync In"], "Midi Clock");
+    assert_eq!(v["Receive Program Change"], "Sequence");
+    assert_eq!(MidiSettings::from_json(&v), s);
+    let d = MidiSettings::default();
+    assert_eq!(d.to_json()["MIDI In Channel"], "All");
+    let odd = serde_json::json!({"MIDI Out Channel": "17", "MIDI Thru": "maybe", "MIDI Sync Out": "Midi Clock"});
+    let r = MidiSettings::from_json(&odd);
+    assert_eq!(
+        (r.out_channel, r.thru, r.sync_out),
+        (0, false, SyncMode::MidiClock)
+    );
+    assert_eq!(MidiSettings::from_json(&serde_json::json!(3)), d);
+    assert!(SyncMode::MidiClock.clock() && !SyncMode::Mtc.clock());
+}
+
+#[test]
+fn the_tempo_of_a_jittery_clock_is_found_and_sent_rarely() {
+    let mut f = ClockFollower::default();
+    let mut rng = Lcg(7);
+    let mut out = Vec::new();
+    f.feed(0, &[0xFA], |a| out.push(a));
+    assert!(out.is_empty(), "Start waits for the downbeat pulse");
+    let t = pulses(
+        &mut f,
+        123.4,
+        1_000.0,
+        MIN_PULSES - 1,
+        1_000.0,
+        &mut rng,
+        &mut out,
+    );
+    assert_eq!(out, vec![SyncAction::Start], "no tempo before a beat");
+    out.clear();
+    let t = pulses(&mut f, 123.4, t, 1, 1_000.0, &mut rng, &mut out);
+    let SyncAction::Bpm(first) = out[0] else {
+        panic!("{out:?}")
+    };
+    assert!(
+        (first - 123.4).abs() < 1.5,
+        "after one beat with 1 ms jitter: {first}"
+    );
+    let t = pulses(&mut f, 123.4, t, 2_000, 1_000.0, &mut rng, &mut out);
+    let fit = f.bpm().unwrap();
+    assert!((fit - 123.4).abs() < 0.05, "four-beat fit: {fit}");
+    assert!(
+        out.iter().all(
+            |a| matches!(a, SyncAction::Bpm(b) if ((b * 10.0).round() - b * 10.0).abs() < 1e-9)
+        ),
+        "tempos in steps of 0.1"
+    );
+    let sent = out
+        .iter()
+        .filter(|a| matches!(a, SyncAction::Bpm(_)))
+        .count();
+    assert!(sent < 40, "{sent} tempo messages over 2000 pulses");
+    out.clear();
+    pulses(&mut f, 140.0, t, FIT_PULSES, 0.0, &mut rng, &mut out);
+    assert!(
+        (f.bpm().unwrap() - 140.0).abs() < 1e-4,
+        "whole microseconds only"
+    );
+    assert!(
+        matches!(out.last(), Some(SyncAction::Bpm(b)) if (b - 140.0).abs() < BPM_HYSTERESIS + 1e-9)
+    );
+}
+
+#[test]
+fn transport_messages_and_song_position_become_actions() {
+    let mut f = ClockFollower::default();
+    let mut out = Vec::new();
+    f.feed(0, &[0x90, 0xF8, 36, 100], |a| out.push(a));
+    f.feed(10, &[0xF2, 20, 1], |a| out.push(a));
+    let tick = (20 + 128) as f64 * 240.0;
+    assert_eq!(out, vec![SyncAction::Locate(tick)]);
+    out.clear();
+    f.feed(20, &[0xFB], |a| out.push(a));
+    assert_eq!(out, vec![SyncAction::Locate(tick)]);
+    assert!(f.running());
+    f.feed(30, &[0xF8], |a| out.push(a));
+    assert_eq!(out, vec![SyncAction::Locate(tick), SyncAction::Continue]);
+    assert_eq!(
+        f.master_tick(),
+        tick,
+        "the first pulse is the position itself"
+    );
+    f.feed(40, &[0xF8, 0xF8], |a| out.push(a));
+    assert_eq!(f.master_tick(), tick + 80.0);
+    out.clear();
+    f.feed(50, &[0xFC], |a| out.push(a));
+    assert_eq!(out, vec![SyncAction::Stop]);
+    assert!(!f.running() && f.phase_error(0.0, 3840.0).is_none());
+
+    f.feed(60, &[0xFB, 0xF8], |a| out.push(a));
+    assert!(
+        f.phase_error(0.0, 3840.0).is_none(),
+        "continue without a position"
+    );
+    f.feed(70, &[0xF0, 0xF2, 1, 2, 0xF7], |_| panic!("inside SysEx"));
+    out.clear();
+    f.feed(80, &[0xFA, 0xFC, 0xF8], |a| out.push(a));
+    assert_eq!(
+        out,
+        vec![SyncAction::Stop],
+        "a Start stopped before its pulse never plays"
+    );
+}
+
+#[test]
+fn the_phase_error_wraps_at_the_sequence_length() {
+    let mut f = ClockFollower::default();
+    f.feed(0, &[0xFA], |_| {});
+    for i in 0..97 {
+        f.feed(i * 20_833, &[0xF8], |_| {});
+    }
+    assert_eq!(f.master_tick(), 96.0 * 40.0);
+    assert_eq!(f.phase_error(3850.0, 3840.0), Some(10.0));
+    assert_eq!(f.phase_error(3830.0, 3840.0), Some(-10.0));
+    assert_eq!(f.phase_error(5.0, 3840.0), Some(5.0));
+    assert_eq!(f.phase_error(3835.0, 3840.0), Some(-5.0));
+}
+
+fn run(
+    clock: &mut ClockGen,
+    t: BlockTransport,
+    blocks: usize,
+    size: usize,
+    base: &mut u64,
+) -> Vec<(u64, Vec<u8>)> {
+    let mut out = Vec::new();
+    for _ in 0..blocks {
+        clock.block(t, size, |f, m| out.push((*base + f as u64, m.to_vec())));
+        *base += size as u64;
+    }
+    out
+}
+
+#[test]
+fn clock_out_lands_on_exact_frames_whatever_the_block_size() {
+    let play = BlockTransport {
+        playing: true,
+        count_in: false,
+        tick: 0.0,
+        bpm: 120.0,
+    };
+    let mut all = Vec::new();
+    for size in [1usize, 100, 256, 2048] {
+        let mut g = ClockGen::new(48_000);
+        let mut base = 0;
+        let got = run(&mut g, play, 48_000 * 2 / size, size, &mut base);
+        let frames: Vec<u64> = got
+            .iter()
+            .filter(|(_, m)| m == &[0xF8])
+            .map(|(f, _)| *f)
+            .collect();
+        assert_eq!(got[0], (0, vec![0xFA]), "{size}");
+        assert_eq!(
+            &frames[..3],
+            &[0, 1000, 2000],
+            "{size}: 120 BPM at 48 kHz is 1000 frames"
+        );
+        all.push(frames);
+    }
+    let n = all.iter().map(Vec::len).min().unwrap();
+    assert!(all.iter().all(|f| f[..n] == all[0][..n]));
+
+    let mut g = ClockGen::new(44_100);
+    let mut base = 0;
+    let t = BlockTransport { bpm: 133.7, ..play };
+    let got = run(&mut g, t, 44_100 * 600 / 256, 256, &mut base);
+    let pulses: Vec<u64> = got
+        .iter()
+        .filter(|(_, m)| m == &[0xF8])
+        .map(|(f, _)| *f)
+        .collect();
+    let step = 44_100.0 * 60.0 / (133.7 * 24.0);
+    let last = pulses.len() - 1;
+    assert_eq!(
+        pulses[last],
+        (last as f64 * step).ceil() as u64,
+        "no drift over 10 minutes"
+    );
+}
+
+#[test]
+fn start_stop_continue_and_count_in() {
+    let mut g = ClockGen::new(48_000);
+    let mut base = 0;
+    let stopped = BlockTransport {
+        playing: false,
+        count_in: false,
+        tick: 0.0,
+        bpm: 120.0,
+    };
+    let idle = run(&mut g, stopped, 8, 256, &mut base);
+    assert!(
+        idle.iter().all(|(_, m)| m == &[0xF8]) && idle.len() == 3,
+        "clock runs while stopped"
+    );
+    let counting = BlockTransport {
+        playing: true,
+        count_in: true,
+        ..stopped
+    };
+    assert!(
+        run(&mut g, counting, 4, 256, &mut base)
+            .iter()
+            .all(|(_, m)| m == &[0xF8])
+    );
+    let playing = BlockTransport {
+        count_in: false,
+        ..counting
+    };
+    let start = run(&mut g, playing, 1, 256, &mut base);
+    assert_eq!(start[0].1, vec![0xFA]);
+    assert_eq!(start[1], (start[0].0, vec![0xF8]), "a pulse with Start");
+    let stop = run(&mut g, stopped, 1, 256, &mut base);
+    assert_eq!(stop[0].1, vec![0xFC]);
+    let cont = BlockTransport {
+        tick: 1000.0,
+        ..playing
+    };
+    let c = run(&mut g, cont, 1, 256, &mut base);
+    assert_eq!(c[0].1, vec![0xF2, 4, 0], "sixteenth 4");
+    assert_eq!(c[1].1, vec![0xFB]);
+}

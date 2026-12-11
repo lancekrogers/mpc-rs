@@ -11,6 +11,7 @@ use mpc_core::timing::Division;
 use mpc_core::{BLOCK, KitChange, Player, WarpSet};
 
 use crate::sender::Sender;
+use crate::sync::ClockOut;
 use crate::tap::OutputTap;
 
 /// Largest block rendered at once; bigger device buffers are rendered in chunks.
@@ -318,6 +319,7 @@ pub struct Engine {
     r: Box<[f32; BLOCK]>,
     played: usize,
     tap: Option<Box<dyn OutputTap>>,
+    clock: Option<ClockOut>,
 }
 
 pub fn engine_pair(player: Player) -> (Controller, Engine) {
@@ -344,6 +346,7 @@ pub fn engine_pair(player: Player) -> (Controller, Engine) {
         r: Box::new([0.0; BLOCK]),
         played: BLOCK,
         tap: None,
+        clock: None,
     };
     engine.publish();
     (controller, engine)
@@ -369,6 +372,11 @@ impl Engine {
     /// Sees (and may add to) every rendered block; set before the stream starts.
     pub fn set_tap(&mut self, tap: Box<dyn OutputTap>) {
         self.tap = Some(tap);
+    }
+
+    /// Sends MIDI clock from the rendered blocks; set before the stream starts.
+    pub fn set_clock_out(&mut self, clock: ClockOut) {
+        self.clock = Some(clock);
     }
 
     /// The whole callback body: apply queued commands, render, interleave into `out`.
@@ -459,6 +467,9 @@ impl Engine {
         while let Ok(cmd) = self.rx.pop().or_else(|_| self.aux.pop()) {
             self.apply(cmd);
         }
+        if let Some(c) = &mut self.clock {
+            c.block(&self.player.state(), BLOCK);
+        }
         self.player.render(&mut self.l[..], &mut self.r[..]);
         if let Some(tap) = &mut self.tap {
             tap.process(&mut self.l[..], &mut self.r[..]);
@@ -476,6 +487,9 @@ impl Engine {
 
     /// `process` without the per-callback bookkeeping, for callers that split one callback.
     pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
+        if let Some(c) = &mut self.clock {
+            c.begin_callback(self.status.frames(), self.status.rec_offset());
+        }
         let channels = channels.max(1);
         let frames = out.len() / channels;
         let mut done = 0;
@@ -545,6 +559,9 @@ impl Engine {
     }
 
     pub fn end_callback(&mut self, frames: usize) {
+        if let Some(c) = &mut self.clock {
+            c.end_callback();
+        }
         self.publish();
         let s = &self.status;
         s.callbacks.fetch_add(1, Ordering::Relaxed);

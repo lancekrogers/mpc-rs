@@ -160,14 +160,33 @@ impl InputShared {
 pub struct InputFeed {
     tx: rtrb::Producer<f32>,
     channels: usize,
+    pick: [usize; 2],
     shared: Arc<InputShared>,
 }
 
 impl InputFeed {
     pub fn new(tx: rtrb::Producer<f32>, channels: usize, shared: Arc<InputShared>) -> Self {
+        let channels = channels.max(1);
         Self {
             tx,
-            channels: channels.max(1),
+            channels,
+            pick: [0, if channels > 1 { 1 } else { 0 }],
+            shared,
+        }
+    }
+
+    /// Reads device channels `pick` (0-based, below `channels`) as left and right.
+    pub fn with_channels(
+        tx: rtrb::Producer<f32>,
+        channels: usize,
+        pick: [usize; 2],
+        shared: Arc<InputShared>,
+    ) -> Self {
+        let channels = channels.max(1);
+        Self {
+            tx,
+            channels,
+            pick: pick.map(|c| c.min(channels - 1)),
             shared,
         }
     }
@@ -182,11 +201,12 @@ impl InputFeed {
         f32: FromSample<T>,
     {
         let ch = self.channels;
+        let [a, b] = self.pick;
         let frames = data.len() / ch;
         let n = frames.min(self.tx.slots() / 2);
         for frame in data.chunks_exact(ch).take(n) {
-            let l: f32 = frame[0].to_sample();
-            let r: f32 = if ch > 1 { frame[1].to_sample() } else { l };
+            let l: f32 = frame[a].to_sample();
+            let r: f32 = frame[b].to_sample();
             let _ = self.tx.push(l);
             let _ = self.tx.push(r);
         }

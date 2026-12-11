@@ -4,10 +4,13 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, Recorder};
+use mpc_core::recall::RecallRing;
+use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, Recorder, Take};
+use mpc_core::record_source::InputChannels;
 use mpc_core::resample::StreamResampler;
 
 use crate::input::{CaptureError, InputFeed, InputHost, InputShared, InputSpec, resolve};
+use crate::take_writer::{Stream, WrittenTake};
 use crate::tap::{CaptureTap, OutputTap, TapShared};
 
 /// Seconds of stereo audio each ring holds between a callback and the drain.
@@ -64,6 +67,28 @@ pub struct CaptureStatus {
     pub resample_dropped: u64,
     /// Why the input closed or could not open.
     pub error: Option<String>,
+    /// Takes are written to disk as they record (`Capture::set_take_dir`).
+    pub streaming: bool,
+    /// Frames lost because the disk fell behind, written as silence.
+    pub disk_dropped: u64,
+    /// The source is kept for Recall (`Capture::set_listening`).
+    pub listening: bool,
+    /// Seconds Recall would give now.
+    pub recall_seconds: f64,
+    /// The input's channels a take records.
+    pub channels: InputChannels,
+}
+
+impl CaptureStatus {
+    /// The length cap of a take, in seconds.
+    pub fn cap_seconds(&self) -> f64 {
+        self.limit_frames as f64 / self.rate.max(1) as f64
+    }
+
+    /// Seconds left before the cap ends the running take (the whole cap when idle).
+    pub fn remaining_seconds(&self) -> f64 {
+        self.limit_frames.saturating_sub(self.recorded_frames) as f64 / self.rate.max(1) as f64
+    }
 }
 
 /// Sampling, off the audio thread: owns the chosen input, the recorder and the meter, and
@@ -83,6 +108,10 @@ pub struct Capture {
     scratch_l: Vec<f32>,
     scratch_r: Vec<f32>,
     error: Option<String>,
+    stream: Option<Stream>,
+    listening: bool,
+    recall: Option<RecallRing>,
+    channels: InputChannels,
 }
 
 impl Capture {
@@ -102,6 +131,10 @@ impl Capture {
             scratch_l: Vec::new(),
             scratch_r: Vec::new(),
             error: None,
+            stream: None,
+            listening: false,
+            recall: None,
+            channels: InputChannels::default(),
         }
     }
 
@@ -124,8 +157,15 @@ impl Capture {
                 return Err(CaptureError::Busy);
             }
             self.close_input();
+            if self.source == Source::Input {
+                self.recall = None;
+            }
         }
         self.selected = Some(name.clone());
+        if self.listening && self.source == Source::Input {
+            self.listen()?;
+            self.sync_flags();
+        }
         Ok(name)
     }
 
@@ -146,8 +186,14 @@ impl Capture {
             return Err(CaptureError::Busy);
         }
         self.source = source;
+        self.recall = None;
         if source == Source::Resample {
             self.close_input();
+        }
+        if self.listening
+            && let Err(e) = self.listen()
+        {
+            self.error = Some(e.to_string());
         }
         self.sync_flags();
         Ok(())
@@ -284,6 +330,11 @@ impl Capture {
             monitor_skipped: link.map_or(0, |s| s.monitor_skipped()),
             resample_dropped: link.map_or(0, |s| s.resample_dropped()),
             error: self.error.clone(),
+            streaming: self.stream.is_some(),
+            disk_dropped: self.stream.as_ref().map_or(0, |s| s.dropped()),
+            listening: self.listening,
+            recall_seconds: self.recall.as_ref().map_or(0.0, |r| r.seconds()),
+            channels: self.channels,
         }
     }
 
@@ -334,6 +385,13 @@ impl Capture {
                     if gap > 0 {
                         self.recorder.gap(gap);
                     }
+                    keep(
+                        &mut self.recall,
+                        link.rate,
+                        &self.scratch_l,
+                        &self.scratch_r,
+                        gap,
+                    );
                 }
             }
         }
@@ -356,6 +414,15 @@ impl Capture {
             self.recorder.push(&self.scratch_l, &self.scratch_r);
             if gap > 0 {
                 self.recorder.gap(gap);
+            }
+            if self.listening {
+                keep(
+                    &mut self.recall,
+                    input.rate,
+                    &self.scratch_l,
+                    &self.scratch_r,
+                    gap,
+                );
             }
             if let Some(link) = self.link.as_mut().filter(|_| monitor) {
                 let Link {
@@ -389,8 +456,131 @@ impl Capture {
             self.recorder.device_lost();
             self.error = Some(format!("input \"{name}\" was lost"));
         }
+        self.spill();
         self.collect();
         self.sync_flags();
+    }
+
+    /// Writes takes into `dir` (the project's `samples/`) as they record, named
+    /// `<prefix>-<pad>.wav`, instead of holding them in memory; finished files arrive through
+    /// `take_written`. Pair with a long cap (`limits::MAX_SAMPLE_SECONDS`). None goes back to
+    /// takes in memory. Refused while armed or recording.
+    pub fn set_take_dir(
+        &mut self,
+        dir: Option<&std::path::Path>,
+        prefix: &str,
+    ) -> Result<(), CaptureError> {
+        if self.busy() {
+            return Err(CaptureError::Busy);
+        }
+        match dir {
+            None => self.stream = None,
+            Some(d) if self.stream.as_ref().is_some_and(|s| s.dir() == d) => {}
+            Some(d) => {
+                self.stream =
+                    Some(Stream::spawn(d, prefix).map_err(|e| CaptureError::Host(e.to_string()))?);
+            }
+        }
+        Ok(())
+    }
+
+    /// A take written to disk (or the reason it could not be); put it on its pad with
+    /// `mpc_core::take_stream::adopt`.
+    pub fn take_written(&mut self) -> Option<WrittenTake> {
+        self.stream.as_mut()?.finished()
+    }
+
+    /// A take is being written (a stopped take may still be finishing).
+    pub fn writing(&self) -> bool {
+        self.stream.as_ref().is_some_and(|s| s.writing())
+    }
+
+    /// Which channels of the input a take records: a stereo pair or one channel on both
+    /// sides. A change reopens the input and empties Recall; refused while an input take
+    /// runs.
+    pub fn set_channels(&mut self, channels: InputChannels) -> Result<(), CaptureError> {
+        if channels == self.channels {
+            return Ok(());
+        }
+        if self.busy() && self.source == Source::Input {
+            return Err(CaptureError::Busy);
+        }
+        let reopen = self.input.is_some();
+        self.close_input();
+        self.channels = channels;
+        if self.source == Source::Input {
+            self.recall = None;
+        }
+        if reopen || (self.listening && self.source == Source::Input) {
+            if self.listening {
+                self.listen()?;
+            } else {
+                self.open_input()?;
+            }
+        }
+        self.sync_flags();
+        Ok(())
+    }
+
+    pub fn channels(&self) -> InputChannels {
+        self.channels
+    }
+
+    /// Keeps the last `limits::RECALL_SECONDS` of the source for Recall, opening the input
+    /// if needed; off frees the ring and closes the input unless a take or monitoring
+    /// still needs it. Nothing else opens an input for Recall.
+    pub fn set_listening(&mut self, on: bool) -> Result<(), CaptureError> {
+        if on {
+            self.listening = true;
+            if let Err(e) = self.listen() {
+                self.listening = false;
+                return Err(e);
+            }
+        } else {
+            self.listening = false;
+            self.recall = None;
+            if !self.busy() && !self.monitor {
+                self.close_input();
+            }
+        }
+        self.sync_flags();
+        Ok(())
+    }
+
+    pub fn listening(&self) -> bool {
+        self.listening
+    }
+
+    /// What the source held over the last 25 s, as a take at the source's rate; None if
+    /// nothing has been heard yet. Store it like a take (`take::store_take` with prefix
+    /// "recall") on `recall::next_free_pad`.
+    pub fn recall(&mut self) -> Option<Take> {
+        self.pump();
+        self.recall.as_ref()?.take()
+    }
+
+    fn listen(&mut self) -> Result<(), CaptureError> {
+        let rate = match self.source {
+            Source::Input => {
+                self.open_input()?;
+                self.input.as_ref().map_or(48_000, |i| i.rate)
+            }
+            Source::Resample => self.link.as_ref().ok_or(CaptureError::NoOutput)?.rate,
+        };
+        if self.recall.as_ref().is_none_or(|r| r.rate() != rate) {
+            self.recall = Some(RecallRing::new(rate));
+        }
+        Ok(())
+    }
+
+    fn spill(&mut self) {
+        let Some(st) = &mut self.stream else {
+            return;
+        };
+        st.flush_silence();
+        let (pad, rate) = (self.take_pad, self.recorder.rate());
+        self.recorder
+            .drain_recorded(|l, r| st.push(l, r, pad, rate));
     }
 
     fn busy(&self) -> bool {
@@ -399,6 +589,10 @@ impl Capture {
 
     fn collect(&mut self) {
         if let Some(f) = self.recorder.take_finished() {
+            if let (Some(st), Finished::Take(t)) = (&mut self.stream, &f) {
+                st.end(t, self.take_pad);
+                return;
+            }
             self.finished.push_back((self.take_pad, f));
         }
     }
@@ -427,10 +621,16 @@ impl Capture {
         let name = self.selected.clone().ok_or(CaptureError::NoInputSelected)?;
         let shared = Arc::new(InputShared::default());
         let mut rx_slot = None;
+        let mut bad_pick = None;
+        let chosen = self.channels;
         let mut make = |channels: usize| {
             let (tx, rx) = rtrb::RingBuffer::new(192_000 * RING_SECONDS * 2);
             rx_slot = Some(rx);
-            InputFeed::new(tx, channels, shared.clone())
+            let pick = chosen.pick(channels).unwrap_or_else(|e| {
+                bad_pick = Some(e);
+                [0, 0]
+            });
+            InputFeed::with_channels(tx, channels, pick, shared.clone())
         };
         let opened = match self.host.open(&name, &mut make) {
             Ok(o) => o,
@@ -439,6 +639,12 @@ impl Capture {
                 return Err(e);
             }
         };
+        if let Some(why) = bad_pick {
+            drop(opened);
+            let e = CaptureError::Open(name, why);
+            self.error = Some(e.to_string());
+            return Err(e);
+        }
         let rx = rx_slot.ok_or_else(|| CaptureError::Open(name.clone(), "no feed".into()))?;
         self.error = None;
         if !self.busy() && self.recorder.rate() != opened.rate {
@@ -461,7 +667,7 @@ impl Capture {
 
     fn sync_flags(&mut self) {
         let monitor = self.monitoring() && self.input.is_some();
-        let resample = self.source == Source::Resample && self.busy();
+        let resample = self.source == Source::Resample && (self.busy() || self.listening);
         if let Some(link) = &mut self.link {
             if !monitor {
                 link.monitor_rs.reset();
@@ -470,6 +676,20 @@ impl Capture {
             link.shared.set_resample(resample);
         }
     }
+}
+
+/// Feeds the Recall ring, remade at the source's rate if that changed.
+fn keep(ring: &mut Option<RecallRing>, rate: u32, l: &[f32], r: &[f32], gap: usize) {
+    let Some(ring) = ring else {
+        return;
+    };
+    if ring.rate() != rate {
+        *ring = RecallRing::new(rate);
+    }
+    if gap > 0 {
+        ring.gap(gap);
+    }
+    ring.push(l, r);
 }
 
 fn deinterleave(chunk: rtrb::chunks::ReadChunk<'_, f32>, l: &mut Vec<f32>, r: &mut Vec<f32>) {
