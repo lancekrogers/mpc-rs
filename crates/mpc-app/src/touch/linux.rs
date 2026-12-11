@@ -320,7 +320,7 @@ fn open_one(path: &Path) -> Result<Device, String> {
     let mono: libc::c_int = libc::CLOCK_MONOTONIC;
     // SAFETY: EVIOCSCLOCKID reads one int from the pointer.
     unsafe { libc::ioctl(fd, EVIOCSCLOCKID, &raw const mono) };
-    let size = |a: &libc::input_absinfo| {
+    let extent = |a: &libc::input_absinfo| {
         let span = f64::from(a.maximum) - f64::from(a.minimum);
         if a.resolution > 0 {
             span / f64::from(a.resolution)
@@ -328,8 +328,12 @@ fn open_one(path: &Path) -> Result<Device, String> {
             span
         }
     };
-    let height = size(&y);
-    let aspect = if height > 0.0 { size(&x) / height } else { 1.0 };
+    let height = extent(&y);
+    let aspect = if height > 0.0 {
+        extent(&x) / height
+    } else {
+        1.0
+    };
     let slots = usize::try_from(slot.maximum + 1)
         .unwrap_or(1)
         .clamp(1, MAX_SLOTS);

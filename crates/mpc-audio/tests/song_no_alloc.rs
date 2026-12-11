@@ -57,8 +57,8 @@ fn kit() -> Kit {
         sample_names: vec!["n".into()],
         ..Kit::default()
     };
-    for p in 0..4 {
-        kit.pads[p] = PadParams {
+    for (p, pad) in kit.pads.iter_mut().enumerate().take(4) {
+        *pad = PadParams {
             sample: Some(0),
             semi: p as f64,
             note_on: p == 3,
