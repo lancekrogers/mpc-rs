@@ -151,8 +151,8 @@ impl Canvas {
 }
 
 /// Renders `frames` (each a list of input events) and returns the last frame's pixels.
-pub fn render(
-    panel: &mut Panel<DemoModel>,
+pub fn render<M: PanelModel>(
+    panel: &mut Panel<M>,
     size: [f32; 2],
     ppp: f32,
     frames: &[Vec<Event>],

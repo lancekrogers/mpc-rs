@@ -97,7 +97,10 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
     bank(painter, layout.bank, view);
     transport(painter, layout.transport, view, u);
     let recording = view.transport.state == TransportState::Recording;
-    display::draw(painter, layout.display, &view.display, u, recording);
+    match &view.gfx {
+        Some(screen) => super::gfx::draw(painter, layout.display, screen, u, recording),
+        None => display::draw(painter, layout.display, &view.display, u, recording),
+    }
     meters(painter, layout.meters, view, u);
     if let Some(g) = layout.grille {
         grille(painter, g, u);
