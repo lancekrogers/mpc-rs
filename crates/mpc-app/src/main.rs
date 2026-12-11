@@ -4,6 +4,7 @@ mod capture;
 mod input;
 mod kit;
 mod layout;
+mod live;
 mod midi;
 mod panel;
 mod session;

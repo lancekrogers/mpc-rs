@@ -69,6 +69,7 @@ pub struct PadApp {
     rects: [Rect; PADS],
     lit_until: [f64; PADS],
     touch: Touch,
+    live: crate::live::Live,
     pub(crate) midi: crate::midi::Midi,
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
@@ -90,6 +91,7 @@ impl PadApp {
             banner: Rect::NOTHING,
             kit_name: kit.name.clone(),
             missing: Session::missing_note(kit),
+            live: crate::live::Live::new(&session.project),
             session,
             buttons: Buttons::default(),
             bar: Vec::new(),
@@ -182,6 +184,8 @@ impl PadApp {
         }
         let fresh = self.deck.refresh(&self.session, false);
         self.send(fresh);
+        let changed = self.live.changes(&self.session.project);
+        self.send(changed);
         let audio_on = self.transport().is_some();
         let mut controls: Vec<(Control, bool)> = self
             .buttons

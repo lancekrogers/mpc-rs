@@ -27,8 +27,8 @@ macro_rules! host {
 }
 
 impl Player {
-    /// Loads the project's sequences and settings and prepares warp renders for every tempo
-    /// it can reach. Not for the audio callback.
+    /// Loads the project's sequences and settings (chop points, Full Level, 16 Levels) and
+    /// prepares warp renders for every tempo it can reach. Not for the audio callback.
     pub fn new(kit: Kit, project: &Project, rate: u32) -> Player {
         let mut p = Player {
             mixer: Mixer::new(kit, rate),
@@ -40,9 +40,13 @@ impl Player {
         p.mixer.set_main_volume(project.main_volume);
         p.mixer.set_kit_volume_db(project.kit_volume_db);
         p.seq.load(project, host!(p));
-        let mut tempos = vec![project.bpm];
-        tempos.extend(project.sequences.iter().map(|s| s.bpm));
-        p.mixer.prepare_tempos(&tempos);
+        let (full, six) = crate::levels::from_project(project);
+        p.mixer.set_full_level(full);
+        p.mixer.set_sixteen_levels(six);
+        for (i, pad) in project.pads.iter().enumerate() {
+            p.mixer.set_slices(i, &pad.chop.points);
+        }
+        p.mixer.prepare_tempos(&project_tempos(project));
         p
     }
 
@@ -224,6 +228,13 @@ impl Player {
             done += m;
         }
     }
+}
+
+/// The tempos a project can reach: its own and each sequence's.
+pub fn project_tempos(project: &Project) -> Vec<f64> {
+    let mut tempos = vec![project.bpm];
+    tempos.extend(project.sequences.iter().map(|s| s.bpm));
+    tempos
 }
 
 /// Exact length in frames of one pass of sequence `index`, as term-mpc's `renderLength`.

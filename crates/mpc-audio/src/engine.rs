@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 
+use mpc_core::chop::MAX_SLICES;
+use mpc_core::levels::SixteenLevels;
 use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
 use mpc_core::{Player, WarpSet};
@@ -20,6 +22,12 @@ pub enum Command {
     Hit {
         pad: u8,
         velocity: u8,
+    },
+    /// A live hit of one slice of a pad (`None`: the whole pad).
+    HitSlice {
+        pad: u8,
+        velocity: u8,
+        slice: Option<u8>,
     },
     /// Pad let go: ends Note On voices and held notes.
     Release {
@@ -58,6 +66,30 @@ pub enum Command {
         seen: Option<u64>,
     },
     Warps(Box<WarpSet>),
+    Levels {
+        full: bool,
+        sixteen: SixteenLevels,
+    },
+    /// A pad's chop points: the first `count` of `points`.
+    Slices {
+        pad: u8,
+        points: [f64; MAX_SLICES],
+        count: u8,
+    },
+}
+
+impl Command {
+    /// A pad's chop points; past [`MAX_SLICES`] are dropped.
+    pub fn slices(pad: usize, list: &[f64]) -> Command {
+        let mut points = [0.0; MAX_SLICES];
+        let count = list.len().min(MAX_SLICES);
+        points[..count].copy_from_slice(&list[..count]);
+        Command::Slices {
+            pad: pad.min(u8::MAX as usize) as u8,
+            points,
+            count: count as u8,
+        }
+    }
 }
 
 /// Replaced data the audio thread hands back to be dropped elsewhere.
@@ -305,6 +337,11 @@ impl Engine {
         let p = &mut self.player;
         match cmd {
             Command::Hit { pad, velocity } => p.hit(pad as usize, velocity),
+            Command::HitSlice {
+                pad,
+                velocity,
+                slice,
+            } => p.hit_slice(pad as usize, velocity, slice),
             Command::Release { pad } => p.release(pad as usize),
             Command::StopAll => p.stop_all(),
             Command::Play { cont } => p.play(None, cont, false),
@@ -327,6 +364,14 @@ impl Engine {
             Command::Warps(w) => {
                 let old = p.mixer_mut().swap_warps(w);
                 self.discard(Trash::Warps(old));
+            }
+            Command::Levels { full, sixteen } => {
+                p.mixer_mut().set_full_level(full);
+                p.mixer_mut().set_sixteen_levels(sixteen);
+            }
+            Command::Slices { pad, points, count } => {
+                p.mixer_mut()
+                    .set_slices(pad as usize, &points[..count as usize]);
             }
         }
     }
