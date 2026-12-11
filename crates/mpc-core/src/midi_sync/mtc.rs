@@ -128,8 +128,8 @@ pub enum MtcAction {
     Stop,
 }
 
-/// Follows MTC: eight quarter frames in order give a time; the first one after a pause
-/// starts the transport, and a pause of `MTC_GAP_US` stops it.
+/// Follows MTC at any of its four rates: eight quarter frames in order give a time; the
+/// first one after a pause starts the transport, and a pause of `MTC_GAP_US` stops it.
 #[derive(Debug, Clone, Default)]
 pub struct MtcFollower {
     pieces: [u8; 8],
@@ -142,11 +142,31 @@ pub struct MtcFollower {
     running: bool,
 }
 
-fn decode(h: u8, m: u8, s: u8, f: u8) -> f64 {
-    (h & 0x1F) as f64 * 3600.0
-        + (m & 0x3F) as f64 * 60.0
-        + (s & 0x3F) as f64
-        + f as f64 / FPS as f64
+/// One frame in seconds at rate code `rate` (0: 24, 1: 25, 2: 29.97 drop-frame, 3: 30).
+fn frame_seconds(rate: u8) -> f64 {
+    match rate & 3 {
+        0 => 1.0 / 24.0,
+        1 => 1.0 / 25.0,
+        2 => 1001.0 / 30_000.0,
+        _ => 1.0 / 30.0,
+    }
+}
+
+/// Seconds of real time for a time code label at rate code `rate`.
+fn decode(rate: u8, h: u8, m: u8, s: u8, f: u8) -> f64 {
+    let (h, m, s, f) = (
+        (h & 0x1F) as u64,
+        (m & 0x3F) as u64,
+        (s & 0x3F) as u64,
+        f as u64,
+    );
+    let whole = h * 3600 + m * 60 + s;
+    if rate & 3 == 2 {
+        let minutes = h * 60 + m;
+        let frame = (whole * 30 + f).saturating_sub(2 * (minutes - minutes / 10));
+        return frame as f64 * frame_seconds(2);
+    }
+    whole as f64 + f as f64 * frame_seconds(rate)
 }
 
 impl MtcFollower {
@@ -209,7 +229,7 @@ impl MtcFollower {
         if x[1] != 0x7F || x[3] != 0x01 || x[4] != 0x01 {
             return;
         }
-        let secs = decode(x[5], x[6], x[7], x[8]);
+        let secs = decode(x[5] >> 5, x[5], x[6], x[7], x[8]);
         act(if self.running {
             MtcAction::Position(secs)
         } else {
@@ -239,13 +259,14 @@ impl MtcFollower {
         }
         self.have = 0;
         let p = &self.pieces;
-        let frames = p[0] | p[1] << 4;
+        let rate = p[7] >> 1;
         let secs = decode(
+            rate,
             p[6] | (p[7] & 1) << 4,
             p[4] | p[5] << 4,
             p[2] | p[3] << 4,
-            frames,
-        ) + 1.75 / FPS as f64;
+            p[0] | p[1] << 4,
+        ) + 1.75 * frame_seconds(rate);
         if self.running {
             act(MtcAction::Position(secs));
         } else {

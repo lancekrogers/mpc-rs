@@ -357,3 +357,52 @@ fn time_code_sent_from_the_audio_clock_is_followed_back_to_the_same_position() {
     g.block(stop, 512, |_, _| after += 1);
     assert_eq!(after, 0, "nothing is sent while stopped");
 }
+
+#[test]
+fn time_code_in_reads_the_masters_frame_rate() {
+    let group = |rate: u8, h: u8, m: u8, s: u8, f: u8| -> Vec<u8> {
+        let nibbles = [
+            f & 15,
+            f >> 4,
+            s & 15,
+            s >> 4,
+            m & 15,
+            m >> 4,
+            h & 15,
+            (h >> 4) | rate << 1,
+        ];
+        nibbles
+            .iter()
+            .enumerate()
+            .flat_map(|(i, n)| [0xF1, (i as u8) << 4 | n])
+            .collect()
+    };
+    let start = |bytes: &[u8]| {
+        let mut f = MtcFollower::default();
+        let mut got = None;
+        f.feed(0, bytes, |a| got = Some(a));
+        match got {
+            Some(MtcAction::Start(s)) => s,
+            other => panic!("{other:?}"),
+        }
+    };
+    let at_25 = start(&group(1, 0, 0, 10, 12));
+    assert!((at_25 - (10.0 + 13.75 / 25.0)).abs() < 1e-9, "{at_25}");
+    let at_24 = start(&group(0, 0, 0, 10, 12));
+    assert!((at_24 - (10.0 + 13.75 / 24.0)).abs() < 1e-9, "{at_24}");
+    let drop = start(&group(2, 0, 1, 0, 2));
+    let want = (1800.0 + 1.75) * 1001.0 / 30_000.0;
+    assert!(
+        (drop - want).abs() < 1e-9,
+        "29.97 drop-frame skips frames 0 and 1: {drop}"
+    );
+
+    let mut f = MtcFollower::default();
+    let mut got = None;
+    f.feed(
+        0,
+        &[0xF0, 0x7F, 0x7F, 0x01, 0x01, 1 << 5, 0, 10, 12, 0xF7],
+        |a| got = Some(a),
+    );
+    assert_eq!(got, Some(MtcAction::Locate(10.0 + 12.0 / 25.0)));
+}
