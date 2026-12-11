@@ -8,7 +8,7 @@
 <p><strong>A pad sampler in Rust with a touch front end. Sibling of term-mpc.</strong></p>
 
 <p>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20edition-DEA584?logo=rust&amp;logoColor=white" alt="Rust, 2024 edition"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-DEA584?logo=rust&amp;logoColor=white" alt="Rust 1.95 or newer"></a>
   <a href="#install-and-run"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-555" alt="Platform: Linux and macOS"></a>
   <a href="#status"><img src="https://img.shields.io/badge/status-early%3A%20touch%20probe-d29922" alt="Status: early, touch probe"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
@@ -66,7 +66,7 @@ The plan, in order:
 
 ## Install and run
 
-You need Rust (stable, 2024 edition) and [just](https://github.com/casey/just).
+You need Rust 1.95 or newer (`rustup update stable` if yours is older) and [just](https://github.com/casey/just).
 
 **macOS:** the Xcode command line tools and Rust. Nothing else.
 
@@ -75,7 +75,7 @@ You need Rust (stable, 2024 edition) and [just](https://github.com/casey/just).
 ```sh
 sudo pacman -S --needed base-devel rustup just pkgconf alsa-lib \
   wayland libxkbcommon mesa libx11 libxcursor libxrandr libxi
-rustup default stable
+rustup default stable && rustup update stable
 ```
 
 `alsa-lib` and `pkgconf` are needed to build. The rest load at run time:
