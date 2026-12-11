@@ -130,6 +130,20 @@ pub fn tabs(m: &EngineModel, shift: bool) -> [TabCell; 3] {
     })
 }
 
+/// The take so far as a waveform: each envelope point drawn as a peak up and down.
+fn take_envelope(m: &EngineModel) -> Option<std::sync::Arc<mpc_core::Sample>> {
+    let env = m.sampling.as_ref()?.take_envelope();
+    if env.is_empty() {
+        return None;
+    }
+    let wave: Vec<f32> = env.iter().flat_map(|&p| [p, -p]).collect();
+    Some(std::sync::Arc::new(mpc_core::Sample {
+        rate: 2 * 48_000 / mpc_core::record::ENVELOPE_STEP as u32,
+        l: wave.clone(),
+        r: wave,
+    }))
+}
+
 fn sample(m: &EngineModel, shift: bool) -> SampleScreen {
     let chop = m.screen == ScreenId::Chop;
     let pad = if chop { m.ui.chop.source } else { m.sel };
@@ -206,7 +220,7 @@ fn sample(m: &EngineModel, shift: bool) -> SampleScreen {
         focus,
         slices,
         slice,
-        playhead: None,
+        playhead: m.controller().and_then(|c| c.status().playhead(pad)),
         level: db_meter(p.volume_db) as f32,
         pan: (p.pan / 50.0) as f32,
         overlay,
@@ -241,7 +255,9 @@ fn record(m: &EngineModel, shift: bool) -> RecordScreen {
             _ => gfx::RecState::Waiting,
         },
         seconds,
-        take: None,
+        take: (state == RecState::Recording)
+            .then(|| take_envelope(m))
+            .flatten(),
         left: level,
         right: (!mono).then_some(level),
         threshold_db: r.threshold_db as f32,
@@ -396,7 +412,7 @@ fn compressor(m: &EngineModel, shift: bool) -> CompressorScreen {
             level(m.meter.level.0, m.meter.hold.0),
             level(m.meter.level.1, m.meter.hold.1),
         ],
-        reduction_db: 0.0,
+        reduction_db: m.controller().map_or(0.0, |c| c.status().reduction_db()) as f32,
         amount: c.amount as f32,
         params: params(m, shift, None),
     }

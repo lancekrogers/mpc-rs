@@ -168,6 +168,19 @@ pub struct Status {
     peak_l: AtomicU32,
     peak_r: AtomicU32,
     sounding: [AtomicU64; 2],
+    /// Each pad's playhead, 0..1 of its sample as f32 bits (NaN: not sounding).
+    playheads: Playheads,
+    /// The compressor's gain reduction, dB as f32 bits.
+    reduction: AtomicU32,
+}
+
+#[derive(Debug)]
+struct Playheads([AtomicU32; mpc_core::PAD_COUNT]);
+
+impl Default for Playheads {
+    fn default() -> Self {
+        Playheads(std::array::from_fn(|_| AtomicU32::new(f32::NAN.to_bits())))
+    }
 }
 
 impl Status {
@@ -239,6 +252,17 @@ impl Status {
             f32::from_bits(self.peak_r.swap(0, r)),
         )
     }
+    /// Where `pad`'s newest voice reads, 0..1 of its sample, as last rendered.
+    pub fn playhead(&self, pad: usize) -> Option<f64> {
+        let v = f32::from_bits(self.playheads.0.get(pad)?.load(Ordering::Relaxed));
+        (!v.is_nan()).then_some(v as f64)
+    }
+
+    /// The compressor's gain reduction in dB, as last rendered (0 without effects).
+    pub fn reduction_db(&self) -> f64 {
+        f32::from_bits(self.reduction.load(Ordering::Relaxed)) as f64
+    }
+
     /// Pads with a voice sounding, as last rendered.
     pub fn sounding(&self, pad: usize) -> bool {
         let word = self.sounding[(pad / 64).min(1)].load(Ordering::Relaxed);
@@ -559,6 +583,17 @@ impl Engine {
             }
             word.store(bits, r);
         }
+        let mut heads = [0f32; mpc_core::PAD_COUNT];
+        self.player.mixer().playheads(&mut heads);
+        for (a, h) in s.playheads.0.iter().zip(heads) {
+            a.store(h.to_bits(), r);
+        }
+        let gr = self
+            .player
+            .mixer()
+            .fx()
+            .map_or(0.0, |f| f.compressor().reduction_db());
+        s.reduction.store((gr as f32).to_bits(), r);
     }
 
     pub fn end_callback(&mut self, frames: usize) {

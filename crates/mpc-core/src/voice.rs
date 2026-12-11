@@ -147,6 +147,18 @@ impl Default for Voice {
 }
 
 impl Voice {
+    /// Where the voice reads, as a fraction of its sample (`len` frames), or of the pad's
+    /// Start..End (`span`) when it reads a warp render.
+    pub fn playhead(&self, len: usize, span: (f64, f64)) -> f64 {
+        match self.source {
+            Source::Sample => self.pos / len.max(1) as f64,
+            Source::Warp(_) => {
+                let seg = (self.seg_end - self.seg_start).max(1.0);
+                span.0 + (span.1 - span.0) * ((self.pos - self.seg_start) / seg).clamp(0.0, 1.0)
+            }
+        }
+    }
+
     pub fn sounding(&self) -> bool {
         self.active && !self.fading
     }

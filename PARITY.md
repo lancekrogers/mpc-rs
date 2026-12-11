@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 164 | 25 | 33 |
+| done | 164 | 25 | 34 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
-| approximated | 19 | 20 | 13 |
+| approximated | 19 | 20 | 12 |
 | missing | 8 | 4 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -47,7 +47,7 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | F4 | 4 | AUDIO IN | line/mic input | — | **approximated** | mpc-audio `input`, `input_list`; panel Settings and Sample Record (main) | the computer's input devices, chosen on the Settings page (SETTINGS button, Input Config B2, MIDI Config B3) or with `--input`, and kept in the project by the host's device id with its label as a fallback (tests `equal_labels_resolve_to_the_device_picked_by_id_and_the_next_take_uses_it`, `the_laptop_listing_offers_the_system_default_and_the_codec_only`); on Linux the list is the system default plus hardware capture devices; K1 Source picks a stereo pair, one channel or Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`) |
 | F5 | 5 | AUDIO OUT | output | — | **approximated** | mpc-audio `output` (main) | plays through the default output device only; no output picker; heard on one Linux laptop |
 | F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **approximated** | mpc-audio `midi`, `midi_out`; app `midi_link` (main) | MIDI IN plays pads and drives the MIDI Config rows (M rows); MIDI OUT sends pad notes (live and sequenced) and MIDI clock (test `pad_midi_out_sends_live_hits_on_the_out_channel`); SYNC OUT's 5 V pulse needs hardware (M10); PHONES is the computer's output; folders stand in for the card |
-| F10 | 10 | Display | menus and parameters | — | **approximated** | panel `gfx`, filled by `engine::paint` and `paint_lists` (main) | every screen is drawn graphically from the engine (tests `every_screen_fits_the_display`, `every_screen_renders_on_the_panel`); three drawn elements are fed constants: no playhead on the waveform, no live take waveform while recording, no compressor gain-reduction meter (P23, R7, E22) |
+| F10 | 10 | Display | menus and parameters | — | **done** | panel `gfx`, filled by `engine::paint` and `paint_lists` (main) | every screen is drawn graphically from the engine (tests `every_screen_fits_the_display`, `every_screen_renders_on_the_panel`); the waveform playhead, the live take waveform and the compressor's gain-reduction meter are fed from the engine (tests `the_waveform_shows_a_playhead_while_the_pad_plays`, `a_take_is_drawn_as_it_records`, `the_compressor_screen_meters_its_gain_reduction`) |
 | F11-12 | 11-12 | Battery, Charging icons | — | — | **needs hardware** | — | the app has no battery of its own (H7, H8) |
 | F13 | 13 | MAIN VOLUME | output level | — | **done** | panel MAIN VOLUME; mpc-core `Mixer::set_main_volume` (main) | a drag scales the output and is saved with the project (test `trim_sample_writes_a_new_file_and_main_volume_scales_the_output`); golden `main_volume_half` |
 | F14 | 14 | Meters | output level; input level while recording | — | **approximated** | panel meters from the engine's peaks and the capture meter (main) | stereo output peaks with a held peak (test `meters_follow_the_output_and_hold_the_peak`); while sampling the input replaces them, but one input level drives both bars (test `sample_record_takes_a_fake_input_onto_a_tapped_pad`) |
@@ -124,7 +124,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | P20 | p.30 | Filt Env: K1 Attack, K2 Decay/Release, K3 Depth, SHIFT+K2 Decay From | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `filter_env_from_start`, `filter_env_from_end`, `filter_env_note_on` | reachable on FILT ENV |
 | P21 | p.24 | SHIFT+B1 Loop Lock | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_lock`, `loop_lock_ignores_loop_point`; test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
 | P22 | p.24 | SHIFT+B2 Normalize | **done** | mpc-core `sample_edit::normalize_sample` (main) | test `sample_edits_match_bit_for_bit` | SHIFT+B2 writes a normalized copy onto the pad |
-| P23 | p.25 | Waveform with Start/End/Loop markers | **done** | panel `gfx::wave`, fed by `engine::paint`; peaks in `sample_edit::peaks` (main) | tests `trim_page_moves_start_end_with_loop_lock_and_zoom`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | the pad's own audio with Start/End/Loop markers; no playhead is drawn (`SampleScreen.playhead` is always None) |
+| P23 | p.25 | Waveform with Start/End/Loop markers | **done** | panel `gfx::wave`, fed by `engine::paint`; peaks in `sample_edit::peaks` (main) | tests `trim_page_moves_start_end_with_loop_lock_and_zoom`, `chop_slices_the_pad_and_pads_play_and_edit_slices`, `the_waveform_shows_a_playhead_while_the_pad_plays` | the pad's own audio with Start/End/Loop markers; a playhead follows the pad's newest voice |
 | P24 | p.32 | Note On icon | **UI only** | panel Sample screen, `engine::paint` (main) | none | drawn from the pad's Note On; no model test checks the icon |
 | P25 | p.33 | Loop icon | **done** | panel Sample screen, `engine::paint` (main) | test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
 | P26 | p.33 | Reverse icon | **UI only** | as P24 | none | drawn from the pad's Reverse; no model test checks the icon |
@@ -212,7 +212,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | R4 | p.38 | Threshold on-screen indicator | **done** | panel Sample Record; mpc-core `record` (main) | test `meter_holds_the_peak_then_falls_to_the_level` | the Sample Record screen lights a threshold icon when the input passes the threshold |
 | R5 | p.37 | B1 Monitor Off/Auto/On | **done** | panel Sample Record B1, Settings Monitor; mpc-audio `capture` (main) | tests `auto_monitors_only_while_sample_record_is_in_focus`, `monitoring_mixes_the_input_into_the_output_at_the_output_rate`, `monitor_latency_stays_bounded_when_input_runs_ahead` | B1 cycles Off / Auto / On; Auto monitors only while Sample Record is in focus; a microphone is never monitored (R22) |
 | R6 | p.17 | Input meters replace the output meters | **approximated** | panel meters from `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | the input meter replaces the output meters while Sample Record or Input Config is open or a take runs; one input level drives both bars |
-| R7 | p.38 | Tap a pad to record | **done** | panel `engine::record`; app `capture` (main) | tests `the_ui_api_records_a_fake_input_onto_a_pad`, `sample_record_takes_a_fake_input_onto_a_tapped_pad` | the screen shows the time but no live take waveform (`RecordScreen.take` is always None) |
+| R7 | p.38 | Tap a pad to record | **done** | panel `engine::record`; app `capture` (main) | tests `the_ui_api_records_a_fake_input_onto_a_pad`, `sample_record_takes_a_fake_input_onto_a_tapped_pad`, `a_take_is_drawn_as_it_records` | the take is drawn as it records (one peak per 512 frames) |
 | R8 | p.38 | Tap the pad again stops; stays in Sample Record | **done** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | as R7 | tapping the recording pad again stops the take |
 | R9 | p.38 | STOP stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | tests `minimum_threshold_records_at_once_and_stop_returns_the_frames`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad` | STOP ends and stores a panel take (asserted); staying in Sample Record is not asserted |
 | R10 | p.38 | SAMPLE RECORD stops; lands in Sample Mode with the take selected | **done** | panel `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | — |
@@ -353,7 +353,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | E19 | p.51 | B2 All Pads | **engine only** | as E18 | none | B2 on FX SELECT turns every pad on; the model test presses it without checking |
 | E20 | p.51 | B3 Bypass | **done** | as E13 | golden-fx bypass cases in `knob_*` | B3 on FX SELECT |
 | E21 | p.51 | K1-K3 control only the effect while Knob FX is on | **done** | panel `engine::fx`, `screen` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
-| E22 | p.56 | SHIFT+PAD 5 opens Compressor | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | the screen's gain-reduction meter is fed 0 (`CompressorScreen.reduction_db`), so it never moves |
+| E22 | p.56 | SHIFT+PAD 5 opens Compressor | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save`, `the_compressor_screen_meters_its_gain_reduction` | the gain-reduction meter shows the engine's reduction as last rendered |
 | E23 | p.56 | K1 Attack 0.100-150 ms | **done** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | K1 on the Compressor |
 | E24 | p.56 | K2 Release 3.0-300 ms | **done** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | K2 on the Compressor |
 | E25 | p.56 | K3 Amount (threshold + ratio) | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | K3 on the Compressor; the model test turns it without checking |

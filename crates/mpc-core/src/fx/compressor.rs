@@ -195,6 +195,11 @@ impl Compressor {
         (slope * k * k) / (2.0 * KNEE_DB)
     }
 
+    /// Gain reduction now, in dB (0 or more).
+    pub fn reduction_db(&self) -> f64 {
+        self.gr.max(0.0)
+    }
+
     pub(super) fn begin(&mut self) {
         self.idle = self.is_idle();
     }

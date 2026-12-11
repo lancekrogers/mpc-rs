@@ -231,6 +231,10 @@ impl Capture {
         self.recorder.state()
     }
 
+    pub fn envelope(&self) -> &[f32] {
+        self.recorder.envelope()
+    }
+
     /// Waits for the threshold (or records at once at -96 dB), opening the input if needed.
     pub fn arm(&mut self) -> Result<(), CaptureError> {
         self.prepare()?;

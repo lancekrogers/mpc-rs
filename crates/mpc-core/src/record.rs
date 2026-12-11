@@ -140,7 +140,14 @@ pub struct Recorder {
     xruns: u64,
     peak: f32,
     finished: Option<Finished>,
+    /// The take so far as one peak per `ENVELOPE_STEP` frames, for the display.
+    envelope: Vec<f32>,
+    env_peak: f32,
+    env_n: usize,
 }
+
+/// Frames per point of a take's envelope.
+pub const ENVELOPE_STEP: usize = 512;
 
 impl Recorder {
     pub fn new(rate: u32, config: RecConfig) -> Self {
@@ -162,6 +169,9 @@ impl Recorder {
             xruns: 0,
             peak: 0.0,
             finished: None,
+            envelope: Vec::new(),
+            env_peak: 0.0,
+            env_n: 0,
         };
         rec.apply(config);
         rec
@@ -271,6 +281,15 @@ impl Recorder {
         }
     }
 
+    /// The take so far, one peak per [`ENVELOPE_STEP`] frames; empty when not recording.
+    pub fn envelope(&self) -> &[f32] {
+        if self.state == RecState::Recording {
+            &self.envelope
+        } else {
+            &[]
+        }
+    }
+
     pub fn take_finished(&mut self) -> Option<Finished> {
         let f = self.finished.take();
         if self.state == RecState::Stopped {
@@ -345,6 +364,9 @@ impl Recorder {
     fn clear(&mut self) {
         self.l = Vec::new();
         self.r = Vec::new();
+        self.envelope = Vec::new();
+        self.env_peak = 0.0;
+        self.env_n = 0;
         self.spilled = 0;
         self.pre_at = 0;
         self.pre_len = 0;
@@ -392,7 +414,17 @@ impl Recorder {
             return false;
         }
         for (&a, &b) in l.iter().zip(r) {
-            self.peak = self.peak.max(a.abs()).max(b.abs());
+            let v = a.abs().max(b.abs());
+            self.peak = self.peak.max(v);
+            self.env_peak = self.env_peak.max(v);
+            self.env_n += 1;
+            if self.env_n == ENVELOPE_STEP {
+                if self.envelope.try_reserve(1).is_ok() {
+                    self.envelope.push(self.env_peak);
+                }
+                self.env_peak = 0.0;
+                self.env_n = 0;
+            }
         }
         self.l.extend_from_slice(l);
         self.r.extend_from_slice(r);

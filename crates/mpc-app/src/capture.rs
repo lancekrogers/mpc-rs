@@ -161,6 +161,11 @@ impl Sampling {
         self.lock().state()
     }
 
+    /// The take so far, one peak per `record::ENVELOPE_STEP` frames.
+    pub fn take_envelope(&self) -> Vec<f32> {
+        self.lock().envelope().to_vec()
+    }
+
     pub fn meter(&mut self) -> MeterReading {
         self.lock().meter()
     }

@@ -293,6 +293,21 @@ impl Mixer {
         self.voices.iter().filter(|v| v.sounding()).count()
     }
 
+    /// Each pad's newest sounding voice: where it reads, 0..1 of the sample; NaN for none.
+    pub fn playheads(&self, out: &mut [f32; PAD_COUNT]) {
+        out.fill(f32::NAN);
+        let mut age = [0u64; PAD_COUNT];
+        for v in self.voices.iter().filter(|v| v.sounding()) {
+            if v.age <= age[v.pad] && !out[v.pad].is_nan() {
+                continue;
+            }
+            let len = self.kit.samples.get(v.sample).map_or(1, |s| s.frames());
+            let p = &self.kit.pads[v.params_pad.min(PAD_COUNT - 1)];
+            out[v.pad] = v.playhead(len, (p.start, p.end)) as f32;
+            age[v.pad] = v.age;
+        }
+    }
+
     pub fn pads_sounding(&self) -> [bool; PAD_COUNT] {
         let mut out = [false; PAD_COUNT];
         for v in self.voices.iter().filter(|v| v.sounding()) {

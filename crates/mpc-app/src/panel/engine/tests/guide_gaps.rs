@@ -228,3 +228,87 @@ fn sequenced_notes_follow_never_and_empty() {
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert!(wire.0.lock().unwrap().is_empty(), "Never sends nothing");
 }
+
+#[test]
+fn the_waveform_shows_a_playhead_while_the_pad_plays() {
+    let mut r = Rig::bundled();
+    r.tap("sample");
+    let pad = (0..16).find(|&p| r.m.kit.pads[p].sample.is_some()).unwrap();
+    r.hit(pad, 100);
+    r.run(0.03);
+    let first = r.m.controller().unwrap().status().playhead(r.m.sel);
+    assert!(r.text().contains("playhead: Some("), "{}", r.text());
+    let at = first.expect("the selected pad plays");
+    assert!(at > 0.0 && at < 1.0, "{at}");
+    r.run(0.05);
+    let later =
+        r.m.controller()
+            .unwrap()
+            .status()
+            .playhead(r.m.sel)
+            .unwrap_or(1.0);
+    assert!(later > at, "it moves: {at} then {later}");
+    r.tap("stop");
+    r.run(1.0);
+    assert!(r.text().contains("playhead: None"), "{}", r.text());
+}
+
+#[test]
+fn a_take_is_drawn_as_it_records() {
+    let (host, ctl) = mpc_audio::fake::FakeInputs::new(&["In"], Some("In"), 48_000, 2);
+    let mut sampling =
+        crate::capture::Sampling::new(Box::new(host), mpc_core::record::RecConfig::default());
+    sampling.select(&mpc_audio::InputSpec::Index(0)).unwrap();
+    let mut r = Rig::bundled();
+    r.m = r.m.with_sampling(sampling);
+    r.tap("samplerecord");
+    assert!(r.text().contains("take: None"));
+    r.hit(9, 100);
+    r.run(0.05);
+    let tone: Vec<f32> = (0..9_600 * 2)
+        .map(|i| 0.5 * ((i / 2) as f32 * 0.05).sin())
+        .collect();
+    for b in tone.chunks(960) {
+        ctl.feed(b);
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while !r.text().contains("take: Some(") && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        r.run(0.005);
+    }
+    assert!(r.text().contains("take: Some("), "{}", r.status());
+    r.tap("stop");
+}
+
+#[test]
+fn the_compressor_screen_meters_its_gain_reduction() {
+    let dir = super::tests::scratch("gr");
+    let mut r = Rig::project(&dir, true);
+    r.shift_pad(4);
+    for _ in 0..12 {
+        r.act(crate::panel::model::PanelAction::Turn {
+            control: "k3",
+            steps: 30,
+            shift: false,
+        });
+        r.run(0.01);
+    }
+    let amount = r.m.session.fx.compressor.amount;
+    assert!(amount > 0.5, "{amount}");
+    if r.m.session.fx.compressor.bypass {
+        r.tap("b3");
+    }
+    assert!(!r.m.session.fx.compressor.bypass);
+    let gr = |r: &Rig| r.m.controller().unwrap().status().reduction_db();
+    r.run(0.05);
+    assert_eq!(gr(&r), 0.0, "silence is not reduced");
+    r.tap("sample");
+    for pad in 0..4 {
+        r.hit(pad, 127);
+    }
+    let heard = super::tests::peak(&r.run(0.1));
+    assert!(heard > 0.1, "{heard}");
+    assert!(gr(&r) > 1.0, "{}", gr(&r));
+    r.shift_pad(4);
+    assert!(!r.text().contains("reduction_db: 0.0"), "{}", r.text());
+}
