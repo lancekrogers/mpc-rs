@@ -173,7 +173,10 @@ fn main() -> ExitCode {
     if let Some(spec) = spec {
         match sampling.select(&spec) {
             Ok(name) => eprintln!("input: {name} (opened when sampling starts)"),
-            Err(e) => eprintln!("input: {e}; nothing opened"),
+            Err(e) => match sampling.select(&mpc_audio::InputSpec::Default) {
+                Ok(name) => eprintln!("input: {e}; using the default, {name}"),
+                Err(_) => eprintln!("input: {e}; nothing opened"),
+            },
         }
     }
     let midi_settings = mpc_core::midi_sync::MidiSettings::from_settings(
