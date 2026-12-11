@@ -87,6 +87,12 @@ pub struct KnobFx {
     running: bool,
 }
 
+impl std::fmt::Debug for KnobFx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "KnobFx({})", self.kind)
+    }
+}
+
 impl KnobFx {
     /// Loads Delay. Allocates its delay lines; not for the audio callback.
     pub fn new(sr: f64) -> Self {
@@ -109,6 +115,18 @@ impl KnobFx {
             mix: 1.0,
             running: false,
         }
+    }
+
+    /// An effect loaded by name, as [`KnobFx::load`] leaves it, engaged and bypassed as given.
+    /// Built outside the callback, to replace a running one. None for an unknown name.
+    pub fn loaded(sr: f64, name: &str, on: bool, bypass: bool) -> Option<Self> {
+        let mut k = KnobFx::new(sr);
+        if !k.load(name, None) {
+            return None;
+        }
+        k.on = on;
+        k.bypass = bypass;
+        Some(k)
     }
 
     pub fn active(&self) -> bool {

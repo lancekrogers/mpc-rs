@@ -506,6 +506,9 @@ impl Mixer {
     pub(crate) fn span_end(&mut self, a: usize, out_l: &mut [f32], out_r: &mut [f32]) {
         let b = a + out_l.len();
         if let Some(fx) = self.fx.as_deref_mut() {
+            if a == 0 {
+                fx.begin_block(self.bpm);
+            }
             fx.process(&mut self.bus_l, &mut self.bus_r, a, b);
         }
         self.master(a, out_l, out_r);
@@ -529,7 +532,7 @@ impl Mixer {
         self.block_g0 = self.gain_now;
         self.block_step = (self.block_target - self.block_g0) / BLOCK as f64;
         if let Some(fx) = self.fx.as_deref_mut() {
-            fx.begin_block(self.bpm);
+            fx.clear_bus();
             for (slot, v) in self.voices.iter().enumerate().filter(|(_, v)| v.active) {
                 fx.route[slot] = fx.routes(v.pad);
             }

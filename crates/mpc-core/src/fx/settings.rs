@@ -4,12 +4,15 @@
 
 use serde_json::{Map, Value, json};
 
+use super::FxCommand;
 use super::compressor::CompressorSettings;
 use super::flex_beat::FlexMode;
 use super::knob::{KNOB_PARAMS, knob_fx_defaults};
 use super::pad_fx::PAD_FX_SLOTS;
 use super::pad_specs::pad_fx_defaults;
 use crate::kit::PAD_COUNT;
+
+const KEYS: [&str; 4] = ["knobFx", "padFx", "flexBeat", "compressor"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct KnobFxSettings {
@@ -144,6 +147,80 @@ impl FxSettings {
         }
     }
 
+    /// A project's effect settings.
+    pub fn of_project(p: &crate::project::Project) -> Self {
+        let mut keys = Map::new();
+        for k in KEYS {
+            if let Some(v) = p.rest.get(k) {
+                keys.insert(k.into(), v.clone());
+            }
+        }
+        Self::from_project(&Value::Object(keys))
+    }
+
+    /// Writes the settings into a project, only if they differ from what it holds, so a file
+    /// with values the effects do not take (an unknown type, extra keys) stays as it was.
+    pub fn store_in(&self, p: &mut crate::project::Project) -> bool {
+        if *self == Self::of_project(p) {
+            return false;
+        }
+        for (k, v) in self.to_project() {
+            p.rest.insert(k.into(), v);
+        }
+        true
+    }
+
+    /// Follows a command sent to the running effects, for the settings that are saved.
+    pub fn apply(&mut self, cmd: &FxCommand) {
+        let unit = super::params::unit01;
+        match *cmd {
+            FxCommand::PadFxParam { pad, index, value } => {
+                if let (Some(row), Some(v)) = (self.pad_fx.params.get_mut(pad), unit(value))
+                    && index < 3
+                {
+                    row[index] = v;
+                }
+            }
+            FxCommand::PadFxLatch(on) => self.pad_fx.latch = on,
+            FxCommand::KnobFxParam { index, value } => {
+                if let (Some(p), Some(v)) = (self.knob_fx.params.get_mut(index), unit(value)) {
+                    *p = v;
+                }
+            }
+            FxCommand::KnobFxOn(on) => self.knob_fx.on = on,
+            FxCommand::KnobFxBypass(b) => self.knob_fx.bypass = b,
+            FxCommand::KnobFxPad { pad, on } => {
+                if let Some(p) = self.knob_fx.pads.get_mut(pad) {
+                    *p = on.unwrap_or(!*p);
+                }
+            }
+            FxCommand::KnobFxAll(on) => self.knob_fx.pads = [on; PAD_COUNT],
+            FxCommand::FlexMode(m) => self.flex_beat.mode = m,
+            FxCommand::FlexQuantize(on) => self.flex_beat.quantize = on,
+            FxCommand::FlexMix(v) => {
+                if let Some(v) = unit(v) {
+                    self.flex_beat.mix = v;
+                }
+            }
+            FxCommand::Compressor(patch) => self.compressor.patch(patch),
+            FxCommand::PadFxDown { .. }
+            | FxCommand::PadFxPressure { .. }
+            | FxCommand::PadFxUp { .. }
+            | FxCommand::PadFxUnlatch { .. }
+            | FxCommand::FlexPad(_) => {}
+        }
+    }
+
+    /// A new Knob FX type with its default parameters, as loading it does.
+    pub fn set_knob_type(&mut self, name: &str) -> bool {
+        let Some(params) = knob_fx_defaults(name) else {
+            return false;
+        };
+        self.knob_fx.kind = name.to_string();
+        self.knob_fx.params = params;
+        true
+    }
+
     /// The four keys with their values in term-mpc's key order.
     pub fn to_project(&self) -> [(&'static str, Value); 4] {
         let k = &self.knob_fx;
@@ -233,5 +310,87 @@ mod tests {
             project.insert(k.into(), v);
         }
         assert_eq!(FxSettings::from_project(&Value::Object(project)), s);
+    }
+
+    #[test]
+    fn the_mirror_follows_the_running_effects() {
+        use crate::fx::Fx;
+        use crate::fx::compressor::CompressorPatch;
+        use crate::fx::flex_beat::FlexMode;
+        let cmds = [
+            FxCommand::KnobFxOn(true),
+            FxCommand::KnobFxParam {
+                index: 2,
+                value: 0.3,
+            },
+            FxCommand::KnobFxParam {
+                index: 9,
+                value: 0.3,
+            },
+            FxCommand::KnobFxParam {
+                index: 0,
+                value: f64::NAN,
+            },
+            FxCommand::KnobFxParam {
+                index: 1,
+                value: 4.0,
+            },
+            FxCommand::KnobFxBypass(true),
+            FxCommand::KnobFxPad { pad: 7, on: None },
+            FxCommand::KnobFxPad { pad: 7, on: None },
+            FxCommand::KnobFxPad {
+                pad: 9,
+                on: Some(true),
+            },
+            FxCommand::KnobFxAll(true),
+            FxCommand::KnobFxPad {
+                pad: 3,
+                on: Some(false),
+            },
+            FxCommand::PadFxParam {
+                pad: 4,
+                index: 1,
+                value: -2.0,
+            },
+            FxCommand::PadFxParam {
+                pad: 99,
+                index: 1,
+                value: 0.5,
+            },
+            FxCommand::PadFxLatch(true),
+            FxCommand::FlexMode(FlexMode::Loop),
+            FxCommand::FlexQuantize(false),
+            FxCommand::FlexMix(0.4),
+            FxCommand::FlexMix(f64::INFINITY),
+            FxCommand::Compressor(CompressorPatch {
+                bypass: Some(false),
+                amount: Some(0.9),
+                attack: Some(f64::NAN),
+                ..CompressorPatch::default()
+            }),
+        ];
+        let mut fx = Fx::new(44_100);
+        let mut mirror = fx.settings();
+        for c in cmds {
+            fx.apply(c);
+            mirror.apply(&c);
+            assert_eq!(mirror, fx.settings(), "after {c:?}");
+        }
+        assert!(fx.load_knob_fx("Pumper") && mirror.set_knob_type("Pumper"));
+        assert_eq!(mirror, fx.settings());
+    }
+
+    #[test]
+    fn storing_unchanged_settings_leaves_the_file_alone() {
+        let mut p = crate::project::Project::new("t");
+        p.rest
+            .insert("knobFx".into(), json!({ "type": "Nope", "extra": 1 }));
+        let s = FxSettings::of_project(&p);
+        assert!(!s.store_in(&mut p));
+        assert_eq!(p.rest["knobFx"], json!({ "type": "Nope", "extra": 1 }));
+        let mut on = s.clone();
+        on.knob_fx.on = true;
+        assert!(on.store_in(&mut p));
+        assert_eq!(FxSettings::of_project(&p), on);
     }
 }

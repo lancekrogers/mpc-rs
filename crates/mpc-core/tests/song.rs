@@ -130,6 +130,7 @@ struct Run {
 
 fn session(doc: &Value, kit: Kit, project: &Project, frames: usize) -> Run {
     let mut player = Player::new(kit, project, RATE);
+    player.install_fx(project);
     let steps = doc["steps"].as_array().unwrap();
     let mut tempos = player.mixer().tempos().to_vec();
     tempos.extend(steps.iter().filter_map(|s| s["cmd"]["bpm"].as_f64()));

@@ -67,6 +67,28 @@ pub struct CompressorPatch {
     pub in_boost: Option<f64>,
 }
 
+impl CompressorSettings {
+    /// Applies a partial update of normalised settings; non-finite values are ignored.
+    pub fn patch(&mut self, patch: CompressorPatch) {
+        if let Some(b) = patch.bypass {
+            self.bypass = b;
+        }
+        if let Some(c) = patch.color {
+            self.color = c;
+        }
+        for (value, field) in [
+            (patch.attack, &mut self.attack),
+            (patch.release, &mut self.release),
+            (patch.amount, &mut self.amount),
+            (patch.in_boost, &mut self.in_boost),
+        ] {
+            if let Some(v) = value.and_then(unit01) {
+                *field = v;
+            }
+        }
+    }
+}
+
 impl From<CompressorSettings> for CompressorPatch {
     fn from(s: CompressorSettings) -> Self {
         Self {
@@ -138,23 +160,7 @@ impl Compressor {
 
     /// Applies a partial update of normalised settings.
     pub fn set(&mut self, patch: CompressorPatch) {
-        let s = &mut self.settings;
-        if let Some(b) = patch.bypass {
-            s.bypass = b;
-        }
-        if let Some(c) = patch.color {
-            s.color = c;
-        }
-        for (value, field) in [
-            (patch.attack, &mut s.attack),
-            (patch.release, &mut s.release),
-            (patch.amount, &mut s.amount),
-            (patch.in_boost, &mut s.in_boost),
-        ] {
-            if let Some(v) = value.and_then(unit01) {
-                *field = v;
-            }
-        }
+        self.settings.patch(patch);
         self.update();
     }
 

@@ -2,6 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 
 use mpc_core::chop::MAX_SLICES;
+use mpc_core::fx::FxCommand;
+use mpc_core::fx::knob::KnobFx;
 use mpc_core::levels::SixteenLevels;
 use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
@@ -74,6 +76,10 @@ pub enum Command {
     Song(Vec<usize>),
     /// New or edited samples and pads, built off the audio thread.
     Kit(Box<KitChange>),
+    /// An effect control; ignored when no effects are installed.
+    Fx(FxCommand),
+    /// Another Knob FX type, built off the audio thread with `KnobFx::loaded`.
+    KnobFx(Box<KnobFx>),
     Levels {
         full: bool,
         sixteen: SixteenLevels,
@@ -107,6 +113,7 @@ pub enum Trash {
     Config(Box<SeqConfig>),
     Song(Vec<usize>),
     Kit(Box<KitChange>),
+    KnobFx(Box<KnobFx>),
 }
 
 /// Transport as last rendered.
@@ -395,6 +402,18 @@ impl Engine {
             Command::Kit(mut c) => {
                 p.mixer_mut().swap_kit(&mut c);
                 self.discard(Trash::Kit(c));
+            }
+            Command::Fx(c) => {
+                if let Some(fx) = p.mixer_mut().fx_mut() {
+                    fx.apply(c);
+                }
+            }
+            Command::KnobFx(k) => {
+                let old = match p.mixer_mut().fx_mut() {
+                    Some(fx) => fx.swap_knob_fx(k),
+                    None => k,
+                };
+                self.discard(Trash::KnobFx(old));
             }
             Command::PlaySong { from } => p.play_song(from, false),
             Command::Song(song) => {

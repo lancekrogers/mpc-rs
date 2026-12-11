@@ -50,6 +50,13 @@ impl Player {
         p
     }
 
+    /// Puts the effects behind the mixer with the project's settings, as term-mpc always runs
+    /// them. Allocates about 50 MB; not for the audio callback.
+    pub fn install_fx(&mut self, project: &Project) {
+        let s = crate::fx::settings::FxSettings::of_project(project);
+        self.mixer.install_fx().apply_settings(&s);
+    }
+
     /// A kit with an empty project at the kit's tempo and volume.
     pub fn from_kit(kit: Kit, rate: u32) -> Player {
         let mut p = Project::new(&kit.name);
@@ -203,6 +210,12 @@ impl Player {
                 },
             );
             self.trig.sort();
+            if a == 0 && self.mixer.fx().is_some() {
+                let s = self.seq.state(start, self.mixer.bpm);
+                if let Some(fx) = self.mixer.fx_mut() {
+                    fx.set_transport(s.playing, s.tick);
+                }
+            }
             let mut pos = 0;
             let mut click = None;
             for &(off, t) in self.trig.iter() {

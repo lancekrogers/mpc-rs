@@ -117,7 +117,8 @@ pub fn start_output_tapped(
             buffer_size,
             ..base
         };
-        let player = Player::new(kit.clone(), project, config.sample_rate);
+        let mut player = Player::new(kit.clone(), project, config.sample_rate);
+        player.install_fx(project);
         let (controller, mut engine) = engine_pair(player);
         if let Some(t) = tap(config.sample_rate) {
             engine.set_tap(t);

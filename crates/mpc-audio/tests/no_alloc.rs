@@ -313,17 +313,43 @@ fn effects_on_the_render_path_do_not_allocate() {
     assert_eq!(n, 0, "allocations with effects on");
     assert!(l.iter().all(|x| x.is_finite()));
 
-    let mut player = Player::from_kit(kit, 48_000);
-    player.mixer_mut().install_fx();
+    let mut project = mpc_core::project::Project::new("fx");
+    project.sequences[0].bars = 1;
+    for k in 0..8u32 {
+        project.sequences[0].insert(NoteEvent::new(k * 480, (k % 16) as u8, 100, 240));
+    }
+    let mut player = Player::new(kit, &project, 48_000);
+    player.install_fx(&project);
     let (mut ctl, mut null) = NullBackend::new(player, 2);
-    let mut out = vec![0.0f32; 2048 * 2];
+    let mut out = vec![0.0f32; 700 * 2];
+    let mut knobs: Vec<Box<mpc_core::fx::knob::KnobFx>> = names
+        .iter()
+        .take(8)
+        .map(|n| Box::new(mpc_core::fx::knob::KnobFx::loaded(48_000.0, n, true, false).unwrap()))
+        .collect();
+    ctl.send(Command::Fx(FxCommand::KnobFxAll(true)));
+    ctl.send(Command::Play { cont: false });
+    null.pull_into(&mut out);
     let n = counted(|| {
-        for pad in 0..16 {
-            ctl.hit(pad, 100);
+        for round in 0..8 {
+            for pad in 0..16 {
+                ctl.hit(pad, 100);
+                ctl.send(Command::Fx(FxCommand::PadFxDown { pad, pressure: 0.5 }));
+                null.pull_into(&mut out[..2 * 97]);
+                ctl.send(Command::Fx(FxCommand::PadFxUp { pad }));
+            }
+            ctl.send(Command::KnobFx(knobs.pop().unwrap()));
+            ctl.send(Command::Fx(FxCommand::KnobFxParam {
+                index: round % 6,
+                value: 0.7,
+            }));
+            ctl.send(Command::Fx(FxCommand::FlexPad(round)));
             null.pull_into(&mut out);
         }
     });
     assert_eq!(n, 0, "allocations in the callback with effects installed");
+    assert_eq!(ctl.status().leaked(), 0);
+    ctl.collect_trash();
 }
 
 #[test]

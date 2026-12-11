@@ -233,6 +233,13 @@ impl Fx {
         self.knob.load(name, None)
     }
 
+    /// Puts in a Knob FX built elsewhere (see [`KnobFx::loaded`]) and returns the one it
+    /// replaces, to be dropped outside the callback. Never allocates.
+    pub fn swap_knob_fx(&mut self, mut knob: Box<KnobFx>) -> Box<KnobFx> {
+        std::mem::swap(&mut self.knob, &mut *knob);
+        knob
+    }
+
     pub fn apply(&mut self, cmd: FxCommand) {
         match cmd {
             FxCommand::PadFxDown { pad, pressure } => {
@@ -276,6 +283,13 @@ impl Fx {
         }
     }
 
+    /// Clears the Knob FX bus for the voices of a new block.
+    pub(crate) fn clear_bus(&mut self) {
+        self.knob_l.fill(0.0);
+        self.knob_r.fill(0.0);
+    }
+
+    /// Starts every effect's block; called once the block's tempo and transport are known.
     pub(crate) fn begin_block(&mut self, bpm: f64) {
         self.ctx = Ctx {
             sr: self.sr,
@@ -285,8 +299,6 @@ impl Fx {
             tick: self.tick,
         };
         let ctx = self.ctx;
-        self.knob_l.fill(0.0);
-        self.knob_r.fill(0.0);
         self.knob.begin(BLOCK, &ctx);
         self.pad.begin(BLOCK, &ctx);
         self.flex.begin(&ctx);

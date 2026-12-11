@@ -280,6 +280,7 @@ type SessionResult = (
 
 fn run_session(doc: &Value, kit: Kit, project: &Project, frames: usize) -> SessionResult {
     let mut player = Player::new(kit, project, RATE);
+    player.install_fx(project);
     let steps = doc["steps"].as_array().unwrap();
     let mut tempos = player.mixer().tempos().to_vec();
     for s in steps {

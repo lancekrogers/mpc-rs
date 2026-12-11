@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use mpc_core::fx::settings::FxSettings;
 use mpc_core::project::{self, Project, ProjectError};
 use mpc_core::{Kit, KitError};
 
@@ -15,6 +16,8 @@ pub struct Session {
     pub message: String,
     /// Changed since it was opened or saved.
     pub dirty: bool,
+    /// Effect settings as the running effects have them; saved with the project.
+    pub fx: FxSettings,
 }
 
 impl Session {
@@ -23,6 +26,7 @@ impl Session {
         let project = Project::from_json(BUNDLED_PROJECT).map_err(KitError::Project)?;
         let kit = Kit::from_project(&project, bundled_file);
         let session = Session {
+            fx: FxSettings::of_project(&project),
             project,
             dir: None,
             copies: Vec::new(),
@@ -41,6 +45,7 @@ impl Session {
             Project::new(&kit.name)
         };
         let session = Session {
+            fx: FxSettings::of_project(&project),
             project,
             dir: None,
             copies: Vec::new(),
@@ -62,6 +67,7 @@ impl Session {
                 message = format!("open in {who}: will not save");
             }
             let session = Session {
+                fx: FxSettings::of_project(&project),
                 project,
                 dir: Some(dir.to_path_buf()),
                 copies: Vec::new(),
@@ -91,6 +97,7 @@ impl Session {
                 .ok_or_else(|| std::io::ErrorKind::NotFound.into())
         });
         let session = Session {
+            fx: FxSettings::of_project(&project),
             project,
             dir: Some(dir.to_path_buf()),
             copies,
@@ -130,6 +137,7 @@ impl Session {
             }
         }
         self.copies.clear();
+        self.fx.store_in(&mut self.project);
         project::save(&dir, &self.project).map_err(|e| e.to_string())
     }
 
