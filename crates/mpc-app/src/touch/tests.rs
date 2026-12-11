@@ -370,3 +370,51 @@ fn uncalibrated_markers_use_the_guess_and_calibrated_ones_the_fit() {
     assert!(m[0].2);
     assert!((m[0].1 - pos2(100.0, 300.0)).length() < 0.01);
 }
+
+fn sized(id: u64, phase: Phase, (u, v): (f64, f64), area: f64) -> Contact {
+    Contact {
+        id,
+        phase,
+        pos: at(u, v),
+        time: Duration::ZERO,
+        force: None,
+        area: Some(area),
+    }
+}
+
+#[test]
+fn contact_size_from_the_device_sets_velocity_and_pressure() {
+    let mut r = Rig::new();
+    r.calibrate();
+    let seen = r.now();
+    let frame = |c: Contact| Msg::Frame {
+        contacts: vec![c],
+        seen,
+    };
+    for (i, a) in [0.10, 0.30, 0.15, 0.25].into_iter().enumerate() {
+        let id = 20 + i as u64;
+        r.step(vec![frame(sized(id, Phase::Down, SPOTS[4], a))], vec![]);
+        r.step(vec![frame(sized(id, Phase::Up, SPOTS[4], a))], vec![]);
+    }
+    r.hits.clear();
+    r.probe.expr.tick(1.0);
+    r.step(vec![frame(sized(30, Phase::Down, SPOTS[4], 0.12))], vec![]);
+    let soft = r.hits[0].velocity;
+    assert!(
+        r.probe.expr.readout().contains(" area  force -"),
+        "{}",
+        r.probe.expr.readout()
+    );
+    r.probe.expr.tick(1.1);
+    r.step(vec![frame(sized(30, Phase::Move, SPOTS[4], 0.3))], vec![]);
+    let got = r.probe.expr.take_pressure();
+    assert_eq!(got.len(), 1, "a wider contact presses harder");
+    assert_eq!(got[0].pad, 5);
+    assert!(got[0].pressure > 0.8, "{got:?}");
+    r.step(vec![frame(sized(31, Phase::Down, SPOTS[0], 0.3))], vec![]);
+    assert!(r.hits[1].velocity > soft + 40, "{:?}", r.hits);
+    assert_eq!(r.probe.expr.engine.held().count(), 2);
+    r.view.focused = false;
+    r.step(vec![], vec![]);
+    assert_eq!(r.probe.expr.engine.held().count(), 0, "focus lost lets go");
+}

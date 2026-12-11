@@ -142,14 +142,19 @@ fn keep(pressure: &mut [Option<f64>; PADS], u: PressureUpdate) {
     }
 }
 
+/// Fits beside the other probe rows: at most [`READOUT_CHARS`] characters.
 fn describe(r: &Readout) -> String {
     let opt = |v: Option<f64>| v.map_or("-".into(), |v| format!("{v:.3}"));
-    let range = r.learned.map_or("-".into(), |(n, used, (lo, hi))| {
-        let state = if used { "in use" } else { "learning" };
-        format!("{lo:.3}-{hi:.3} over {n} hits, {state}")
+    let range = r.learned.map_or(String::new(), |(n, used, (lo, hi))| {
+        let n = n.min(999);
+        if used {
+            format!("  used {lo:.2}-{hi:.2} n{n}")
+        } else {
+            format!("  learning n{n}")
+        }
     });
     format!(
-        "EXPR    pad {} vel {} from {}  force {}  area {}  range {range}  pressure {:.2}",
+        "EXPR    pad {} vel {} {}  force {} area {}  press {:.2}{range}",
         r.pad + 1,
         r.velocity,
         r.source.label(),
@@ -158,6 +163,8 @@ fn describe(r: &Readout) -> String {
         r.pressure
     )
 }
+
+pub const READOUT_CHARS: usize = 88;
 
 #[cfg(test)]
 mod tests {
@@ -199,11 +206,11 @@ mod tests {
         assert!(e.take_pressure().is_empty(), "taken");
         let line = e.readout();
         assert!(
-            line.contains("pad 1") && line.contains("from position"),
+            line.contains("pad 1") && line.contains(" position "),
             "{line}"
         );
         assert!(
-            line.contains("force -") && line.contains("pressure 0.9"),
+            line.contains("force -") && line.contains("press 0.90"),
             "{line}"
         );
         assert_eq!(e.up(k), Some(0));
@@ -224,8 +231,27 @@ mod tests {
         assert_eq!(hit.source, VelocitySource::Force);
         let line = e.readout();
         assert!(
-            line.contains("from force") && line.contains("in use"),
+            line.contains(" force  force 0.550") && line.contains("used"),
             "{line}"
+        );
+    }
+
+    #[test]
+    fn the_longest_readout_fits() {
+        let r = Readout {
+            pad: 15,
+            velocity: 127,
+            source: VelocitySource::Position,
+            force: Some(1.0),
+            area: Some(0.999),
+            pressure: 1.0,
+            learned: Some((u32::MAX, false, (1.0, 1.0))),
+        };
+        let line = describe(&r);
+        assert!(
+            line.chars().count() <= READOUT_CHARS,
+            "{} {line}",
+            line.len()
         );
     }
 
@@ -289,7 +315,7 @@ mod tests {
             "a light touch high on the pad: {hits:?}"
         );
         assert!(
-            p.expr.readout().contains("from force"),
+            p.expr.readout().contains(" force  "),
             "{}",
             p.expr.readout()
         );

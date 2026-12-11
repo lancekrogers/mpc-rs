@@ -12,7 +12,7 @@ mod range;
 mod tests;
 
 pub use midi::aftertouch;
-pub use range::{MIN_SPAN, Range, TRUSTED_AFTER};
+pub use range::{MIN_SPREAD, Range, TRUSTED_AFTER};
 
 use crate::fx::FxCommand;
 use crate::midi::{VelocityCurve, curve_velocity};

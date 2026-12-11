@@ -90,9 +90,8 @@ fn run(device: Option<PathBuf>, tx: &Sender<Msg>, ctx: &egui::Context) {
 fn read_loop(dev: &Device, tx: &Sender<Msg>, ctx: &egui::Context) -> String {
     let fd = dev.file.as_raw_fd();
     let mut mt = Mt::new(dev.info.slots, dev.x, dev.y).with_size(dev.size);
-    if let Err(e) = read_sizes(fd, &mut mt) {
-        return format!("reading touch sizes: {e}");
-    }
+    // Sizes are extra: a device that will not report them still plays by position.
+    let _ = read_sizes(fd, &mut mt);
     match read_slots(fd, mt.slot_count()) {
         Ok((ids, xs, ys, cur)) => {
             mt.resync(&ids, &xs, &ys, cur, Duration::ZERO, false);
@@ -118,7 +117,8 @@ fn read_loop(dev: &Device, tx: &Sender<Msg>, ctx: &egui::Context) -> String {
                 Fed::Nothing => {}
                 Fed::Frame(cs) => contacts.extend(cs),
                 Fed::Resync => {
-                    match read_sizes(fd, &mut mt).and_then(|()| read_slots(fd, mt.slot_count())) {
+                    let _ = read_sizes(fd, &mut mt);
+                    match read_slots(fd, mt.slot_count()) {
                         Ok((ids, xs, ys, cur)) => {
                             contacts.extend(mt.resync(&ids, &xs, &ys, cur, time, true))
                         }
