@@ -639,9 +639,20 @@ impl EngineModel {
         self.say(format!("{v:.1} BPM"));
     }
 
+    /// Step Edit nudges the event with the fader: each 1/32 of travel is one step.
+    pub(super) fn fader_steps(&mut self, to: f64) {
+        let from = *self.ui.step.fader.get_or_insert(to);
+        let steps = ((to - from) * 32.0).trunc() as i32;
+        if steps != 0 {
+            self.ui.step.fader = Some(from + f64::from(steps) / 32.0);
+            screen::get(ScreenId::StepEdit).fader(self, steps.signum() * steps.abs().min(8));
+        }
+    }
+
     pub(super) fn set(&mut self, id: ControlId, value: f32) {
         self.holds.use_all();
         match id {
+            "fader" if self.screen == ScreenId::StepEdit => self.fader_steps(value as f64),
             "fader" => {
                 super::takeover::move_fader(self, super::takeover::From::Panel, value as f64)
             }

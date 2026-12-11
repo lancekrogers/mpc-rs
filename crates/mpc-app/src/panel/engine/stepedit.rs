@@ -21,6 +21,8 @@ pub struct StepUi {
     pub pick: usize,
     /// ERASE + pad waiting for B3.
     pub erase_pad: Option<u8>,
+    /// Where the last fader drag left off.
+    pub fader: Option<f64>,
 }
 
 fn events(m: &EngineModel) -> Vec<usize> {

@@ -91,6 +91,7 @@ fn event(m: &mut EngineModel, e: &MidiEvent, pressure: &mut Vec<PressureUpdate>)
     });
     if let Some((c, to)) = m.ui.midi_in.cc.control(e) {
         match c {
+            Control::Fader if m.screen == ScreenId::StepEdit => m.fader_steps(to),
             Control::Fader => takeover::move_fader(m, From::Midi, to),
             Control::K1 | Control::K2 | Control::K3 => {
                 let k = match c {

@@ -34,6 +34,8 @@ pub struct RecordUi {
     pub guide: usize,
     /// Recall's ring is on (a sampling screen is open).
     pub listening: bool,
+    /// The input chosen at launch, which the Rear sources go back to after Mic.
+    pub chosen: Option<String>,
 }
 
 impl Default for RecordUi {
@@ -48,6 +50,7 @@ impl Default for RecordUi {
             target: None,
             guide: 1,
             listening: false,
+            chosen: None,
         }
     }
 }
@@ -153,7 +156,15 @@ fn choose_source(m: &mut EngineModel, at: usize) {
         OnComputer::Resample => (Source::Resample, None),
         OnComputer::DefaultInput(ch) | OnComputer::ChosenInput(ch) => (Source::Input, Some(ch)),
     };
+    let device = match g.on_computer() {
+        OnComputer::DefaultInput(_) => Some(mpc_audio::InputSpec::Default),
+        OnComputer::ChosenInput(_) => m.ui.record.chosen.clone().map(mpc_audio::InputSpec::Name),
+        _ => None,
+    };
     let result = m.sampling.as_mut().map(|s| {
+        if let Some(spec) = &device {
+            s.select(spec)?;
+        }
         s.set_source(source)?;
         if let Some(ch) = channels {
             s.set_channels(ch)?;
@@ -341,6 +352,7 @@ pub fn attach(m: &mut EngineModel) {
     let Some(s) = m.sampling.as_mut() else {
         return;
     };
+    m.ui.record.chosen = s.selected();
     if let Err(e) = s.set_take_dir(samples.as_deref()) {
         m.say(format!("long takes stay in memory: {e}"));
     }

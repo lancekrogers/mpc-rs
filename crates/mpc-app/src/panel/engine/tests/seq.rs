@@ -170,6 +170,23 @@ fn step_edit_steps_selects_nudges_and_erases_events() {
             .iter()
             .any(|e| e.pad == 3 && e.tick != 960 * 2 / 2)
     );
+    let tick = |r: &Rig| {
+        r.m.session.project.sequences[0]
+            .events
+            .iter()
+            .find(|e| e.pad == 3)
+            .map(|e| e.tick)
+    };
+    let before = tick(&r);
+    let volume = r.m.session.project.pads[3].params.volume_db;
+    r.set("fader", 0.5);
+    r.set("fader", 0.5 + 3.0 / 32.0);
+    assert_eq!(
+        tick(&r),
+        before.map(|t| t + 30),
+        "a fader drag nudges the event"
+    );
+    assert_eq!(r.m.session.project.pads[3].params.volume_db, volume);
     r.tap("b3");
     assert_eq!(
         r.m.session.project.sequences[0].events.len(),

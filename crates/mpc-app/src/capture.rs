@@ -200,6 +200,10 @@ impl Sampling {
         self.lock().set_channels(channels)
     }
 
+    pub fn selected(&self) -> Option<String> {
+        self.lock().selected().map(str::to_string)
+    }
+
     pub fn channels(&self) -> InputChannels {
         self.lock().channels()
     }

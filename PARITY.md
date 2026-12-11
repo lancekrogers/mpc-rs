@@ -16,19 +16,20 @@ One status per row. When a row has both an engine part and a drawn control, it i
 ## What was read
 
 - The guide, v1.3.0, front to back. Every cited page was checked against the guide's text; the Device column of the differences section and every added row come from the guide itself.
-- `main` at `793dc8c`, with chop, direct touch, MIDI input, capture, the panel, effects and song/export merged. The panel runs behind `--panel` over its demo model; it is not connected to the engine.
+- `main` at `e8208ef`. The panel is the app's default window and runs over the engine model (`crates/mpc-app/src/panel/engine`): pads, transport, MIDI and every mode and screen act on the real engine, and the graphical display is filled from it. The demo model remains behind `--panel-demo`; the old pad grid is `--simple`.
+- A row is done only when a panel control reaches the behaviour, it behaves as the guide says, and a test drives it through the engine model (`panel/engine/tests`) or the panel input (`panel/input_tests.rs`) and checks the result. A row the panel reaches but no such test checks keeps its earlier status, and its note says "no model test drives it" or names what is not asserted.
 - Tests and fixture cases are cited by name from the code. They were not run for this table. Fixture sets: `fixtures/golden` (pad playback), `fixtures/sessions` (sequencer), `fixtures/seqedit.json`, `fixtures/projects`, `fixtures/golden-chop`, `fixtures/golden-fx`, `fixtures/golden-song`. All are term-mpc renders; they prove parity with term-mpc, not with the device.
-- Nothing was checked on a real device except this: on one Linux touchscreen laptop, pads play with two fingers at once and feel immediate. Latency was not measured. No effect, take or sequence has been checked by ear. The done rows for the sequencer and transport rest on tests; the transport bar has not been tried on a device.
+- Nothing was checked on a real device except this: on one Linux touchscreen laptop, pads play with two fingers at once and feel immediate. Latency was not measured. No effect, take or sequence has been checked by ear. Every done row rests on tests over a null audio backend; the panel has not been tried on a device, with a MIDI controller or with a real microphone.
 
 ## Count
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 12 | 4 | 3 |
-| engine only | 143 | 7 | 22 |
-| UI only | 7 | 4 | 11 |
-| approximated | 20 | 14 | 9 |
-| missing | 51 | 24 | 6 |
+| done | 107 | 11 | 29 |
+| engine only | 80 | 6 | 3 |
+| UI only | 4 | 2 | 3 |
+| approximated | 23 | 21 | 14 |
+| missing | 19 | 13 | 2 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
 
@@ -38,58 +39,58 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 
 | ID | # | Control | Primary function | SHIFT function | Status | Where | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| F1 | 1 | POWER | power on/off | — | **approximated** | window close (main) | the app starts and quits; there is no power control in the panel's model yet (the panel has a quit action) |
-| F2 | 2 | USB-C | power, audio/MIDI, files | — | **approximated** | OS audio and MIDI devices, files on disk | audio through cpal, MIDI input through midir; no USB device mode, no power or charging (H2-H4) |
+| F1 | 1 | POWER | power on/off | — | **approximated** | window close; panel QUIT (main) | quitting saves an open project folder without asking (test `changes_save_by_themselves_and_quitting_saves`); the app reopens at its last state only when started with the same `--project` (J22) |
+| F2 | 2 | USB-C | power, audio/MIDI, files | — | **approximated** | OS audio and MIDI devices, files on disk | audio through cpal; MIDI in and out through midir, or the app's own virtual ports when MIDI Port is USB (macOS and Linux, from the next launch); no USB device mode, no power or charging (H2-H4) |
 | F3 | 3 | REC GAIN | analogue input level of the rear inputs | — | **missing** | — | no input gain stage, analogue or digital |
-| F4 | 4 | AUDIO IN | line/mic input | — | **engine only** | mpc-audio `input` (main) | the computer's inputs, chosen with `--input` |
+| F4 | 4 | AUDIO IN | line/mic input | — | **approximated** | mpc-audio `input`; panel Sample Record (main) | the computer's input devices, chosen with `--input`; K1 Source picks a stereo pair, one channel or Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`) |
 | F5 | 5 | AUDIO OUT | output | — | **approximated** | mpc-audio `output` (main) | plays through the default output device only; no output picker; heard on one Linux laptop |
-| F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **missing** | MIDI IN: mpc-audio `midi` (main) | MIDI IN plays and records pads (notes only; M rows); MIDI OUT and SYNC OUT do not exist; PHONES is the computer's output; folders stand in for the card |
-| F10 | 10 | Display | menus and parameters | — | **UI only** | panel `display` (main, `--panel`) | a 48x12 character grid over demo text; the device has a full-colour LCD with high-resolution waveform editing (p.64) |
+| F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **approximated** | mpc-audio `midi`, `midi_out`; app `midi_link` (main) | MIDI IN plays pads and drives the MIDI Config rows (M rows); MIDI OUT sends live pad notes and MIDI clock (test `pad_midi_out_sends_live_hits_on_the_out_channel`); SYNC OUT's 5 V pulse needs hardware (M10); PHONES is the computer's output; folders stand in for the card |
+| F10 | 10 | Display | menus and parameters | — | **approximated** | panel `gfx`, filled by `engine::paint` and `paint_lists` (main) | every screen is drawn graphically from the engine (tests `every_screen_fits_the_display`, `every_screen_renders_on_the_panel`); three drawn elements are fed constants: no playhead on the waveform, no live take waveform while recording, no compressor gain-reduction meter (P23, R7, E22) |
 | F11-12 | 11-12 | Battery, Charging icons | — | — | **needs hardware** | — | the app has no battery of its own (H7, H8) |
-| F13 | 13 | MAIN VOLUME | output level | — | **engine only** | mpc-core `Mixer::set_main_volume` (main); knob in the panel | golden `main_volume_half`; not reachable on main |
-| F14 | 14 | Meters | output level; input level while recording | — | **UI only** | panel meters (main) | demo levels; the engine reports no peaks |
-| F15-16 | 15-16 | Speaker, Microphone | — | — | **approximated** | OS devices | the computer's speaker is the default output; its microphone is an input for sampling (no screen yet) |
-| F17 | 17 | SHIFT | hold for secondary functions | — | **UI only** | panel (main) | SHIFT is a sticky toggle in the demo; the panel input does report holds |
-| F18 | 18 | ENCODER | navigate, adjust, push | — | **UI only** | panel (main) | drag turns, touch pushes; drives the demo only |
-| F19 | 19 | -/+ | decrease/increase, list down/up | UNDO / REDO | **UI only** | panel (main) | main has separate UNDO/REDO buttons |
-| F20 | 20 | B1-B3 | page and function buttons | per screen | **UI only** | panel (main) | demo tabs only |
-| F21 | 21 | K1-K3 | parameters; arrows toward the value | per screen | **UI only** | panel (main) | relative steps by drag or wheel; no takeover |
-| F22 | 22 | FADER | pad volume by default; Step Edit timing | (PAD 9 picks the target) | **UI only** | panel (main) | drag sets an absolute position; no target menu |
-| F23 | 23 | ERASE | erase sample / events / sequence / automation | COPY | **approximated** | mpc-app `transport` (main) | held ERASE + pad erases events (S30, S31); erasing a sample, sequence or automation and COPY are missing |
-| F24 | 24 | NOTE REPEAT | repeat at the division, B1-B3 division, hold | TRIPLET | **engine only** | mpc-core `Seq::note_repeat` (main) | S35-S39 |
-| F25 | 25 | PAD BANK | next bank; hold + pad 1-8 jumps | previous bank | **engine only** | mpc-core `kit` (main) | P1-P3 |
-| F26 | 26 | SAMPLE SELECT | browser | SAVE SAMPLE | **missing** | — | no browser; SAVE SAMPLE exists in the engine (J16) |
-| F27 | 27 | TAP TEMPO | tap a tempo; hold + ENCODER | METRO | **done** | mpc-app `transport` (main) | TAP button and `t`; METRO is its own button (S26); hold + ENCODER missing (S29) |
-| F28 | 28 | PADS | velocity-sensitive pads with aftertouch | functions under each pad (below) | **approximated** | mpc-app `input`, `layout` (main); `touch` (main); MIDI (main) | velocity from where the finger lands (top = loud), keys 100, MIDI note velocity; no pressure or aftertouch; two fingers verified on one Linux laptop, more through the direct evdev path on Linux (unverified) |
-| F29 | 29 | SAMPLE | Sample Mode; hold + pad selects | INPUT CONFIG | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | P4-P21; hold + pad (P57) and INPUT CONFIG (R16-R19) missing |
-| F30 | 30 | SEQ | Sequence Mode | STEP EDIT | **engine only** | mpc-core `seq` (main) | Sequence Mode screen missing; STEP EDIT missing (S52-S59) |
-| F31 | 31 | PAD FX | Pad FX | FLEX BEAT | **engine only** | mpc-core `fx` (main) | E1-E12 |
-| F32 | 32 | KNOB FX | Knob FX on/off | FX SELECT | **engine only** | mpc-core `fx::knob` (main) | E13-E21 |
-| F33 | 33 | CHOP | Chop | NOTE ON | **engine only** | mpc-core `chop` (main) | C1-C23; NOTE ON toggle P30 |
-| F34 | 34 | LOOP | loop | REVERSE | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | P31-P35 |
-| F35 | 35 | MUTE | mute mode; hold | UNMUTE ALL | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | P46-P50 |
-| F36 | 36 | 16 LEVELS | 16 Levels | TYPE | **engine only** | mpc-core `levels` (main) | P51-P55 |
-| F37 | 37 | SAMPLE RECORD | Sample Record | RECALL | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | R1-R15; RECALL missing (R13) |
-| F38 | 38 | SEQ RECORD | Sequence Record | RECALL | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | S17-S22; RECALL is keyboard only (S60) |
-| F39 | 39 | PLAY | play from the start | CONTINUE | **approximated** | mpc-app `transport` (main) | the PLAY button plays from the start when stopped and stops when playing; CONTINUE is keyboard only (S25) |
-| F40 | 40 | STOP | stop; double-press stops all audio | — | **done** | mpc-app `transport` (main) | S23, S24 |
-| FP1 | PAD 1 | — | — | FULL LEVEL | **engine only** | mpc-core `mixer/hits` (main) | P56 |
-| FP2/3 | PAD 2 / 3 | — | — | HALF SEQ / DOUBLE SEQ | **missing** | — | S40, S41 |
-| FP4 | PAD 4 | — | — | COUNT-IN | **approximated** | mpc-app `transport` (main) | COUNT button (S27) |
-| FP5 | PAD 5 | — | — | COMPRESSOR | **engine only** | mpc-core `fx::compressor` (main) | E22-E29 |
-| FP6/7 | PAD 6 / 7 | — | — | HALF SPEED / DOUBLE SPEED | **missing** | — | S42, S43 |
-| FP8 | PAD 8 | — | — | MIDI CONFIG | **engine only** | mpc-core `midi` (main) | J17 |
-| FP9 | PAD 9 | — | — | FADER | **missing** | — | P61-P63 |
-| FP10 | PAD 10 | — | — | REC QUANTIZE | **engine only** | mpc-core `seq` (main) | S14 |
-| FP11 | PAD 11 | — | — | RESAMPLE | **engine only** | mpc-core `export::resample` (main) | R15 |
-| FP12 | PAD 12 | — | — | SONG | **engine only** | mpc-core `song`, `seq/song`; mpc-audio `Command::PlaySong` (main) | G1-G13 |
-| FP13 | PAD 13 | — | — | TRIM SAMPLE | **engine only** | mpc-core `sample_edit` (main) | P60 |
-| FP14 | PAD 14 | — | — | TIME CORRECT | **engine only** | mpc-core `seqedit::time_correct` (main) | S44-S51 |
-| FP15 | PAD 15 | — | — | WARP | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | P45 |
-| FP16 | PAD 16 | — | — | PROJECT | **approximated** | mpc-app `session`, mpc-core `project` (main) | J2-J8: `--project DIR` and SAVE; folders stand in for the card |
-| FL | — | Button lights | bright = active, dim = available, off = unavailable | SHIFT lights its functions red | **UI only** | panel lights (main) | lit / on / dead states over demo state |
-| FD | — | Unavailable buttons dark (p.23) | a button with no function in this mode is off | — | **UI only** | panel demo (main) | the demo darkens CHOP, LOOP and 16 LEVELS in Sequence Mode only |
-| FS | — | Shift icon (p.17) | shows that a page has SHIFT parameters | — | **UI only** | panel (main) | a SHIFT ON tag and red SHIFT names; no per-page icon |
+| F13 | 13 | MAIN VOLUME | output level | — | **done** | panel MAIN VOLUME; mpc-core `Mixer::set_main_volume` (main) | a drag scales the output and is saved with the project (test `trim_sample_writes_a_new_file_and_main_volume_scales_the_output`); golden `main_volume_half` |
+| F14 | 14 | Meters | output level; input level while recording | — | **approximated** | panel meters from the engine's peaks and the capture meter (main) | stereo output peaks with a held peak (test `meters_follow_the_output_and_hold_the_peak`); while sampling the input replaces them, but one input level drives both bars (test `sample_record_takes_a_fake_input_onto_a_tapped_pad`) |
+| F15-16 | 15-16 | Speaker, Microphone | — | — | **approximated** | OS devices | the computer's speaker is the default output; its microphone is an input for Sample Record |
+| F17 | 17 | SHIFT | hold for secondary functions | — | **done** | panel `engine::holds` (main) | a true hold by touch, mouse and key; a quick tap latches SHIFT for the next control (test `shift_is_held_or_latched_by_a_tap_and_shift_pad_runs_the_printed_function`) |
+| F18 | 18 | ENCODER | navigate, adjust, push | — | **done** | panel (main) | turn and push reach every screen that uses them (tests `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live`, `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing`); a drag turns it, a touch pushes it (test `a_touch_on_the_encoder_pushes_it_and_a_drag_turns_it`) |
+| F19 | 19 | -/+ | decrease/increase, list down/up | UNDO / REDO | **done** | panel (main) | -/+ adjust and browse; SHIFT+− and SHIFT++ undo and redo (test `play_continue_and_undo_redo_of_a_take`) |
+| F20 | 20 | B1-B3 | page and function buttons | per screen | **done** | panel (main) | each screen's B1-B3 (tests `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live`, `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing`) |
+| F21 | 21 | K1-K3 | parameters; arrows toward the value | per screen | **done** | panel `engine::takeover` (main) | absolute drag with takeover and arrows (test `a_knob_keeps_its_position_on_a_new_page_and_meets_the_parameter_scaled`); MIDI CC reaches K1-K3 (test `cc_70_turns_k1_through_its_takeover`) |
+| F22 | 22 | FADER | pad volume by default; Step Edit timing | (PAD 9 picks the target) | **approximated** | panel `engine::menus`, `takeover` (main) | Pad Volume by default, targets from SHIFT+PAD 9, Pickup takeover and the LED (tests `the_fader_moves_its_target_and_turns_off`, `the_fader_picks_up_a_new_pad_only_when_it_passes_its_value`); in Step Edit the fader nudges the picked event (S56) |
+| F23 | 23 | ERASE | erase sample / events / sequence / automation | COPY | **approximated** | panel `engine::pads`, `controls` (main) | held ERASE + pad erases a sample, a pad's events or a sequence (tests `erase_held_with_a_pad_erases_its_sample_and_undo_brings_it_back`, `half_double_erase_copy_and_time_correct_edit_the_sequence`); COPY completes on release (test `copy_completes_when_shift_and_erase_are_let_go`); erasing automation is missing (S34) |
+| F24 | 24 | NOTE REPEAT | repeat at the division, B1-B3 division, hold | TRIPLET | **done** | panel; mpc-core `Seq::note_repeat` (main) | a tap latches, a hold is momentary, B1-B3 pick the division, SHIFT the triplets (test `note_repeat_latches_holds_and_b_buttons_pick_divisions`) |
+| F25 | 25 | PAD BANK | next bank; hold + pad 1-8 jumps | previous bank | **done** | panel; mpc-core `kit` (main) | test `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` |
+| F26 | 26 | SAMPLE SELECT | browser | SAVE SAMPLE | **approximated** | panel `engine::menus` (main) | a flat list of the project's samples, no folders (J10; test `sample_select_puts_a_project_sample_on_the_pad`); SAVE SAMPLE has no name entry (J16) |
+| F27 | 27 | TAP TEMPO | tap a tempo; hold + ENCODER | METRO | **done** | panel; mpc-app `transport` (main) | taps set the tempo, SHIFT cycles the metronome, hold + ENCODER sets the BPM (test `tap_tempo_metronome_count_in_and_hold_tap_encoder`) |
+| F28 | 28 | PADS | velocity-sensitive pads with aftertouch | functions under each pad (below) | **approximated** | panel `input`, `expressive`; `touch`; MIDI (main) | velocity from touch force where the platform reports it, else from where the finger lands (top = loud); pressure from force or a mouse slide (tests `a_pressed_pad_reports_its_pressure_first_and_while_the_mouse_slides_up`, `pad_fx_takes_the_press_pressure_and_follows_it_until_release`); MIDI velocity and poly aftertouch (test `poly_aftertouch_presses_pad_fx_on_the_pad_its_note_holds`); force and contact area are unverified on a device; two fingers verified on one Linux laptop |
+| F29 | 29 | SAMPLE | Sample Mode; hold + pad selects | INPUT CONFIG | **done** | panel Sample Mode (main) | Sample Mode pages (P4-P21); hold + pad selects (test `hold_sample_and_press_a_pad_selects_without_playing`); INPUT CONFIG (test `sample_record_takes_a_fake_input_onto_a_tapped_pad`) |
+| F30 | 30 | SEQ | Sequence Mode | STEP EDIT | **done** | panel `engine::seq`, `stepedit` (main) | tests `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing`, `step_edit_steps_selects_nudges_and_erases_events` |
+| F31 | 31 | PAD FX | Pad FX | FLEX BEAT | **done** | panel `engine::fx`; mpc-core `fx` (main) | PAD FX and FLEX BEAT open their pages (test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save`) |
+| F32 | 32 | KNOB FX | Knob FX on/off | FX SELECT | **done** | panel `engine::fx`; mpc-core `fx::knob` (main) | KNOB FX toggles the loaded effect; FX SELECT loads one (test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it`) |
+| F33 | 33 | CHOP | Chop | NOTE ON | **done** | panel `engine::chop`; mpc-core `chop` (main) | test `chop_slices_the_pad_and_pads_play_and_edit_slices`; NOTE ON is SHIFT+CHOP, no model test drives it (P30) |
+| F34 | 34 | LOOP | loop | REVERSE | **done** | panel; mpc-core `mixer`, `voice`, `pad` (main) | LOOP toggles the selected pad (test `trim_page_moves_start_end_with_loop_lock_and_zoom`); REVERSE is SHIFT+LOOP, no model test drives it (P32) |
+| F35 | 35 | MUTE | mute mode; hold | UNMUTE ALL | **done** | panel (main) | test `mute_latches_on_a_tap_and_is_momentary_when_held` |
+| F36 | 36 | 16 LEVELS | 16 Levels | TYPE | **done** | panel; mpc-core `levels` (main) | test `sixteen_levels_and_full_level_play_the_selected_pad`; TYPE (SHIFT) is not driven by a model test (P52) |
+| F37 | 37 | SAMPLE RECORD | Sample Record | RECALL | **done** | panel `engine::record`; app `capture` (main) | Sample Record (test `sample_record_takes_a_fake_input_onto_a_tapped_pad`); RECALL is approximated (R13) |
+| F38 | 38 | SEQ RECORD | Sequence Record | RECALL | **done** | panel; mpc-app `transport`, mpc-core `seq` (main) | test `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take`; RECALL is SHIFT+SEQ RECORD, no model test drives it (S60) |
+| F39 | 39 | PLAY | play from the start | CONTINUE | **done** | panel; mpc-app `transport` (main) | PLAY starts from the start, SHIFT+PLAY continues (test `play_continue_and_undo_redo_of_a_take`) |
+| F40 | 40 | STOP | stop; double-press stops all audio | — | **done** | panel; mpc-app `transport` (main) | S23, S24 (tests `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take`, `double_stop_silences_everything`) |
+| FP1 | PAD 1 | — | — | FULL LEVEL | **done** | panel; mpc-core `mixer/hits` (main) | P56; tests `sixteen_levels_and_full_level_play_the_selected_pad`, `shift_is_held_or_latched_by_a_tap_and_shift_pad_runs_the_printed_function` |
+| FP2/3 | PAD 2 / 3 | — | — | HALF SEQ / DOUBLE SEQ | **done** | panel; mpc-core `seqtools` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` |
+| FP4 | PAD 4 | — | — | COUNT-IN | **approximated** | panel; mpc-app `transport` (main) | SHIFT+PAD 4 toggles the count-in and the transport shows 1234 (test `tap_tempo_metronome_count_in_and_hold_tap_encoder`); the count-in clicks even with the metronome Off (S27) |
+| FP5 | PAD 5 | — | — | COMPRESSOR | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | opens the Compressor; B3 engages it (test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save`) |
+| FP6/7 | PAD 6 / 7 | — | — | HALF SPEED / DOUBLE SPEED | **missing** | panel; mpc-core `seqtools` (main) | built: SHIFT+PAD 6 and 7 halve and double the speed; no model test drives it (S42, S43) |
+| FP8 | PAD 8 | — | — | MIDI CONFIG | **done** | panel `engine::midi_config` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` |
+| FP9 | PAD 9 | — | — | FADER | **done** | panel `engine::menus` (main) | test `the_fader_moves_its_target_and_turns_off` |
+| FP10 | PAD 10 | — | — | REC QUANTIZE | **engine only** | panel; mpc-core `seq` (main) | SHIFT+PAD 10 toggles Rec Quantize; no model test presses it (B3 in Sequence Mode is tested, S14) |
+| FP11 | PAD 11 | — | — | RESAMPLE | **engine only** | panel `engine::record`; mpc-core `export::resample` (main) | SHIFT+PAD 11 opens Resample and a pad renders onto it; the model test only draws the page (R15) |
+| FP12 | PAD 12 | — | — | SONG | **done** | panel `engine::song` (main) | G1-G14; test `make_a_song_from_pads_and_export_it_as_the_core_renders_it` |
+| FP13 | PAD 13 | — | — | TRIM SAMPLE | **done** | panel `engine::sample` (main) | test `trim_sample_writes_a_new_file_and_main_volume_scales_the_output` |
+| FP14 | PAD 14 | — | — | TIME CORRECT | **done** | panel `engine::seq` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` |
+| FP15 | PAD 15 | — | — | WARP | **engine only** | panel; mpc-core `mixer`, `voice`, `pad` (main) | SHIFT+PAD 15 toggles Stretch / Pitch on the selected pad; no model test drives it (P45) |
+| FP16 | PAD 16 | — | — | PROJECT | **approximated** | panel `engine::project`; mpc-app `session` (main) | the Project menu saves, saves as, starts new and loads a folder beside the open one (test `project_menu_saves_as_starts_new_and_loads_another`); it needs a project folder (`--project`); folders stand in for the card |
+| FL | — | Button lights | bright = active, dim = available, off = unavailable | SHIFT lights its functions red | **UI only** | panel lights from the engine model (main) | lit, on and dark come from engine state (lit and on are asserted in test `mute_latches_on_a_tap_and_is_momentary_when_held`); no model test checks dark lights or SHIFT's red names |
+| FD | — | Unavailable buttons dark (p.23) | a button with no function in this mode is off | — | **UI only** | panel `engine::view` (main) | CHOP, LOOP and 16 LEVELS are dark outside Sample Mode, and K1-K3, B1-B3 and the encoder are dark where a screen leaves them out; no model test checks the lights |
+| FS | — | Shift icon (p.17) | shows that a page has SHIFT parameters | — | **UI only** | panel `gfx` (main) | the knob row shows a SHIFT mark when the screen has SHIFT parameters, from the engine; no model test checks it |
 
 ## Rows
 
@@ -99,38 +100,38 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| P1 | p.19 | 8 pad banks A-H; PAD BANK cycles | **engine only** | mpc-core `kit`, `mixer` hold 128 pads (main); PAD BANK in the panel (main) | none | the app grid plays bank A only; the panel (`--panel`, still on its demo model) cycles a bank letter without sound |
-| P2 | p.19 | SHIFT+PAD BANK goes back | **engine only** | as P1 | none | as P1 |
-| P3 | p.19 | Hold PAD BANK + pad 1-8 jumps | **engine only** | as P1 | none | the panel input tracks true holds (test `two_fingers_on_one_button_press_once_and_release_with_the_last`); nothing acts on PAD BANK + pad |
-| P4 | p.25 | B1 cycles Trim / Mix / Amp Env | **engine only** | mpc-core `mixer`, `voice`, `pad` (main); B1-B3 in the panel | none | every pad parameter is read from the project and played; no Sample Mode page edits it |
-| P5 | p.27 | B2 cycles Tune / Play | **engine only** | as P4 | none | as P4 |
-| P6 | p.29 | B3 cycles Filter / Filt Env | **engine only** | as P4 | none | as P4 |
-| P7 | p.25 | Trim: K1 Start, K2 End, K3 Loop | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `start_end_window`, `loop_point`, `loop_lock` | no knob edits Start/End/Loop |
-| P8 | p.25 | Trim: SHIFT+K1/K2/K3 Zoom Start/End/Loop | **engine only** | mpc-core `sample_edit::zoom_range`, `peaks` (main) | test `waveform_peaks_and_zoom_match` | zoom maths only; no zoom knob |
-| P9 | p.25 | Mix: K1 Volume (-INF, -74..+6 dB) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `volume_minus_9db`, `volume_neg_inf` | — |
-| P10 | p.25 | Mix: SHIFT+K2 Kit Volume | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `kit_volume_minus_6`; test `kit_and_main_volume_scale_the_output` | — |
-| P11 | p.25 | Mix: K3 Pan 50L-C-50R | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `pan_left`, `pan_right_25`; test `pan_is_equal_power_with_unity_centre` | — |
-| P12 | p.26 | Amp Env: K1 Attack, K2 Decay (Release when Note On), K3 Vel Sens | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `amp_attack`, `amp_decay_from_start`, `note_on_release`, `vel_sens_64` | — |
-| P13 | p.26 | Amp Env: SHIFT+K2 Decay From | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `amp_decay_from_start`, `amp_decay_from_end` | — |
-| P14 | p.27 | Tune: K1 Semi (-24..24), K2 Fine (-90..90) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `tune_semi_up_7`, `tune_semi_down_fine` | — |
-| P15 | p.27 | Tune: K3 Warp (Off, 50-200 %, Seq) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_stretch_150`, `warp_stretch_60_reverse`, `warp_seq_stretch` | — |
-| P16 | p.27 | Tune: SHIFT+K3 # Beats | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_seq_stretch`, `warp_seq_pitch` | — |
-| P17 | p.28 | Play: K1 Polyphony, K2 Mute Group, K3 Offset | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `mono_retrigger`, `mute_group`, `offset` | — |
-| P18 | p.28 | Play: SHIFT+K2 Pad Link | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `pad_link`; test `pad_link_plays_the_linked_pad_once_without_chaining` | — |
-| P19 | p.29 | Filter: K1 Cutoff, K2 Reso, K3 Type (no SHIFT params) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `dsp` | golden `filter_*` (11 cases) | — |
-| P20 | p.30 | Filt Env: K1 Attack, K2 Decay/Release, K3 Depth, SHIFT+K2 Decay From | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `filter_env_from_start`, `filter_env_from_end`, `filter_env_note_on` | — |
-| P21 | p.24 | SHIFT+B1 Loop Lock | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_lock`, `loop_lock_ignores_loop_point` | — |
-| P22 | p.24 | SHIFT+B2 Normalize | **engine only** | mpc-core `sample_edit::normalize_sample` (main) | test `sample_edits_match_bit_for_bit` | — |
-| P23 | p.25 | Waveform with Start/End/Loop markers | **UI only** | panel display (main); real peaks in `sample_edit::peaks` (main) | test `the_panel_renders_offscreen_with_pads_display_and_text` | the demo draws a made-up waveform in character cells, not the pad's audio |
-| P24 | p.32 | Note On icon | **UI only** | panel demo Sample screen (main) | none | text tags over demo state |
-| P25 | p.33 | Loop icon | **UI only** | as P24 | none | as P24 |
-| P26 | p.33 | Reverse icon | **UI only** | as P24 | none | as P24 |
-| P27 | p.35 | 16 Levels icon | **UI only** | as P24 | none | as P24 |
-| P28 | p.34 | Muted pad's waveform greyed | **missing** | — | none | pads have a muted look in the panel; no waveform is greyed |
-| P29 | p.25 | Mix page shows volume and pan meters | **missing** | — | none | — |
-| P30 | p.32 | One Shot vs Note On (SHIFT+CHOP) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `note_on_release`, `note_on_loop_release`; test `release_ends_note_on_voices_and_leaves_one_shots` | on main a Note On pad from a loaded project stops when the finger lifts (a true release); nothing toggles One Shot / Note On |
-| P31 | p.33 | LOOP toggles loop | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_point`, `loop_retrigger_stops` | — |
-| P32 | p.33 | SHIFT+LOOP Reverse | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `reverse`, `reverse_window` | — |
+| P1 | p.19 | 8 pad banks A-H; PAD BANK cycles | **done** | panel; mpc-core `kit`, `mixer` hold 128 pads (main) | test `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` | H wraps to A |
+| P2 | p.19 | SHIFT+PAD BANK goes back | **done** | as P1 | test `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` | — |
+| P3 | p.19 | Hold PAD BANK + pad 1-8 jumps | **done** | as P1 | test `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` | hold + pad 8 jumps to H without cycling |
+| P4 | p.25 | B1 cycles Trim / Mix / Amp Env | **engine only** | panel Sample Mode; mpc-core `mixer`, `voice`, `pad` (main) | test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | B1 reaches the pages; the model test asserts Trim to Mix, not Amp Env |
+| P5 | p.27 | B2 cycles Tune / Play | **done** | as P4 | test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | — |
+| P6 | p.29 | B3 cycles Filter / Filt Env | **engine only** | as P4 | test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | B3 reaches Filter and Filt Env; the model test reaches Filter only |
+| P7 | p.25 | Trim: K1 Start, K2 End, K3 Loop | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `start_end_window`, `loop_point`, `loop_lock`; test `trim_page_moves_start_end_with_loop_lock_and_zoom` | K1 Start and K2 End are asserted through the model; K3 Loop is not |
+| P8 | p.25 | Trim: SHIFT+K1/K2/K3 Zoom Start/End/Loop | **engine only** | panel Trim page; mpc-core `sample_edit::zoom_range`, `peaks` (main) | tests `waveform_peaks_and_zoom_match`, `each_point_keeps_its_own_zoom`, `trim_page_moves_start_end_with_loop_lock_and_zoom` | each point keeps its own zoom and the waveform follows it; the model test drives SHIFT+K1 only |
+| P9 | p.25 | Mix: K1 Volume (-INF, -74..+6 dB) | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `volume_minus_9db`, `volume_neg_inf`; test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | K1 lowers the volume and the pad plays quieter |
+| P10 | p.25 | Mix: SHIFT+K2 Kit Volume | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `kit_volume_minus_6`; test `kit_and_main_volume_scale_the_output` | SHIFT shows KIT VOL on K2 (test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live`); no model test turns it |
+| P11 | p.25 | Mix: K3 Pan 50L-C-50R | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `pan_left`, `pan_right_25`; test `pan_is_equal_power_with_unity_centre` | reachable on MIX; no model test turns it |
+| P12 | p.26 | Amp Env: K1 Attack, K2 Decay (Release when Note On), K3 Vel Sens | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `amp_attack`, `amp_decay_from_start`, `note_on_release`, `vel_sens_64` | reachable on AMP ENV; no model test turns it |
+| P13 | p.26 | Amp Env: SHIFT+K2 Decay From | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `amp_decay_from_start`, `amp_decay_from_end` | reachable on AMP ENV; no model test turns it |
+| P14 | p.27 | Tune: K1 Semi (-24..24), K2 Fine (-90..90) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `tune_semi_up_7`, `tune_semi_down_fine`; test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | K1 Semi is asserted through the model; K2 Fine is not |
+| P15 | p.27 | Tune: K3 Warp (Off, 50-200 %, Seq) | **done** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_stretch_150`, `warp_stretch_60_reverse`, `warp_seq_stretch`; test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | — |
+| P16 | p.27 | Tune: SHIFT+K3 # Beats | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_seq_stretch`, `warp_seq_pitch` | reachable on TUNE; no model test turns it |
+| P17 | p.28 | Play: K1 Polyphony, K2 Mute Group, K3 Offset | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `mono_retrigger`, `mute_group`, `offset` | reachable on PLAY; no model test turns them |
+| P18 | p.28 | Play: SHIFT+K2 Pad Link | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `pad_link`; test `pad_link_plays_the_linked_pad_once_without_chaining` | reachable on PLAY; no model test turns it |
+| P19 | p.29 | Filter: K1 Cutoff, K2 Reso, K3 Type (no SHIFT params) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `dsp` | golden `filter_*` (11 cases); test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | K1 Cutoff and K2 Reso are asserted through the model; K3 Type is not |
+| P20 | p.30 | Filt Env: K1 Attack, K2 Decay/Release, K3 Depth, SHIFT+K2 Decay From | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `filter_env_from_start`, `filter_env_from_end`, `filter_env_note_on` | reachable on FILT ENV; no model test turns them |
+| P21 | p.24 | SHIFT+B1 Loop Lock | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_lock`, `loop_lock_ignores_loop_point`; test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
+| P22 | p.24 | SHIFT+B2 Normalize | **engine only** | mpc-core `sample_edit::normalize_sample` (main) | test `sample_edits_match_bit_for_bit` | SHIFT+B2 writes a normalized copy onto the pad; no model test drives it |
+| P23 | p.25 | Waveform with Start/End/Loop markers | **done** | panel `gfx::wave`, fed by `engine::paint`; peaks in `sample_edit::peaks` (main) | tests `trim_page_moves_start_end_with_loop_lock_and_zoom`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | the pad's own audio with Start/End/Loop markers; no playhead is drawn (`SampleScreen.playhead` is always None) |
+| P24 | p.32 | Note On icon | **UI only** | panel Sample screen, `engine::paint` (main) | none | drawn from the pad's Note On; no model test checks the icon |
+| P25 | p.33 | Loop icon | **done** | panel Sample screen, `engine::paint` (main) | test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
+| P26 | p.33 | Reverse icon | **UI only** | as P24 | none | drawn from the pad's Reverse; no model test checks the icon |
+| P27 | p.35 | 16 Levels icon | **UI only** | as P24 | none | drawn from the 16 Levels setting; no model test checks the icon |
+| P28 | p.34 | Muted pad's waveform greyed | **missing** | panel `gfx::wave` (main) | none | built: a muted pad's waveform is drawn in the muted colour; no model test checks it |
+| P29 | p.25 | Mix page shows volume and pan meters | **missing** | panel `gfx::wave` (main) | none | built: Sample Mode draws the pad's volume and pan beside the waveform; no model test checks it |
+| P30 | p.32 | One Shot vs Note On (SHIFT+CHOP) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `note_on_release`, `note_on_loop_release`; test `release_ends_note_on_voices_and_leaves_one_shots` | SHIFT+CHOP toggles One Shot / Note On on the selected pad; no model test drives it; a Note On pad stops when released |
+| P31 | p.33 | LOOP toggles loop | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_point`, `loop_retrigger_stops`; test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
+| P32 | p.33 | SHIFT+LOOP Reverse | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `reverse`, `reverse_window` | SHIFT+LOOP toggles Reverse; no model test drives it |
 | P33 | p.33 | Reverse + Loop: End → Start (or loop point), then back to End | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_reverse` | — |
 | P34 | p.33 | Decay From loop rules (End = loops forever; Start = ends with the envelope) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `amp_decay_loop_from_end` | — |
 | P35 | p.33 | Tapping a looping pad again stops it (Note On + Loop loops while held) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_retrigger_stops`, `note_on_loop_release` | — |
@@ -144,58 +145,58 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | P43 | p.26 | Vel Sens (0 = always full) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `vel_sens_64`, `velocity_64` | — |
 | P44 | p.27 | Warp Off / 50-200 % / Seq | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_*` (5 cases) | warp renders are prepared per tempo off the audio thread |
 | P45 | p.20 | Stretch vs Pitch; SHIFT+PAD 15 toggles | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_pitch_75`, `warp_seq_pitch` | — |
-| P46 | p.34 | MUTE then pad toggles mute | **engine only** | mpc-core `mixer`, `voice`, `pad` (main); MUTE in the panel | golden `pad_mute`; test `muting_a_pad_fades_its_voices_and_stops_new_hits` | the panel demo toggles mute state without sound |
-| P47 | p.34 | MUTE hold engages temporarily | **engine only** | as P46 | none | the panel input reports holds; nothing acts on a held MUTE |
-| P48 | p.34 | Muted pads lit red (unmuted yellow) | **UI only** | panel pad looks (main) | none | demo state only |
-| P49 | p.34 | SHIFT+MUTE unmutes all | **UI only** | panel demo (main) | none | the demo clears its own mute flags |
+| P46 | p.34 | MUTE then pad toggles mute | **done** | panel; mpc-core `mixer`, `voice`, `pad` (main) | golden `pad_mute`; tests `muting_a_pad_fades_its_voices_and_stops_new_hits`, `mute_latches_on_a_tap_and_is_momentary_when_held` | — |
+| P47 | p.34 | MUTE hold engages temporarily | **done** | as P46 | test `mute_latches_on_a_tap_and_is_momentary_when_held` | held MUTE + pad, then letting go, leaves mute mode |
+| P48 | p.34 | Muted pads lit red (unmuted yellow) | **UI only** | panel `engine::view` (main) | none | in mute mode muted pads are red and the rest yellow, from the engine; the model test asserts the muted flag, not the colours |
+| P49 | p.34 | SHIFT+MUTE unmutes all | **done** | panel (main) | test `mute_latches_on_a_tap_and_is_momentary_when_held` | — |
 | P50 | p.22 | Muted pads keep their events | **engine only** | mpc-core `seq` (main) | session `off_past_end_and_mute` | — |
-| P51 | p.35 | 16 LEVELS copies the selected pad across 16 pads | **engine only** | mpc-core `levels`, `mixer/hits` (main) | golden-chop `sixteen_*` (12 cases) | plays in the app when a project turns it on; no control does |
-| P52 | p.35 | SHIFT+16 LEVELS cycles type Velocity/Filter/Tune | **engine only** | as P51 | test `reads_like_term_mpc` | — |
-| P53 | p.35 | Velocity ramp | **engine only** | as P51 | golden-chop `sixteen_velocity`, `sixteen_velocity_live` | — |
-| P54 | p.35 | Filter ramp: pads 1-8 min→Cutoff, 9-16 Cutoff→max | **engine only** | as P51 | golden-chop `sixteen_filter_off`, `sixteen_filter_typed_env` | — |
-| P55 | p.35 | Tune ramp, original pitch on pad 4 | **engine only** | as P51 | golden-chop `sixteen_tune` | — |
-| P56 | p.20 | SHIFT+PAD 1 FULL LEVEL | **engine only** | mpc-core `mixer/hits`, `player` (main); MIDI map (main) | golden-chop `full_level_*` (4 cases); test `full_level_leaves_sequenced_hits_and_lifts_live_ones` | — |
-| P57 | p.24 | SAMPLE held + pad selects without triggering | **missing** | — | none | the panel reports a held SAMPLE; nothing selects without playing |
-| P58 | p.18 | ERASE + pad erases the sample (stopped, Sample Mode) | **engine only** | mpc-core `sample_edit::erase_sample` (main) | test `next_free_erase_assign` | on main ERASE + pad while stopped and not armed only shows a message |
-| P59 | p.19 | SHIFT+COPY copies the selected pad to tapped pads | **missing** | — | none | no copy of a pad in the code |
-| P60 | p.20 | SHIFT+PAD 13 TRIM SAMPLE | **engine only** | mpc-core `sample_edit::trim_sample` (main) | tests `trim_keeps_the_window_and_moves_the_loop_point`, `sample_edits_match_bit_for_bit` | — |
-| P61 | p.58 | Fader menu (SHIFT+PAD 9): encoder browses, push selects | **missing** | — | none | the panel draws and drags the fader; there is no Fader menu |
-| P62 | p.58 | Fader targets: Pad Volume, Pan, Tune, Amp Attack, Amp Decay/Release, Filter Cutoff, Kit Volume | **engine only** | mpc-core `Mixer::set_param`, `set_kit_volume_db` (main) | golden `params_change_mid_voice` | the targets can be changed live; nothing maps the fader to them |
-| P63 | p.58 | Fader menu B3 turns the fader on/off | **missing** | — | none | — |
-| P64 | p.61 | Takeover modes Pickup / Scaled / Instant for K1-K3 and the fader | **missing** | — | none | panel knobs send relative steps; the fader sends an absolute position; no takeover logic |
-| P65 | p.18 | Takeover arrows shown | **missing** | — | none | — |
-| P66 | p.24 | ENCODER push cycles the K1-K3 parameters, turn or -/+ adjusts the chosen one, SHIFT+push cycles back | **engine only** | mpc-core `mixer`, `voice`, `pad` (main); encoder in the panel | none | the parameters exist; no page lets the encoder reach them |
-| P67 | p.27 | With Warp mode Pitch, Semi Tune and Fine Tune are unavailable | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `warp_pitch_75` | with warp active in Pitch mode the engine ignores Semi and Fine (16 Levels tuning still applies); nothing greys the knobs |
-| P68 | p.33 | LOOP Lock is on by default, locking Start to the loop start | **engine only** | mpc-core `pad` defaults (main) | test `missing_fields_take_defaults` | `loop_lock` defaults to on |
-| P69 | p.22, 32 | CHOP again leaves Chop Mode and returns to Trim | **engine only** | mpc-core `chop` (main) | none | a pad's `chop.on` in the project; no button toggles it |
-| P70 | p.19 | The current bank letter is shown next to MAIN VOLUME | **UI only** | panel (main, `--panel`) | test `the_panel_renders_offscreen_with_pads_display_and_text` | drawn from the demo model's bank |
-| P71 | p.18, 58 | Fader LED brightness shows the parameter's value (brightest at the centre for Pad Pan and Pad Tune); takeover is regained when it changes again | **missing** | — | none | the panel draws the fader's value as text |
+| P51 | p.35 | 16 LEVELS copies the selected pad across 16 pads | **done** | panel; mpc-core `levels`, `mixer/hits` (main) | golden-chop `sixteen_*` (12 cases); test `sixteen_levels_and_full_level_play_the_selected_pad` | — |
+| P52 | p.35 | SHIFT+16 LEVELS cycles type Velocity/Filter/Tune | **engine only** | as P51 | test `reads_like_term_mpc` | SHIFT+16 LEVELS cycles the type; no model test drives it |
+| P53 | p.35 | Velocity ramp | **done** | as P51 | golden-chop `sixteen_velocity`, `sixteen_velocity_live`; test `sixteen_levels_and_full_level_play_the_selected_pad` | — |
+| P54 | p.35 | Filter ramp: pads 1-8 min→Cutoff, 9-16 Cutoff→max | **engine only** | as P51 | golden-chop `sixteen_filter_off`, `sixteen_filter_typed_env` | reachable by the type cycle (P52); no model test plays it |
+| P55 | p.35 | Tune ramp, original pitch on pad 4 | **engine only** | as P51 | golden-chop `sixteen_tune` | reachable by the type cycle (P52); no model test plays it |
+| P56 | p.20 | SHIFT+PAD 1 FULL LEVEL | **done** | panel; mpc-core `mixer/hits`, `player` (main); MIDI map (main) | golden-chop `full_level_*` (4 cases); tests `full_level_leaves_sequenced_hits_and_lifts_live_ones`, `sixteen_levels_and_full_level_play_the_selected_pad`, `shift_is_held_or_latched_by_a_tap_and_shift_pad_runs_the_printed_function` | — |
+| P57 | p.24 | SAMPLE held + pad selects without triggering | **done** | panel `engine::pads` (main) | test `hold_sample_and_press_a_pad_selects_without_playing` | — |
+| P58 | p.18 | ERASE + pad erases the sample (stopped, Sample Mode) | **done** | panel; mpc-core `sample_edit::erase_sample` (main) | tests `next_free_erase_assign`, `erase_held_with_a_pad_erases_its_sample_and_undo_brings_it_back` | SHIFT+− brings it back |
+| P59 | p.19 | SHIFT+COPY copies the selected pad to tapped pads | **done** | panel `engine::controls`; mpc-core `seqtools::copy_pad` (main) | test `copy_completes_when_shift_and_erase_are_let_go` | the copy completes when SHIFT and ERASE are let go; a pad tapped twice is unpicked |
+| P60 | p.20 | SHIFT+PAD 13 TRIM SAMPLE | **done** | panel; mpc-core `sample_edit::trim_sample` (main) | tests `trim_keeps_the_window_and_moves_the_loop_point`, `sample_edits_match_bit_for_bit`, `trim_sample_writes_a_new_file_and_main_volume_scales_the_output` | — |
+| P61 | p.58 | Fader menu (SHIFT+PAD 9): encoder browses, push selects | **done** | panel `engine::menus` (main) | test `the_fader_moves_its_target_and_turns_off` | — |
+| P62 | p.58 | Fader targets: Pad Volume, Pan, Tune, Amp Attack, Amp Decay/Release, Filter Cutoff, Kit Volume | **done** | panel `engine::menus`; mpc-core `Mixer::set_param`, `set_kit_volume_db` (main) | golden `params_change_mid_voice`; test `the_fader_moves_its_target_and_turns_off` | the guide's seven targets; the test moves Volume and Pan; the label reads RELEASE for a Note On pad |
+| P63 | p.58 | Fader menu B3 turns the fader on/off | **done** | panel `engine::menus` (main) | test `the_fader_moves_its_target_and_turns_off` | — |
+| P64 | p.61 | Takeover modes Pickup / Scaled / Instant for K1-K3 and the fader | **done** | panel `engine::takeover`; mpc-core `control` (main) | tests `a_knob_keeps_its_position_on_a_new_page_and_meets_the_parameter_scaled`, `the_fader_picks_up_a_new_pad_only_when_it_passes_its_value`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | defaults Scaled for the knobs and Knob FX, Pickup for the fader; Instant is not exercised by a model test |
+| P65 | p.18 | Takeover arrows shown | **done** | panel `engine::takeover`, `gfx` (main) | test `a_knob_keeps_its_position_on_a_new_page_and_meets_the_parameter_scaled` | arrows beside the knobs only; the fader shows its value by LED (P71) |
+| P66 | p.24 | ENCODER push cycles the K1-K3 parameters, turn or -/+ adjusts the chosen one, SHIFT+push cycles back | **engine only** | mpc-core `mixer`, `voice`, `pad` (main); encoder in the panel | test `sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live` | a push picks K2 and + nudges it (asserted); turning the encoder and SHIFT+push are not asserted |
+| P67 | p.27 | With Warp mode Pitch, Semi Tune and Fine Tune are unavailable | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `warp_pitch_75` | the Tune page shows -- for Semi and Fine and ignores them; no model test checks it |
+| P68 | p.33 | LOOP Lock is on by default, locking Start to the loop start | **done** | mpc-core `pad` defaults (main) | tests `missing_fields_take_defaults`, `trim_page_moves_start_end_with_loop_lock_and_zoom` | `loop_lock` defaults to on |
+| P69 | p.22, 32 | CHOP again leaves Chop Mode and returns to Trim | **engine only** | mpc-core `chop` (main) | none | CHOP on the Chop screen returns to Sample Mode on its last page; no model test drives it |
+| P70 | p.19 | The current bank letter is shown next to MAIN VOLUME | **done** | panel, from the engine model's bank (main) | test `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` | — |
+| P71 | p.18, 58 | Fader LED brightness shows the parameter's value (brightest at the centre for Pad Pan and Pad Tune); takeover is regained when it changes again | **done** | panel `engine::takeover` (main) | test `the_fader_picks_up_a_new_pad_only_when_it_passes_its_value` | brightest at the centre for Pan and Tune; the LED stops following the handle until it picks up |
 
 ### Chop
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| C1 | p.31 | CHOP chops the selected pad between Start and End | **engine only** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | — |
-| C2 | p.22 | Default chop type Threshold | **engine only** | mpc-core `chop` (main) | test `rechop_and_edited_chop_match` | — |
-| C3 | p.31 | Pads play slices | **engine only** | mpc-core `chop` (main), `mixer/hits` | golden-chop `slice_*` (12 cases); test `a_sequenced_slice_event_plays_its_slice` | a pad a project has chopped plays its slices in the app; nothing chops from the app |
-| C4 | p.31 | Pads select a slice for editing | **engine only** | mpc-core `chop::slice_for_pad` (main) | test `pads_past_the_last_slice_play_whole` | no chop screen |
-| C5 | p.31 | K1 slice Start | **approximated** | mpc-core `chop::set_slice_start`, `move_start` (main) | tests `slice_edits_match_exactly`, `moving_start_keeps_later_slices_in_place` | engine only; ports term-mpc's rule that K1 on slice 1 moves the pad's Start |
-| C6 | p.31 | K2 slice End | **engine only** | mpc-core `chop::set_slice_end` (main) | test `slice_edits_match_exactly` | — |
-| C7 | p.31 | SHIFT+K1 Zoom: Start | **engine only** | mpc-core `sample_edit::zoom_range` (main) | test `waveform_peaks_and_zoom_match` | — |
-| C8 | p.31 | SHIFT+K2 Zoom: End | **engine only** | as C7 | as C7 | — |
-| C9 | p.31 | K3 chop type: Threshold | **engine only** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | — |
-| C10 | p.31 | K3 chop type: Regions 4/8/16 | **engine only** | mpc-core `chop` (main) | test `regions_and_bounds`; golden-chop `slice_regions4_each` | — |
-| C11 | p.31 | K3 chop type: Manual | **engine only** | mpc-core `chop` (main) | test `manual_taps_and_edges` | — |
-| C12 | p.31 | SHIFT+K3 threshold 0-100 % | **engine only** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | — |
+| C1 | p.31 | CHOP chops the selected pad between Start and End | **done** | panel `engine::chop`; mpc-core `chop` (main) | tests `threshold_chops_match_exactly`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C2 | p.22 | Default chop type Threshold | **done** | as C1 | tests `rechop_and_edited_chop_match`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | the model test turns K3 two steps from the default and gets Regions 8 |
+| C3 | p.31 | Pads play slices | **done** | as C1; mpc-core `mixer/hits` (main) | golden-chop `slice_*` (12 cases); tests `a_sequenced_slice_event_plays_its_slice`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C4 | p.31 | Pads select a slice for editing | **done** | as C1 | tests `pads_past_the_last_slice_play_whole`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C5 | p.31 | K1 slice Start | **approximated** | panel `engine::chop`; mpc-core `chop::set_slice_start`, `move_start` (main) | tests `slice_edits_match_exactly`, `moving_start_keeps_later_slices_in_place`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | K1 on the Chop screen; ports term-mpc's rule that K1 on slice 1 moves the pad's Start |
+| C6 | p.31 | K2 slice End | **engine only** | mpc-core `chop::set_slice_end` (main) | test `slice_edits_match_exactly` | K2 on the Chop screen; no model test drives it |
+| C7 | p.31 | SHIFT+K1 Zoom: Start | **engine only** | mpc-core `sample_edit::zoom_range` (main) | test `waveform_peaks_and_zoom_match` | SHIFT+K1 on the Chop screen sets a zoom the waveform uses, centred on the pad's Start rather than the slice's; no model test drives it |
+| C8 | p.31 | SHIFT+K2 Zoom: End | **engine only** | as C7 | as C7 | as C7, on the pad's End |
+| C9 | p.31 | K3 chop type: Threshold | **engine only** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | K3 on the Chop screen; no model test selects Threshold with it |
+| C10 | p.31 | K3 chop type: Regions 4/8/16 | **done** | as C1 | test `regions_and_bounds`; golden-chop `slice_regions4_each`; test `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C11 | p.31 | K3 chop type: Manual | **engine only** | mpc-core `chop` (main) | test `manual_taps_and_edges` | K3 on the Chop screen; no model test selects Manual with it |
+| C12 | p.31 | SHIFT+K3 threshold 0-100 % | **engine only** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | SHIFT+K3 on the Chop screen; no model test drives it |
 | C13 | p.31 | Higher threshold = fewer slices | **engine only** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | — |
 | C14 | p.31 | Max 16 slices | **engine only** | mpc-core `chop` (main) | tests `manual_taps_and_edges`, `split_merge_remove` | — |
-| C15 | p.31 | Manual: tap PAD 1 starts playback (and first slice point) | **engine only** | mpc-core `chop::chop_mark_point`, `player` (main) | test `chop_mark_follows_tune_and_reverse` | — |
-| C16 | p.31 | Manual: tap pads to drop slice points | **engine only** | as C15 | tests `chop_mark_follows_tune_and_reverse`, `manual_taps_and_edges` | — |
-| C17 | p.32 | SHIFT+B1 Extract → new sample on next free pad | **engine only** | mpc-core `sample_edit::extract_slice` (main) | tests `extract_resets_the_new_pad`, `sample_edits_match_bit_for_bit` | — |
-| C18 | p.32 | SHIFT+B2 Split | **engine only** | mpc-core `chop` (main) | test `split_merge_remove` | — |
-| C19 | p.32 | SHIFT+B3 Merge with previous slice | **engine only** | mpc-core `chop` (main) | test `split_merge_remove` | — |
-| C20 | p.32 | ERASE + pad removes a slice | **approximated** | mpc-core `chop::remove_slice` (main) | test `split_merge_remove` | engine only; ports term-mpc's rule that removing slice 1 merges it into the next |
-| C21 | p.32 | Editing sets type Manual | **engine only** | mpc-core `chop` (main) | test `rechop_and_edited_chop_match` | — |
+| C15 | p.31 | Manual: tap PAD 1 starts playback (and first slice point) | **engine only** | mpc-core `chop::chop_mark_point`, `player` (main) | test `chop_mark_follows_tune_and_reverse` | PAD 1 on the Chop screen in Manual; no model test drives it |
+| C16 | p.31 | Manual: tap pads to drop slice points | **engine only** | as C15 | tests `chop_mark_follows_tune_and_reverse`, `manual_taps_and_edges` | the other pads on the Chop screen in Manual; no model test drives it |
+| C17 | p.32 | SHIFT+B1 Extract → new sample on next free pad | **done** | panel `engine::chop`; mpc-core `sample_edit::extract_slice` (main) | tests `extract_resets_the_new_pad`, `sample_edits_match_bit_for_bit`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C18 | p.32 | SHIFT+B2 Split | **done** | as C1 | tests `split_merge_remove`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C19 | p.32 | SHIFT+B3 Merge with previous slice | **done** | as C1 | tests `split_merge_remove`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
+| C20 | p.32 | ERASE + pad removes a slice | **approximated** | panel `engine::chop`; mpc-core `chop::remove_slice` (main) | tests `split_merge_remove`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | held ERASE + pad on the Chop screen; ports term-mpc's rule that removing slice 1 merges it into the next |
+| C21 | p.32 | Editing sets type Manual | **done** | as C1 | tests `rechop_and_edited_chop_match`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
 | C22 | p.32 | Slice edits are not undoable | **engine only** | mpc-core `seqedit::History` (main) | test `undo_and_redo_walk_the_snapshots_and_keep_chops` | — |
 | C23 | p.31 | Slice hits record into sequences | **engine only** | mpc-core `player` (main) | test `live_slice_hits_record_their_slice_and_level` | — |
 
@@ -203,195 +204,195 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| R1 | p.37 | K1 Source | **engine only** | mpc-audio `input`; app `--input` flag (main) | tests `parses_default_index_and_names`, `a_saved_name_wins_over_its_index_and_is_never_substituted` | the input is chosen at launch (`--input`); sources are a device's first two channels and Resample; no K1 list. The device lists Mic, Rear, Rear L, Rear R, Resample, USB, USB L, USB R |
-| R2 | p.37 | K2 Rec Length Free / Seq | **missing** | mpc-core `record::RecConfig` (main) | test `the_cap_ends_the_take_at_exactly_the_limit` | Free exists with a 30 s cap; Seq length does not exist |
-| R3 | p.38 | K3 Threshold -96..0 dB | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | tests `threshold_start_keeps_the_pre_roll`, `minimum_threshold_records_at_once_and_stop_returns_the_frames`, `a_threshold_start_lands_inside_the_pre_roll` | adds 20 ms pre-roll before the crossing |
-| R4 | p.38 | Threshold on-screen indicator | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | test `meter_holds_the_peak_then_falls_to_the_level` | level is measured; no indicator is drawn |
-| R5 | p.37 | B1 Monitor Off/Auto/On | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | tests `monitoring_mixes_the_input_into_the_output_at_the_output_rate`, `monitor_latency_stays_bounded_when_input_runs_ahead` | monitor on/off only; there is no Auto (monitor only while Sample Record has focus) |
-| R6 | p.17 | Input meters replace the output meters | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main); panel input meter (main) | none | the panel can draw an input meter in place of L/R; nothing feeds it |
-| R7 | p.38 | Tap a pad to record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | test `the_ui_api_records_a_fake_input_onto_a_pad` | no screen calls it |
-| R8 | p.38 | Tap the pad again stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | as R7 | — |
-| R9 | p.38 | STOP stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | test `minimum_threshold_records_at_once_and_stop_returns_the_frames` | — |
-| R10 | p.38 | SAMPLE RECORD stops; lands in Sample Mode with the take selected | **missing** | — | none | — |
-| R11 | p.38 | Tapping other pads while recording chops | **missing** | — | none | — |
+| R1 | p.37 | K1 Source | **approximated** | panel Sample Record K1; mpc-core `record_source`; mpc-audio `input` (main) | tests `parses_default_index_and_names`, `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`, `mic_takes_the_default_input_and_rear_goes_back_to_the_chosen_one` | K1 walks the guide's eight sources: Mic is the system's default input, Rear the input chosen at launch, both as a stereo pair, Rear L and Rear R one channel, Resample the app's output; USB, USB L and USB R need the hardware and are refused |
+| R2 | p.37 | K2 Rec Length Free / Seq | **approximated** | panel Sample Record K2; mpc-core `record::RecConfig` (main) | tests `the_cap_ends_the_take_at_exactly_the_limit`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad` | K2 shows Free only; Seq length is not built (R12) |
+| R3 | p.38 | K3 Threshold -96..0 dB | **done** | panel Sample Record and Input Config K3; mpc-core `record`; app `capture` (main) | tests `threshold_start_keeps_the_pre_roll`, `a_threshold_start_lands_inside_the_pre_roll`, `sample_record_takes_a_fake_input_onto_a_tapped_pad` | adds 20 ms pre-roll before the crossing; the model test turns K3 on Input Config, which shares the setting |
+| R4 | p.38 | Threshold on-screen indicator | **engine only** | panel Sample Record; mpc-core `record` (main) | test `meter_holds_the_peak_then_falls_to_the_level` | the Sample Record screen lights a threshold icon when the input passes the threshold; no model test checks it |
+| R5 | p.37 | B1 Monitor Off/Auto/On | **approximated** | panel Sample Record B1; mpc-audio `capture` (main) | tests `monitoring_mixes_the_input_into_the_output_at_the_output_rate`, `monitor_latency_stays_bounded_when_input_runs_ahead` | B1 cycles Off / Auto / On; Auto monitors while a take is armed or recording, where the guide monitors while Sample Record is in focus (p.37); no model test drives it |
+| R6 | p.17 | Input meters replace the output meters | **approximated** | panel meters from `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | the input meter replaces the output meters while Sample Record or Input Config is open or a take runs; one input level drives both bars |
+| R7 | p.38 | Tap a pad to record | **done** | panel `engine::record`; app `capture` (main) | tests `the_ui_api_records_a_fake_input_onto_a_pad`, `sample_record_takes_a_fake_input_onto_a_tapped_pad` | the screen shows the time but no live take waveform (`RecordScreen.take` is always None) |
+| R8 | p.38 | Tap the pad again stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | as R7 | tapping the recording pad again stops the take; no model test drives it |
+| R9 | p.38 | STOP stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | tests `minimum_threshold_records_at_once_and_stop_returns_the_frames`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad` | STOP ends and stores a panel take (asserted); staying in Sample Record is not asserted |
+| R10 | p.38 | SAMPLE RECORD stops; lands in Sample Mode with the take selected | **done** | panel `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | — |
+| R11 | p.38 | Tapping other pads while recording chops | **missing** | — | none | a tap on another pad while recording says it is not built |
 | R12 | p.37 | Seq length + playing: starts at the end of the current loop | **missing** | — | none | — |
-| R13 | p.38 | SHIFT+SAMPLE RECORD Recall: last 25 s into the next free pad | **missing** | — | none | no Recall ring. The guide says 25 s here (p.23, p.38) and 30 s in its specifications (p.65) |
-| R14 | p.37 | Resample source records the engine's own output | **engine only** | mpc-audio `tap` (main) | tests `live_resample_records_the_engines_own_output_without_an_input`, `resample_takes_nothing_played_before_the_arm` | — |
-| R15 | p.42 | SHIFT+PAD 11 renders the current sequence to a new sample on a chosen pad (offline) | **engine only** | mpc-core `export::resample`, `take` (main) | golden-song `off_resample`; test `offline_resample_renders_the_kit_at_the_take_rate` | no control starts it |
-| R16 | p.57 | Input Config opens with SHIFT+SAMPLE | **missing** | — | none | — |
-| R17 | p.57 | Input Config: Source | **missing** | — | none | only the `--input` launch flag |
+| R13 | p.38 | SHIFT+SAMPLE RECORD Recall: last 25 s into the next free pad | **approximated** | panel `engine::record::recall`; mpc-core `recall`; app `capture` (main) | tests `recall_holds_the_last_25_seconds_only_while_listening`, `recall_listens_only_while_a_sampling_screen_is_open_and_lands_on_a_free_pad` | the last 25 s go to the next free pad from the current bank, written to `samples/`; the ring listens only while Sample Record, Input Config or Resample is open, where the device always can. The guide says 25 s here (p.23, p.38) and 30 s in its specifications (p.65) |
+| R14 | p.37 | Resample source records the engine's own output | **engine only** | mpc-audio `tap` (main) | tests `live_resample_records_the_engines_own_output_without_an_input`, `resample_takes_nothing_played_before_the_arm` | K1 reaches Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`); no model test records from it |
+| R15 | p.42 | SHIFT+PAD 11 renders the current sequence to a new sample on a chosen pad (offline) | **engine only** | panel Resample (SHIFT+PAD 11); mpc-core `export::resample`, `take` (main) | golden-song `off_resample`; test `offline_resample_renders_the_kit_at_the_take_rate` | SHIFT+PAD 11 opens Resample and a tapped pad receives the render; no model test renders through the panel |
+| R16 | p.57 | Input Config opens with SHIFT+SAMPLE | **done** | panel `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | — |
+| R17 | p.57 | Input Config: Source | **approximated** | panel Input Config K1 (main) | test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project` | Input Config's K1 is Sample Record's source setting (R1); the model test turns it on Sample Record |
 | R18 | p.57 | Input Config: Rec Input Effects | **missing** | — | none | — |
-| R19 | p.57 | Input Config closes with B3 (back to previous page) | **missing** | — | none | — |
-| R20 | p.37, 57 | Single-channel sources (Rear L, Rear R, USB L, USB R) and stereo pairs | **missing** | mpc-audio `input` (main) | test `the_feed_makes_stereo_and_drops_whole_frames` | capture takes a device's first two channels; mono devices are doubled |
-| R21 | p.37, 57 | Sample Record K1-K3 and B1 follow Input Config's Source, Monitor, Rec Length and Threshold (one set of settings) | **missing** | — | none | the project keeps term-mpc's `record` settings as read; nothing edits them |
-| R22 | p.17, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **missing** | — | none | nothing mutes the output while sampling |
-| R23 | p.65 | Takes are 24-bit 44.1 kHz | **engine only** | mpc-core `take::TAKE_RATE`, `wav24` (main) | test `wav24_matches_term_mpc_bytes_and_reads_back` | — |
-| R24 | p.65 | Up to 20 minutes per sample | **approximated** | mpc-core `record::RecConfig` (main) | test `the_cap_ends_the_take_at_exactly_the_limit` | engine only; a take stops at 30 s |
+| R19 | p.57 | Input Config closes with B3 (back to previous page) | **done** | panel `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | B3 returns to the page Input Config opened from |
+| R20 | p.37, 57 | Single-channel sources (Rear L, Rear R, USB L, USB R) and stereo pairs | **approximated** | panel Sample Record K1; mpc-audio `input` (main) | tests `the_feed_makes_stereo_and_drops_whole_frames`, `a_stereo_pair_or_one_channel_of_a_multichannel_input_is_recorded`, `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project` | Rear L and Rear R are one channel of the open input and are kept in the project; USB L and USB R need the hardware; mono devices are doubled |
+| R21 | p.37, 57 | Sample Record K1-K3 and B1 follow Input Config's Source, Monitor, Rec Length and Threshold (one set of settings) | **approximated** | panel `engine::record` (main) | none | one set of settings serves Sample Record and Input Config (K1 source, K3 threshold, B1 monitor); Rec Length has only Free; only the channels are kept in the project; no model test compares the two screens |
+| R22 | p.17, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **missing** | — | none | nothing mutes the output while sampling; the Sample Record screen's speaker icon follows the Monitor setting (crossed out when Off) |
+| R23 | p.65 | Takes are 24-bit 44.1 kHz | **engine only** | mpc-core `take::TAKE_RATE`, `wav24` (main) | test `wav24_matches_term_mpc_bytes_and_reads_back` | panel takes are written this way (R7); no model test checks the file format |
+| R24 | p.65 | Up to 20 minutes per sample | **approximated** | mpc-core `limits`, `take_stream`; app `capture` (main) | tests `a_long_take_goes_to_disk_as_it_records_and_matches_the_in_memory_bytes`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad`, `a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens` | with a project folder a take is written to `samples/` as it records, up to 20 minutes, and a take cut short by a crash is recovered on open; without a folder a take stays in memory and stops at 30 s |
 | R25 | p.65 | Knob FX on external inputs in real time (input effects route) | **missing** | — | none | monitoring bypasses every effect |
 
 ### Sequence Mode and recording
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| S1 | p.40 | SEQ: pads select sequences | **approximated** | mpc-app `transport` (main) | test `tempo_metronome_count_in_and_sequence_select_reach_the_engine` | SEQ −/+ buttons step the sequence; pads always play samples |
-| S2 | p.40 | Lit pad = sequence has events | **missing** | — | none | — |
-| S3 | p.40 | Selecting while playing queues for the end of the current sequence | **approximated** | mpc-app `transport` (main), mpc-core `seq` (main) | session `tempo_queue_seq_bpm_locate`; test `tempo_metronome_count_in_and_sequence_select_reach_the_engine` | queues correctly, but through SEQ −/+ rather than a sequence pad (S1) |
-| S4 | p.40 | Queued pad blinks | **missing** | — | none | — |
-| S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **missing** | — | none | on main pads always play samples while the transport runs |
-| S6 | p.39 | K1 length 1,2,4…128 (stepped) | **missing** | — | none | bars play as stored; nothing changes the length |
-| S7 | p.39 | SHIFT+K1 any 1-128 | **missing** | — | none | — |
-| S8 | p.39 | K2 Q | **engine only** | mpc-core `seq` (main), `timing` | session `off_rt_swing_triplet_q`, `rec_quantize_edges` | — |
-| S9 | p.39 | SHIFT+K2 time signature | **engine only** | mpc-core `seq` (main), `timing` | session `off_three_four_decimal`, `metronome_three_four`; test `divisions_and_bars_match_term_mpc` | — |
-| S10 | p.39 | K3 RT Swing | **engine only** | mpc-core `seq` (main) | session `off_rt_swing`, `rt_swing_record`; test `swing_moves_the_off_beat_and_unswing_undoes_it` | — |
-| S11 | p.40 | SHIFT+K3 metronome volume | **engine only** | mpc-core `seq::click` (main) | session `metronome_three_four` | level comes from the project |
-| S12 | p.39 | Hold B1 for BPM (with decimals) | **approximated** | mpc-app `transport` (main) | test `tap_tempo_averages_the_taps_and_tempo_stays_in_range` | BPM −/+ buttons in whole steps and TAP; 30-300, rounded to 0.1; no held B1 |
-| S13 | p.39 | B2 SEQ/GBL BPM | **engine only** | mpc-core `seq` (main) | session `off_seq_bpm_warp_offset`, `tempo_queue_seq_bpm_locate` | — |
-| S14 | p.39 | B3 Rec Quantize | **engine only** | mpc-core `seq` (main) | session `rec_quantize_edges` | — |
-| S15 | p.39 | ENCODER moves the playhead by beats | **engine only** | mpc-core `Seq::locate` (main) | session `tempo_queue_seq_bpm_locate` | — |
-| S16 | p.39 | SHIFT+ENCODER moves it by Q | **engine only** | as S15 | as S15 | — |
-| S17 | p.41 | SEQ RECORD arms (pads go to Sample/Seq) | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `rec_armed_overdub`; test `the_whole_app_records_a_take_by_touch_and_saves_it` | REC button; banner shows ARMED |
-| S18 | p.41 | PLAY starts recording | **done** | mpc-app `transport` (main) | tests `the_whole_app_records_a_take_by_touch_and_saves_it`, `a_take_recorded_through_the_engine_saves_reloads_and_undoes` | — |
+| S1 | p.40 | SEQ: pads select sequences | **done** | panel `engine::seq` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S2 | p.40 | Lit pad = sequence has events | **done** | panel `engine::seq` (main) | test `sequence_pads_light_with_events_and_queue_while_playing` | — |
+| S3 | p.40 | Selecting while playing queues for the end of the current sequence | **done** | panel `engine::seq`, mpc-core `seq` (main) | session `tempo_queue_seq_bpm_locate`; test `sequence_pads_light_with_events_and_queue_while_playing` | a pad picks the next sequence; it plays at the end of the current one |
+| S4 | p.40 | Queued pad blinks | **missing** | panel `engine::seq` (main) | none | built: a queued sequence pad blinks; no model test checks it |
+| S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **missing** | panel `engine::controls` (main) | none | built: hold SEQ and press SAMPLE (or the reverse) for the Sequence display with sample pads; the buttons do not flash; no model test drives it |
+| S6 | p.39 | K1 length 1,2,4…128 (stepped) | **done** | panel `engine::seq`; mpc-core `seqtools` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | 1, 2, 4 … bars |
+| S7 | p.39 | SHIFT+K1 any 1-128 | **done** | as S6 | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S8 | p.39 | K2 Q | **done** | panel `engine::seq`; mpc-core `seq`, `timing` (main) | session `off_rt_swing_triplet_q`, `rec_quantize_edges`; test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S9 | p.39 | SHIFT+K2 time signature | **done** | as S8 | session `off_three_four_decimal`, `metronome_three_four`; tests `divisions_and_bars_match_term_mpc`, `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S10 | p.39 | K3 RT Swing | **done** | panel `engine::seq`; mpc-core `seq` (main) | session `off_rt_swing`, `rt_swing_record`; tests `swing_moves_the_off_beat_and_unswing_undoes_it`, `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S11 | p.40 | SHIFT+K3 metronome volume | **engine only** | mpc-core `seq::click` (main) | session `metronome_three_four` | SHIFT+K3 on the Sequence screen; the model test turns it without checking the level |
+| S12 | p.39 | Hold B1 for BPM (with decimals) | **done** | panel `engine::seq` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | while B1 is held the encoder sets the BPM, a push switches whole numbers and decimals, letting go closes the window |
+| S13 | p.39 | B2 SEQ/GBL BPM | **done** | panel `engine::seq`; mpc-core `seq` (main) | session `off_seq_bpm_warp_offset`, `tempo_queue_seq_bpm_locate`; test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S14 | p.39 | B3 Rec Quantize | **done** | panel `engine::seq`; mpc-core `seq` (main) | session `rec_quantize_edges`; test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
+| S15 | p.39 | ENCODER moves the playhead by beats | **done** | panel `engine::seq`; mpc-core `Seq::locate` (main) | session `tempo_queue_seq_bpm_locate`; test `sequence_pads_light_with_events_and_queue_while_playing` | — |
+| S16 | p.39 | SHIFT+ENCODER moves it by Q | **engine only** | as S15 | as S15 | SHIFT+ENCODER on the Sequence screen; no model test drives it |
+| S17 | p.41 | SEQ RECORD arms (pads go to Sample/Seq) | **done** | panel; mpc-app `transport`, mpc-core `seq` (main) | session `rec_armed_overdub`; tests `the_whole_app_records_a_take_by_touch_and_saves_it`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | SEQ RECORD lights while armed |
+| S18 | p.41 | PLAY starts recording | **done** | panel; mpc-app `transport` (main) | tests `a_take_recorded_through_the_engine_saves_reloads_and_undoes`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | — |
 | S19 | p.41 | Hits record with velocity | **done** | mpc-core `seq` (main) | test `hits_at_known_frames_record_exact_ticks_at_48k`; session `rec_armed_overdub` | the velocity itself comes from touch height (F28) |
-| S20 | p.22 | Note-On durations record | **engine only** | mpc-core `seq` (main) | session `off_note_on_durations`, `note_on_held_over_loop` | recording a held length works by touch, mouse and key, but only for a pad a project file sets to Note On; nothing in the app sets it |
+| S20 | p.22 | Note-On durations record | **engine only** | mpc-core `seq` (main) | session `off_note_on_durations`, `note_on_held_over_loop` | SHIFT+CHOP sets Note On from the panel (P30); no model test records a held length |
 | S21 | p.41 | Reaching the end switches to overdub | **done** | mpc-core `seq` (main) | session `rec_armed_overdub`; test `a_second_take_overdubs_and_undo_removes_only_it` | — |
 | S22 | p.41 | SEQ RECORD again stops recording, keeps playing | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `punch_in_out_recall` | — |
-| S23 | p.41 | STOP stops (recording and playback) | **done** | mpc-app `transport` (main) | test `transport_buttons_and_keys_send_commands_and_play_no_pad` | — |
-| S24 | p.23 | Double STOP stops all audio | **done** | mpc-app `transport` (main) | tests `tempo_metronome_count_in_and_sequence_select_reach_the_engine`, `stop_all_fades_every_voice` | second STOP within 0.4 s |
-| S25 | p.23 | SHIFT+PLAY continues from the playhead | **approximated** | mpc-app `transport` (main) | test `term_mpc_keys_map_to_the_controls` | keyboard only (shift+space, `P`); no touch control continues |
-| S26 | p.40 | Metronome Off/On/Record (SHIFT+TAP TEMPO) | **approximated** | mpc-app `transport` (main), `seq::click` | test `tempo_metronome_count_in_and_sequence_select_reach_the_engine`; session `metronome_three_four` | a METRO button cycles Off/On/Record instead of SHIFT+TAP TEMPO |
-| S27 | p.40 | Count-in (SHIFT+PAD 4) | **approximated** | mpc-app `transport` (main), mpc-core `seq` (main) | session `count_in_record_off`, `rec_count_in_metronome`; test `count_in_then_recording_starts_on_the_downbeat` | a COUNT button; the count-in clicks even with the metronome Off, as in term-mpc. On the device it is heard only with the metronome On or Record (p.40) |
-| S28 | p.19 | TAP TEMPO | **done** | mpc-app `transport` (main) | test `tap_tempo_averages_the_taps_and_tempo_stays_in_range` | — |
-| S29 | p.19 | Hold TAP TEMPO + ENCODER for BPM | **engine only** | mpc-core `Seq::set_global_bpm` (main); TAP TEMPO and encoder in the panel | none | panel draws the control, not connected |
+| S23 | p.41 | STOP stops (recording and playback) | **done** | panel; mpc-app `transport` (main) | tests `transport_buttons_and_keys_send_commands_and_play_no_pad`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | — |
+| S24 | p.23 | Double STOP stops all audio | **done** | panel; mpc-app `transport` (main) | tests `stop_all_fades_every_voice`, `double_stop_silences_everything` | second STOP within 0.4 s |
+| S25 | p.23 | SHIFT+PLAY continues from the playhead | **done** | panel; mpc-app `transport` (main) | test `play_continue_and_undo_redo_of_a_take` | — |
+| S26 | p.40 | Metronome Off/On/Record (SHIFT+TAP TEMPO) | **done** | panel; mpc-app `transport`, `seq::click` (main) | session `metronome_three_four`; test `tap_tempo_metronome_count_in_and_hold_tap_encoder` | SHIFT+TAP TEMPO cycles Off / On / Record |
+| S27 | p.40 | Count-in (SHIFT+PAD 4) | **approximated** | panel SHIFT+PAD 4; mpc-core `seq` (main) | session `count_in_record_off`, `rec_count_in_metronome`; tests `count_in_then_recording_starts_on_the_downbeat`, `tap_tempo_metronome_count_in_and_hold_tap_encoder` | SHIFT+PAD 4 toggles it and the transport shows 1234; the count-in clicks even with the metronome Off, as in term-mpc. On the device it is heard only with the metronome On or Record (p.40) |
+| S28 | p.19 | TAP TEMPO | **done** | panel; mpc-app `transport` (main) | tests `tap_tempo_averages_the_taps_and_tempo_stays_in_range`, `tap_tempo_metronome_count_in_and_hold_tap_encoder` | — |
+| S29 | p.19 | Hold TAP TEMPO + ENCODER for BPM | **done** | panel; mpc-core `Seq::set_global_bpm` (main) | test `tap_tempo_metronome_count_in_and_hold_tap_encoder` | 1 BPM a detent, 0.1 with SHIFT |
 | S30 | p.18 | ERASE held + pad while playing erases as the playhead passes | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `erase_held`; test `erase_held_while_playing_removes_the_pad_as_the_playhead_passes` | touch, mouse and keys are true holds |
 | S31 | p.41 | Armed + pad erases the pad's events | **done** | mpc-app `transport` (main), mpc-core `seqedit::erase_pad` | test `sequence_edits_match_term_mpc` | — |
-| S32 | p.18 | Sequence Mode ERASE + pad erases the whole sequence | **missing** | — | none | — |
-| S33 | p.41 | Automation of K1-K3/fader recorded while recording (volume, tune, pan, envelopes, vel sens, offset) | **approximated** | mpc-core `seq` (main) | session `automation_recorded`, `off_automation` | engine only (no knob reaches it); Cutoff and Reso are recorded as well, as in term-mpc. The guide lists Volume, Tuning, Pan, Amp and Filter Envelope (except Decay From), Vel Sens and Offset |
-| S34 | p.41 | ERASE + move a control erases automation after a B3 confirm | **missing** | — | none | — |
-| S35 | p.19 | NOTE REPEAT toggle | **engine only** | mpc-core `Seq::note_repeat` (main) | session `note_repeat_record`, `note_repeat_through_count_in` | — |
-| S36 | p.19 | NOTE REPEAT hold (temporary) | **engine only** | as S35 | as S35 | the panel reports holds |
-| S37 | p.19 | B1-B3 pick the repeat division | **engine only** | mpc-core `timing::Division` (main) | as S35 | — |
-| S38 | p.19 | SHIFT shows triplets | **engine only** | as S37 | test `divisions_and_bars_match_term_mpc` | — |
+| S32 | p.18 | Sequence Mode ERASE + pad erases the whole sequence | **done** | panel `engine::pads`; mpc-core `seqtools::erase_sequence` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` | — |
+| S33 | p.41 | Automation of K1-K3/fader recorded while recording (volume, tune, pan, envelopes, vel sens, offset) | **approximated** | panel `engine::params::automation`; mpc-core `seq` (main) | session `automation_recorded`, `off_automation` | K1-K3 and the fader on Sample Mode pages send automation while recording: Cutoff is recorded, Reso is not; the guide's list does not name Cutoff; no model test drives it |
+| S34 | p.41 | ERASE + move a control erases automation after a B3 confirm | **missing** | — | none | ERASE held while turning a knob says it is not built |
+| S35 | p.19 | NOTE REPEAT toggle | **done** | panel; mpc-core `Seq::note_repeat` (main) | session `note_repeat_record`, `note_repeat_through_count_in`; test `note_repeat_latches_holds_and_b_buttons_pick_divisions` | — |
+| S36 | p.19 | NOTE REPEAT hold (temporary) | **done** | as S35 | test `note_repeat_latches_holds_and_b_buttons_pick_divisions` | a long hold is momentary |
+| S37 | p.19 | B1-B3 pick the repeat division | **done** | panel; mpc-core `timing::Division` (main) | test `note_repeat_latches_holds_and_b_buttons_pick_divisions` | -/+ shift which three divisions B1-B3 show |
+| S38 | p.19 | SHIFT shows triplets | **done** | as S37 | tests `divisions_and_bars_match_term_mpc`, `note_repeat_latches_holds_and_b_buttons_pick_divisions` | — |
 | S39 | p.59 | Swing applies to Note Repeat | **engine only** | as S35 | session `note_repeat_record` (swing 62 %) | — |
-| S40 | p.42 | SHIFT+PAD 2 Half Seq | **missing** | — | none | no half/double sequence or speed edit in the code |
-| S41 | p.42 | SHIFT+PAD 3 Double Seq | **missing** | — | none | no half/double sequence or speed edit in the code |
-| S42 | p.42 | SHIFT+PAD 6 Half Speed | **missing** | — | none | no half/double sequence or speed edit in the code |
-| S43 | p.42 | SHIFT+PAD 7 Double Speed | **missing** | — | none | no half/double sequence or speed edit in the code |
-| S44 | p.59 | Time Correct opens (SHIFT+PAD 14) | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S45 | p.59 | Time Correct: pick pads | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S46 | p.59 | Time Correct: B2 all | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S47 | p.59 | Time Correct: K1 Q | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S48 | p.59 | Time Correct: K2 Shift | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S49 | p.59 | Time Correct: K3 Swing | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S50 | p.59 | Time Correct: B3 Do It | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S51 | p.59 | Time Correct: B1 Cancel | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | no Time Correct screen |
-| S52 | p.43 | Step Edit opens (SHIFT+SEQ) | **missing** | — | none | no step-edit functions in the code |
-| S53 | p.43 | Step Edit: ENCODER steps at Q | **missing** | — | none | no step-edit functions in the code |
-| S54 | p.43 | Step Edit: -/+ selects an event | **missing** | — | none | no step-edit functions in the code |
-| S55 | p.43 | Step Edit: a pad selects its event | **missing** | — | none | no step-edit functions in the code |
-| S56 | p.43 | Step Edit: fader nudges timing | **missing** | — | none | no step-edit functions in the code |
-| S57 | p.43 | Step Edit: K3 velocity | **missing** | — | none | no step-edit functions in the code |
-| S58 | p.43 | Step Edit: B3 erases the event | **missing** | — | none | no step-edit functions in the code |
-| S59 | p.43 | Step Edit: ERASE + pad erases the pad's events, B1 Cancel / B3 Do It | **missing** | — | none | no step-edit functions in the code |
-| S60 | p.41 | SHIFT+SEQ RECORD Recall | **approximated** | mpc-app `transport` (main), `Seq::recall` | session `punch_in_out_recall` | keyboard only (shift+F10); no touch control |
-| S61 | p.19 | SHIFT+COPY copies the current sequence to tapped sequence pads | **missing** | — | none | — |
-| S62 | p.17 | UNDO (SHIFT + −) | **approximated** | mpc-app `transport` (main), `seqedit::History` | tests `a_take_recorded_through_the_engine_saves_reloads_and_undoes`, `undo_and_redo_walk_the_snapshots_and_keep_chops` | UNDO button and ctrl+z instead of SHIFT+−; only takes, Recall and ERASE + pad are undoable because nothing else edits |
-| S63 | p.17 | REDO (SHIFT + +) | **approximated** | as S62 | as S62 | REDO button and ctrl+y |
+| S40 | p.42 | SHIFT+PAD 2 Half Seq | **done** | panel; mpc-core `seqtools::half_seq` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` | — |
+| S41 | p.42 | SHIFT+PAD 3 Double Seq | **done** | panel; mpc-core `seqtools::double_seq` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` | — |
+| S42 | p.42 | SHIFT+PAD 6 Half Speed | **missing** | panel; mpc-core `seqtools::half_speed` (main) | none | built: SHIFT+PAD 6 halves the speed; no model test drives it |
+| S43 | p.42 | SHIFT+PAD 7 Double Speed | **missing** | panel; mpc-core `seqtools::double_speed` (main) | none | built: SHIFT+PAD 7 doubles the speed; no model test drives it |
+| S44 | p.59 | Time Correct opens (SHIFT+PAD 14) | **done** | panel `engine::seq`; mpc-core `seqedit::time_correct` (main) | tests `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`), `half_double_erase_copy_and_time_correct_edit_the_sequence` | — |
+| S45 | p.59 | Time Correct: pick pads | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | pads pick on the Time Correct screen; the model test only checks that B3 asks for pads first |
+| S46 | p.59 | Time Correct: B2 all | **done** | as S44 | tests `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`), `half_double_erase_copy_and_time_correct_edit_the_sequence` | — |
+| S47 | p.59 | Time Correct: K1 Q | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | K1 on Time Correct; no model test drives it |
+| S48 | p.59 | Time Correct: K2 Shift | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | K2 on Time Correct; no model test drives it |
+| S49 | p.59 | Time Correct: K3 Swing | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | K3 on Time Correct; no model test drives it |
+| S50 | p.59 | Time Correct: B3 Do It | **done** | as S44 | tests `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`), `half_double_erase_copy_and_time_correct_edit_the_sequence` | SHIFT+− undoes it |
+| S51 | p.59 | Time Correct: B1 Cancel | **engine only** | mpc-core `seqedit::time_correct` (main) | test `sequence_edits_match_term_mpc` (`fixtures/seqedit.json`) | B1 on Time Correct; no model test drives it |
+| S52 | p.43 | Step Edit opens (SHIFT+SEQ) | **done** | panel `engine::stepedit` (main) | test `step_edit_steps_selects_nudges_and_erases_events` | — |
+| S53 | p.43 | Step Edit: ENCODER steps at Q | **done** | panel `engine::stepedit` (main) | test `step_edit_steps_selects_nudges_and_erases_events` | — |
+| S54 | p.43 | Step Edit: -/+ selects an event | **missing** | panel `engine::stepedit` (main) | none | built: -/+ pick an event on the step; no model test drives it |
+| S55 | p.43 | Step Edit: a pad selects its event | **missing** | panel `engine::stepedit` (main) | none | built: a pad picks its event on the step and plays; no model test drives it |
+| S56 | p.43 | Step Edit: fader nudges timing | **done** | panel `engine::stepedit`, `controls` (main) | test `step_edit_steps_selects_nudges_and_erases_events` | each step of the fader (wheel, keys, 1/32 of a drag's travel, or MIDI CC 7) nudges the picked event by 10 ticks |
+| S57 | p.43 | Step Edit: K3 velocity | **done** | panel `engine::stepedit` (main) | test `step_edit_steps_selects_nudges_and_erases_events` | — |
+| S58 | p.43 | Step Edit: B3 erases the event | **done** | panel `engine::stepedit` (main) | test `step_edit_steps_selects_nudges_and_erases_events` | — |
+| S59 | p.43 | Step Edit: ERASE + pad erases the pad's events, B1 Cancel / B3 Do It | **missing** | panel `engine::stepedit` (main) | none | built: ERASE + pad asks, B3 Do It erases, B1 cancels; no model test drives it |
+| S60 | p.41 | SHIFT+SEQ RECORD Recall | **approximated** | panel; mpc-app `transport`, `Seq::recall` (main) | session `punch_in_out_recall` | SHIFT+SEQ RECORD on the panel; no model test drives it |
+| S61 | p.19 | SHIFT+COPY copies the current sequence to tapped sequence pads | **done** | panel `engine::controls`; mpc-core `seqtools::copy_sequence` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` | the copy completes when SHIFT and ERASE are let go |
+| S62 | p.17 | UNDO (SHIFT + −) | **done** | panel; mpc-app `transport`, `seqedit::History` (main) | tests `undo_and_redo_walk_the_snapshots_and_keep_chops`, `play_continue_and_undo_redo_of_a_take` | takes, Recall, sequence edits, erases and copies are undoable |
+| S63 | p.17 | REDO (SHIFT + +) | **done** | as S62 | test `play_continue_and_undo_redo_of_a_take` | — |
 | S64 | p.41 | SHIFT+UNDO removes everything recorded since recording began | **approximated** | as S62 | test `a_second_take_overdubs_and_undo_removes_only_it` | UNDO after a take removes the whole take; no SHIFT+UNDO during recording |
-| S65 | p.39-40 | Sequence display: sequence name and tempo, time signature, metronome state, count-in 1234 icon red when on, grey when off | **UI only** | panel demo Sequence screen (main, `--panel`) | none | the demo prints fixed text; main's transport bar shows sequence, bar position and BPM |
-| S66 | p.41 | SEQ RECORD flashes while armed | **approximated** | mpc-app `transport` (main) | test `the_banner_tells_armed_count_in_and_recording_apart` | main shows a yellow ARMED banner, not a flashing button |
-| S67 | p.41 | SAMPLE while armed returns to Sample Mode and keeps recording armed | **missing** | — | none | — |
-| S68 | p.43 | Step Edit: K1 length, K2 Q, SHIFT+K2 time signature, hold B1 for BPM | **missing** | — | none | no Step Edit page |
-| S69 | p.40 | Selected sequence flashes bright green while stopped and is solid while playing | **missing** | — | none | — |
-| S70 | p.59 | Time Correct: selected pads are highlighted on the display and lit | **missing** | — | none | — |
-| S71 | p.59 | Q and Swing are shared between Time Correct and Sequence Mode | **engine only** | mpc-core `seq::SeqConfig` (main) | none | one `q` and one `swing` per project, used by Time Correct and Note Repeat |
+| S65 | p.39-40 | Sequence display: sequence name and tempo, time signature, metronome state, count-in 1234 icon red when on, grey when off | **UI only** | panel Sequence screen, `engine::paint` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | drawn from the project and the engine (name, tempo, time signature, metronome, count-in, playhead); the model test asserts only the name |
+| S66 | p.41 | SEQ RECORD flashes while armed | **approximated** | panel; mpc-app `transport` (main) | tests `the_banner_tells_armed_count_in_and_recording_apart`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | SEQ RECORD is lit while armed, not flashing |
+| S67 | p.41 | SAMPLE while armed returns to Sample Mode and keeps recording armed | **missing** | — | none | SAMPLE goes to Sample Mode and leaves recording armed; no model test checks it |
+| S68 | p.43 | Step Edit: K1 length, K2 Q, SHIFT+K2 time signature, hold B1 for BPM | **missing** | panel `engine::stepedit` (main) | none | built: K1, K2, SHIFT+K2 and held B1 work as in Sequence Mode; no model test drives them in Step Edit |
+| S69 | p.40 | Selected sequence flashes bright green while stopped and is solid while playing | **missing** | panel `engine::seq` (main) | none | built: the selected sequence pad flashes while stopped and is lit while playing; no model test checks it |
+| S70 | p.59 | Time Correct: selected pads are highlighted on the display and lit | **missing** | panel `engine::seq` (main) | none | built: picked pads are lit on Time Correct; no model test checks them |
+| S71 | p.59 | Q and Swing are shared between Time Correct and Sequence Mode | **engine only** | mpc-core `seq::SeqConfig` (main) | none | Time Correct's K1 is Sequence Mode's Q, and its Swing is the one Note Repeat uses, as p.59 says; no model test checks the sharing |
 | S72 | p.65 | 960 pulses per quarter note | **done** | mpc-core `seq` (main) | session `rec_offset_at_pass_edges`; test `hits_at_known_frames_record_exact_ticks_at_48k` | the app records at this resolution |
 
 ### Song
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| G1 | p.44 | SHIFT+PAD 12 opens Song | **engine only** | mpc-core `song`, `seq/song`; mpc-audio `Command::PlaySong` (main) | none | no Song screen; nothing in the app sends the song commands |
-| G2 | p.44 | Pads pick a sequence | **engine only** | mpc-core `song::song_insert` (main) | golden-song `edits`; test `song_edits_match_term_mpc` | no Song screen; nothing in the app sends the song commands |
-| G3 | p.44 | B3 inserts after the highlight | **engine only** | as G2 | as G2 | no Song screen; nothing in the app sends the song commands |
-| G4 | p.44 | B2 removes | **engine only** | mpc-core `song::song_remove` (main) | as G2 | no Song screen; nothing in the app sends the song commands |
-| G5 | p.44 | ENCODER browses entries | **missing** | — | none | — |
-| G6 | p.44 | -/+ browse the song's entries | **missing** | — | none | no Song screen |
-| G7 | p.44 | PLAY plays the song from the top | **engine only** | mpc-core `seq/song::play_song` (main) | golden-song `off_song`, `ses_song_steps_loop`; test `songs_and_exports_match_term_mpc` | no Song screen; nothing in the app sends the song commands |
-| G8 | p.44 | SHIFT+PLAY from the highlight | **engine only** | as G7 | golden-song `off_song_from` | no Song screen; nothing in the app sends the song commands |
-| G9 | p.45 | B1 opens export | **engine only** | mpc-core `export` (main) | none | no export menu |
-| G10 | p.45 | B1 then B2: audio mixdown to a named WAV | **engine only** | mpc-core `export::export_song` (main) | golden-song `exp_song`, `exp_song_loud`, `exp_song_name_taken`; test `a_file_is_never_replaced` | no Song screen; nothing in the app sends the song commands |
-| G11 | p.45 | B1 then B3: a new sequence in the next free slot | **engine only** | mpc-core `song::song_to_sequence` (main) | golden-song `edit_join`, `edit_long` | no Song screen; nothing in the app sends the song commands |
-| G12 | p.45 | Song sequence over 128 bars has a fixed length | **engine only** | as G11 | golden-song `edit_long` | no Song screen; nothing in the app sends the song commands |
-| G13 | p.45 | B1 cancels the export | **missing** | — | none | — |
-| G14 | p.44 | Song: filled sequences lit bright, empty ones dim | **missing** | — | none | — |
+| G1 | p.44 | SHIFT+PAD 12 opens Song | **done** | panel `engine::song` (main) | test `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G2 | p.44 | Pads pick a sequence | **done** | panel `engine::song`; mpc-core `song::song_insert` (main) | golden-song `edits`; tests `song_edits_match_term_mpc`, `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G3 | p.44 | B3 inserts after the highlight | **done** | as G2 | golden-song `edits`; tests `song_edits_match_term_mpc`, `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G4 | p.44 | B2 removes | **done** | panel `engine::song`; mpc-core `song::song_remove` (main) | golden-song `edits`; tests `song_edits_match_term_mpc`, `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | SHIFT+− undoes it |
+| G5 | p.44 | ENCODER browses entries | **missing** | panel `engine::song` (main) | none | built: the encoder browses the entries; no model test drives it |
+| G6 | p.44 | -/+ browse the song's entries | **done** | panel `engine::song` (main) | test `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G7 | p.44 | PLAY plays the song from the top | **done** | panel `engine::song`; mpc-core `seq/song::play_song` (main) | golden-song `off_song`, `ses_song_steps_loop`; tests `songs_and_exports_match_term_mpc`, `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G8 | p.44 | SHIFT+PLAY from the highlight | **engine only** | as G7 | golden-song `off_song_from` | SHIFT+PLAY on the Song screen; no model test drives it |
+| G9 | p.45 | B1 opens export | **done** | panel `engine::song` (main) | test `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G10 | p.45 | B1 then B2: audio mixdown to a named WAV | **done** | panel `engine::song`, `name`; mpc-core `export::export_song` (main) | golden-song `exp_song`, `exp_song_loud`, `exp_song_name_taken`; tests `a_file_is_never_replaced`, `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | the file equals the core's render of the saved project; it needs a project folder |
+| G11 | p.45 | B1 then B3: a new sequence in the next free slot | **done** | panel `engine::song`; mpc-core `song::song_to_sequence` (main) | golden-song `edit_join`, `edit_long`; test `song_to_sequence_and_an_empty_song_says_why` | — |
+| G12 | p.45 | Song sequence over 128 bars has a fixed length | **engine only** | as G11 | golden-song `edit_long` | reachable by B1 then B3; no model test makes a song over 128 bars |
+| G13 | p.45 | B1 cancels the export | **done** | panel `engine::song` (main) | test `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
+| G14 | p.44 | Song: filled sequences lit bright, empty ones dim | **done** | panel `engine::song` (main) | test `make_a_song_from_pads_and_export_it_as_the_core_renders_it` | — |
 
 ### Effects
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| E1 | p.47 | PAD FX opens the Pad FX page; holding a pad engages its effect until let go | **engine only** | mpc-core `fx::pad_fx` (main) | golden-fx `pad_*_live` (16 cases) | the app does not install the effects chain in its engine yet, so even a project's effect settings are not heard (all E rows) |
-| E2 | p.47 | The 16 Pad FX (one per pad) with the guide's names | **engine only** | as E1 | golden-fx `pad_*_default`, `pad_*_max` (32 cases) | — |
-| E3 | p.47 | K1-K3 parameters per the guide's Pad FX table | **engine only** | mpc-core `fx::pad_specs` (main) | tests `parameter_tables_match_term_mpc`; golden-fx `pad_param_change` | — |
-| E4 | p.47 | Pressure = amount | **engine only** | as E1 | golden-fx `pad_pressure_moves`, `pad_zero_pressure` | the engine takes continuous pressure; no input sends any (touch reports no force, MIDI aftertouch is not mapped) |
-| E5 | p.47 | B1 Latch | **approximated** | as E1 | golden-fx `pad_latch` | engine only; ports term-mpc's latch of every engaged effect, not per pad |
+| E1 | p.47 | PAD FX opens the Pad FX page; holding a pad engages its effect until let go | **done** | panel `engine::fx`; mpc-core `fx::pad_fx`; effects chain installed in mpc-audio `output` (main) | golden-fx `pad_*_live` (16 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | on the Pad FX screen a MIDI note both sounds its pad and engages the effect, because MIDI notes play pads from the driver thread |
+| E2 | p.47 | The 16 Pad FX (one per pad) with the guide's names | **engine only** | as E1 | golden-fx `pad_*_default`, `pad_*_max` (32 cases) | the 16 pads name their effects on the Pad FX screen; the model test holds pad 4 only |
+| E3 | p.47 | K1-K3 parameters per the guide's Pad FX table | **engine only** | mpc-core `fx::pad_specs` (main) | tests `parameter_tables_match_term_mpc`; golden-fx `pad_param_change` | K1-K3 on the Pad FX screen; the model test turns K1 without checking the value |
+| E4 | p.47 | Pressure = amount | **done** | panel `engine::fx`, `midi_in`; mpc-core `expression` (main) | golden-fx `pad_pressure_moves`, `pad_zero_pressure`; tests `pad_fx_takes_the_press_pressure_and_follows_it_until_release`, `poly_aftertouch_presses_pad_fx_on_the_pad_its_note_holds` | pressure from touch force or a mouse slide, and from MIDI poly aftertouch |
+| E5 | p.47 | B1 Latch | **approximated** | panel `engine::fx` (main) | golden-fx `pad_latch`; test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | B1 turns latch on; a pad then engages and a second press of that pad releases it, instead of selecting it and pressing B1 again |
 | E6 | p.47 | At most 4 at once; oldest bypassed; re-engages when newer ones are released | **engine only** | as E1 | golden-fx `pad_five_at_once` | — |
-| E7 | p.50 | SHIFT+PAD FX opens Flex Beat | **engine only** | mpc-core `fx::flex_beat` (main) | test `flex_beat_matches` | — |
-| E8 | p.50 | Pad 1 Empty (default when Flex Beat is entered) | **engine only** | as E7 | test `flex_beat_matches` | — |
+| E7 | p.50 | SHIFT+PAD FX opens Flex Beat | **done** | panel `engine::fx`; mpc-core `fx::flex_beat` (main) | tests `flex_beat_matches`, `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | — |
+| E8 | p.50 | Pad 1 Empty (default when Flex Beat is entered) | **engine only** | as E7 | test `flex_beat_matches` | entering Flex Beat selects pad 1 Empty; no model test asserts it |
 | E9 | p.50 | Pads 2-16: 15 time effects on the whole sequence | **engine only** | as E7 | golden-fx `flex_*` (19 cases) | the guide names none of the 15; the set is term-mpc's choice |
-| E10 | p.50 | K1 One Shot / Loop | **engine only** | as E7 | golden-fx `flex_loop_mix_half`, `flex_retrigger` | — |
-| E11 | p.50 | K3 Mix 0-100 % | **engine only** | as E7 | golden-fx `flex_mix_zero`, `flex_loop_mix_half` | — |
-| E12 | p.50 | B3 Quantize | **approximated** | as E7 | golden-fx `flex_quantize_playing` | engine only; quantize is fixed at a 16th, as in term-mpc |
-| E13 | p.51 | KNOB FX engages / disengages the effect | **engine only** | mpc-core `fx::knob` (main) | test `knob_fx_bus_and_every_knob_effect_match` | — |
-| E14 | p.52 | All 26 guide effects (28 entries: 3 reverbs) | **engine only** | as E13 | test `knob_fx_bus_and_every_knob_effect_match` (28 entries) | — |
-| E15 | p.51 | K1-K3 parameters per the guide's table | **engine only** | mpc-core `fx::knob::specs` (main) | test `parameter_tables_match_term_mpc` | — |
-| E16 | p.51 | SHIFT+K1-K3 parameters | **engine only** | as E15 | as E15 | — |
-| E17 | p.51 | FX SELECT (SHIFT+KNOB FX) lists effects; encoder or -/+ browse, push loads | **engine only** | mpc-core `fx::Fx::load_knob_fx` (main) | none | no FX SELECT list |
-| E18 | p.51 | Pads choose which pads feed Knob FX (on the settings page) | **engine only** | mpc-core `fx` pad routing (main) | test `knob_fx_bus_and_every_knob_effect_match` | — |
-| E19 | p.51 | B2 All Pads | **engine only** | as E18 | none | — |
-| E20 | p.51 | B3 Bypass | **engine only** | as E13 | golden-fx bypass cases in `knob_*` | — |
-| E21 | p.51 | K1-K3 control only the effect while Knob FX is on | **engine only** | as E13 | none | the knob routing is a panel job; not built |
-| E22 | p.56 | SHIFT+PAD 5 opens Compressor | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | no Compressor screen |
-| E23 | p.56 | K1 Attack 0.100-150 ms | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E24 | p.56 | K2 Release 3.0-300 ms | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E25 | p.56 | K3 Amount (threshold + ratio) | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E26 | p.56 | SHIFT+K3 In Boost | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E27 | p.56 | B1 Color | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E28 | p.56 | B3 Bypass / engage | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
+| E10 | p.50 | K1 One Shot / Loop | **done** | panel `engine::fx` (main) | golden-fx `flex_loop_mix_half`, `flex_retrigger`; test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | — |
+| E11 | p.50 | K3 Mix 0-100 % | **engine only** | as E7 | golden-fx `flex_mix_zero`, `flex_loop_mix_half` | K3 on Flex Beat; no model test drives it |
+| E12 | p.50 | B3 Quantize | **approximated** | as E7 | golden-fx `flex_quantize_playing` | B3 on Flex Beat toggles it; quantize is fixed at a 16th, as in term-mpc; no model test drives it |
+| E13 | p.51 | KNOB FX engages / disengages the effect | **done** | panel `engine::fx`; mpc-core `fx::knob` (main) | test `knob_fx_bus_and_every_knob_effect_match`; test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | the button lights; the status line names the effect until another message replaces it |
+| E14 | p.52 | All 26 guide effects (28 entries: 3 reverbs) | **engine only** | as E13 | test `knob_fx_bus_and_every_knob_effect_match` (28 entries) | FX SELECT lists all 28 entries; the model test loads a reverb only |
+| E15 | p.51 | K1-K3 parameters per the guide's table | **engine only** | mpc-core `fx::knob::specs` (main) | test `parameter_tables_match_term_mpc`; test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | K3 on the loaded effect changes its sound (asserted); K1 and K2 are not |
+| E16 | p.51 | SHIFT+K1-K3 parameters | **engine only** | as E15 | as E15 | SHIFT+K1-K3 while Knob FX is on; no model test drives it |
+| E17 | p.51 | FX SELECT (SHIFT+KNOB FX) lists effects; encoder or -/+ browse, push loads | **done** | panel `engine::fx`; mpc-core `fx::Fx::load_knob_fx` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
+| E18 | p.51 | Pads choose which pads feed Knob FX (on the settings page) | **engine only** | mpc-core `fx` pad routing (main) | test `knob_fx_bus_and_every_knob_effect_match` | pads on FX SELECT toggle which pads feed Knob FX; no model test drives it |
+| E19 | p.51 | B2 All Pads | **engine only** | as E18 | none | B2 on FX SELECT turns every pad on; the model test presses it without checking |
+| E20 | p.51 | B3 Bypass | **engine only** | as E13 | golden-fx bypass cases in `knob_*` | B3 on FX SELECT; no model test drives it |
+| E21 | p.51 | K1-K3 control only the effect while Knob FX is on | **done** | panel `engine::fx`, `screen` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
+| E22 | p.56 | SHIFT+PAD 5 opens Compressor | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | the screen's gain-reduction meter is fed 0 (`CompressorScreen.reduction_db`), so it never moves |
+| E23 | p.56 | K1 Attack 0.100-150 ms | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | K1 on the Compressor; no model test drives it |
+| E24 | p.56 | K2 Release 3.0-300 ms | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | K2 on the Compressor; no model test drives it |
+| E25 | p.56 | K3 Amount (threshold + ratio) | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | K3 on the Compressor; the model test turns it without checking |
+| E26 | p.56 | SHIFT+K3 In Boost | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | SHIFT+K3 on the Compressor; no model test drives it |
+| E27 | p.56 | B1 Color | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | B1 on the Compressor; no model test drives it |
+| E28 | p.56 | B3 Bypass / engage | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | — |
 | E29 | p.56 | Automatic make-up gain | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E30 | p.51 | Knob FX settings: enabled pads lit bright, others dim | **missing** | — | none | — |
-| E31 | p.51 | While Knob FX is engaged, K1-K3 do nothing else (no Start/End, no Pad FX parameters) | **missing** | — | none | no Knob FX page |
+| E30 | p.51 | Knob FX settings: enabled pads lit bright, others dim | **missing** | panel `engine::fx` (main) | none | built: FX SELECT lights the pads that feed Knob FX; no model test checks them |
+| E31 | p.51 | While Knob FX is engaged, K1-K3 do nothing else (no Start/End, no Pad FX parameters) | **done** | panel `engine::fx`, `screen` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
 
 ### Project and browser
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| J1 | p.62 | Auto-save in the background | **missing** | — | none | saves only on SAVE or ctrl+s |
-| J2 | p.62 | SHIFT+PAD 16 opens the Project menu | **missing** | — | none | — |
-| J3 | p.62 | Load > Demos | **approximated** | mpc-app `session`, mpc-core `project` (main) | test `a_term_mpc_demo_opens_with_its_samples` | a demo folder opens with `--project DIR`; no menu |
+| J1 | p.62 | Auto-save in the background | **approximated** | panel `engine` autosave (main) | test `changes_save_by_themselves_and_quitting_saves` | saves 2 s after a change, and on quit, when a project folder is open; started without `--project` nothing is saved |
+| J2 | p.62 | SHIFT+PAD 16 opens the Project menu | **done** | panel `engine::project` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | — |
+| J3 | p.62 | Load > Demos | **approximated** | mpc-app `session`, mpc-core `project` (main) | test `a_term_mpc_demo_opens_with_its_samples` | a demo folder opens with `--project DIR`; the Project menu loads folders beside the open project and has no Demos list |
 | J4 | p.62 | Load > Kits: push = kit with sequences, B3 = samples only | **approximated** | mpc-core `kit` (main) | tests `reads_term_mpc_pad_fields_and_shares_samples`, `plain_wavs_go_on_pads_in_name_order` | `--kit DIR` plays a kit read-only; no samples-only load into the open project |
-| J5 | p.62 | Load > User | **approximated** | mpc-app `session`, mpc-core `project` (main) | tests `a_new_folder_is_written_on_save_and_reopens_the_same`, `every_fixture_reads_as_term_mpc_reads_it` | `--project DIR` at launch |
-| J6 | p.62 | Save Project with a typed name | **approximated** | mpc-app `session`, mpc-core `project` (main) | test `the_save_button_and_ctrl_s_save_without_playing_a_pad` | SAVE writes the open folder in place; no name entry |
-| J7 | p.63 | New Project behind B3 confirm / B1 cancel (an encoder push does not confirm) | **approximated** | mpc-app `session`, mpc-core `project` (main) | test `a_new_folder_is_written_on_save_and_reopens_the_same` | an empty folder starts from the bundled kit; no New Project in the app |
+| J5 | p.62 | Load > User | **approximated** | panel `engine::project`; mpc-app `session` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | the Project menu loads a project folder beside the open one |
+| J6 | p.62 | Save Project with a typed name | **approximated** | panel `engine::project`, `name`; mpc-app `session` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | SAVE AS takes a typed name and writes a new folder beside the open project, samples included; without `--project` there is nowhere to save |
+| J7 | p.63 | New Project behind B3 confirm / B1 cancel (an encoder push does not confirm) | **approximated** | panel `engine::project`; mpc-app `session` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | B3 confirms, a push does not, B1 cancels; the new project is an empty folder beside the open one, so it needs `--project` |
 | J8 | p.62 | Projects saved as folders beside their samples | **done** | mpc-app `session`, mpc-core `project` (main) | tests `a_new_folder_is_written_on_save_and_reopens_the_same`, `save_is_atomic_and_leaves_no_temp_file` | — |
 | J9 | — | (term-mpc) older project files are imported as the current project | **done** | mpc-core `project::migrate` (main) | test `every_fixture_reads_as_term_mpc_reads_it` (`fixtures/projects/v1-state`, `v2-state`) | no guide page; old term-mpc files are migrated on open |
-| J10 | p.36 | SAMPLE SELECT opens the browser with folders | **missing** | — | none | no sample browser or preview |
-| J11 | p.36 | ENCODER browses; push opens a folder / loads a file | **missing** | — | none | no sample browser or preview |
-| J12 | p.36 | -/+ browse the list | **missing** | — | none | no sample browser or preview |
-| J13 | p.36 | B1 Back | **missing** | — | none | no sample browser or preview |
-| J14 | p.36 | B2 switches between internal storage and the card | **missing** | — | none | no sample browser or preview |
-| J15 | p.36 | B3 auto-preview on/off | **missing** | — | none | no sample browser or preview |
-| J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **engine only** | mpc-core `sample_file::save_sample` (main) | test `wav_bytes_match_and_save_never_replaces` | no name entry |
-| J17 | p.60 | SHIFT+PAD 8 MIDI Config shows takeover settings | **engine only** | mpc-core `midi::map`; app `--midi-*` flags (main) | tests `a_configured_map_and_learn`, `the_channel_filter`, `velocity_curves_and_full_level` | port, channel, base note and velocity curve are launch flags; no MIDI Config screen, no takeover settings. The device's rows are M1-M10 and J18-J20 |
-| J18 | p.61 | Takeover modes Pickup / Scaled / Instant with the guide's defaults | **missing** | — | none | — |
+| J10 | p.36 | SAMPLE SELECT opens the browser with folders | **approximated** | panel `engine::menus` (main) | test `sample_select_puts_a_project_sample_on_the_pad` | a flat list of the kit's samples and the files in the project's `samples/`; no folders, no preview |
+| J11 | p.36 | ENCODER browses; push opens a folder / loads a file | **approximated** | panel `engine::menus` (main) | test `sample_select_puts_a_project_sample_on_the_pad` | the encoder browses, a push loads the file onto the selected pad; there are no folders to open |
+| J12 | p.36 | -/+ browse the list | **missing** | panel `engine::menus` (main) | none | built: -/+ browse the list; no model test drives it |
+| J13 | p.36 | B1 Back | **done** | panel `engine::menus` (main) | test `sample_select_puts_a_project_sample_on_the_pad` | — |
+| J14 | p.36 | B2 switches between internal storage and the card | **missing** | — | none | SAMPLE SELECT lists one project's samples; there is no storage switch |
+| J15 | p.36 | B3 auto-preview on/off | **missing** | — | none | SAMPLE SELECT has no preview |
+| J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **approximated** | panel SHIFT+SAMPLE SELECT; mpc-core `sample_file::save_sample` (main) | test `wav_bytes_match_and_save_never_replaces` | writes the selected pad's sample under its own name, never replacing a file; no name entry; no model test drives it |
+| J17 | p.60 | SHIFT+PAD 8 MIDI Config shows takeover settings | **done** | panel `engine::midi_config`; mpc-core `midi_sync` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | every MIDI row and the three takeover rows; the resets are missing (J19, J20); the CV rows need hardware (M10) |
+| J18 | p.61 | Takeover modes Pickup / Scaled / Instant with the guide's defaults | **done** | panel `engine::midi_config`, `takeover` (main) | test `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | Scaled for Parameter and Knob FX takeover, Pickup for the fader |
 | J19 | p.61 | Reset Settings with B3 YES / B1 NO | **missing** | — | none | — |
 | J20 | p.61 | Reset Data with B3 YES / B1 NO | **missing** | — | none | — |
-| J21 | p.36, 45, 62 | Name entry: ENCODER picks a character, push moves on, SHIFT for capitals, -/+ move, B2 erases one, SHIFT+B2 erases all, B3 Do It, B1 Cancel | **missing** | — | none | names come from the folder or are generated |
+| J21 | p.36, 45, 62 | Name entry: ENCODER picks a character, push moves on, SHIFT for capitals, -/+ move, B2 erases one, SHIFT+B2 erases all, B3 Do It, B1 Cancel | **missing** | panel `engine::name` (main) | tests `make_a_song_from_pads_and_export_it_as_the_core_renders_it`, `project_menu_saves_as_starts_new_and_loads_another` | built: the encoder picks a character, a push moves on, SHIFT+B2 clears and B3 does it (asserted); SHIFT for capitals, -/+, B2 and B1 Cancel are not asserted |
 | J22 | p.6, 62 | Power on loads the startup demo project the first time, then the last auto-saved state | **approximated** | mpc-app `session` (main) | test `a_term_mpc_demo_opens_with_its_samples` | starts with the bundled kit, or the folder given with `--project` |
 | J23 | p.36 | On the card, the browser opens a Samples folder it created and can go anywhere on the card | **missing** | — | none | — |
 | J24 | p.63 | SD Card Access: the card mounts on a connected computer; other modes are locked; B1 exits | **approximated** | files on disk | none | on a computer the folders are already reachable |
-| J25 | p.65 | Import .wav, .mp3, .aif/.aiff, .snd, .s1s, .s3s, .flac, .ogg; 16 or 24-bit; 44.1, 48 or 96 kHz | **approximated** | mpc-core `wav` (main) | tests `reads_16_bit_mono_into_both_channels`, `reads_stereo_float_and_24_bit` | WAV only (16-bit, 24-bit, float, any rate) |
-| J26 | p.65 | Per project: 16 samples x 8 banks, 16 sequences x 8 banks; no project limit | **engine only** | mpc-core `kit`, `project` (main) | test `every_fixture_reads_as_term_mpc_reads_it` | all 128 pads and 128 sequences are kept and played; the grid shows bank A; SEQ −/+ reach all 128 sequences |
-| J27 | p.62 | Saving copies the project to internal storage or the card | **approximated** | mpc-app `session`, mpc-core `project` (main) | test `a_new_folder_is_written_on_save_and_reopens_the_same` | saves to the folder it was opened from |
+| J25 | p.65 | Import .wav, .mp3, .aif/.aiff, .snd, .s1s, .s3s, .flac, .ogg; 16 or 24-bit; 44.1, 48 or 96 kHz | **approximated** | panel SAMPLE SELECT; mpc-core `import`, `wav` (main) | tests `reads_16_bit_mono_into_both_channels`, `reads_stereo_float_and_24_bit`, `sample_select_imports_flac_ogg_and_mp3_onto_the_pad` | WAV, AIFF, FLAC, Ogg and MP3 from the project's `samples/`, decoded and stored as WAV; no .snd, .s1s or .s3s |
+| J26 | p.65 | Per project: 16 samples x 8 banks, 16 sequences x 8 banks; no project limit | **engine only** | panel pad banks; mpc-core `kit`, `project` (main) | tests `every_fixture_reads_as_term_mpc_reads_it`, `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` | the panel reaches all 128 pads by bank (asserted) and the sequences by bank in Sequence Mode; no model test reaches a sequence past bank A |
+| J27 | p.62 | Saving copies the project to internal storage or the card | **approximated** | panel `engine::project`; mpc-app `session` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | SAVE writes the open folder; SAVE AS copies the project and its samples to a new folder beside it |
 
 ### Hardware, I/O and limits
 
@@ -400,7 +401,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | H1 | p.4 | Firmware updates from a web page or the vendor's updater; manual upload | **missing** | — | none | the app has no update check |
 | H2 | p.15, 64 | USB-C power and battery charging (5 V, 2 A) | **needs hardware** | — | none | — |
 | H3 | p.15, 64 | USB-C audio in and out with a computer or phone (the device as an audio interface) | **missing** | — | none | — |
-| H4 | p.15, 64 | USB-C MIDI in and out with a computer or phone | **missing** | — | none | the app reads OS MIDI ports; it offers none of its own |
+| H4 | p.15, 64 | USB-C MIDI in and out with a computer or phone | **approximated** | mpc-audio `midi`; app `midi_link` (main) | tests `hold_a_virtual_port`, `send_clock_from_a_virtual_port` | with MIDI Port set to USB the app opens its own virtual MIDI in and out ports on macOS and Linux, from the next launch; none on Windows |
 | H5 | p.15 | PHONES output follows MAIN VOLUME and mutes the speaker when plugged in | **approximated** | OS audio routing | none | the computer's own output switching |
 | H6 | p.17 | Speaker plays when nothing is connected to PHONES or AUDIO OUT | **approximated** | OS audio routing | none | as H5 |
 | H7 | p.16 | Battery icon: green 100-30 %, amber 29-15 %, red 14-5 %, blinking red under 5 % | **needs hardware** | — | none | — |
@@ -409,27 +410,27 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | H10 | p.65 | 32 stereo voices | **done** | mpc-core `mixer` (main) | test `sixty_four_triggers_keep_thirty_two_voices_and_the_output_bounded`; golden `voice_steal_40` | the oldest voice fades out at the limit |
 | H11 | p.65 | Processing at 44.1 kHz, 32-bit float | **approximated** | mpc-core `mixer` (main) | test `a_44k_sample_lasts_its_duration_at_48k` | mixes at the output device's rate (48 kHz in the tests), resampling 44.1 kHz samples |
 | H12 | p.64 | 8 GB internal storage (about 2 GB factory content), card expansion, 2 GB memory | **approximated** | computer disk and memory | none | no limits of its own |
-| H13 | p.64 | Controls: 270° knobs, endless encoder with push, 30 mm fader, 16 RGB pads | **UI only** | panel (main, `--panel`) | test `the_mouse_presses_drags_knobs_and_sets_the_fader` | drawn and draggable; knob travel is relative steps |
+| H13 | p.64 | Controls: 270° knobs, endless encoder with push, 30 mm fader, 16 RGB pads | **approximated** | panel (main) | tests `the_mouse_presses_drags_knobs_and_sets_the_fader`, `a_touch_on_the_encoder_pushes_it_and_a_drag_turns_it` | drawn controls: knobs and the fader take an absolute drag (a knob is 220 points end to end), the encoder turns and pushes, 16 pads |
 | H15 | p.65 | Disk streaming for up to 32 voices | **approximated** | mpc-core `wav::read_wav` (main) | none | samples are read whole into memory; nothing streams from disk |
-| H16 | p.64 | Button lights: 11 bi-colour, 8 single-colour, 4 unlit | **UI only** | panel lights (main, `--panel`) | none | drawn over demo state (FL) |
+| H16 | p.64 | Button lights: 11 bi-colour, 8 single-colour, 4 unlit | **UI only** | panel lights (main) | none | drawn from the engine model's state (FL) |
 | H14 | p.65 | The vendor's desktop project format is not supported (import or export) | **done** | — | none | matches the device: neither supports it |
 
 ### MIDI and sync
 
 | ID | Guide | Behaviour | Status | Where | Evidence | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| M1 | p.60 | MIDI Port: External (rear jacks) or USB | **approximated** | mpc-audio `midi`; app `--midi` (main) | test `port_names_win_over_indexes` | any one OS input port, chosen at launch |
-| M2 | p.60 | MIDI In Channel: All or 1-16 | **approximated** | mpc-core `midi::map`; app `--midi-channel` (main) | test `the_channel_filter` | launch flag, not a menu |
-| M3 | p.60 | MIDI Out Channel 1-16 | **missing** | — | none | no MIDI output |
-| M4 | p.60 | Pad MIDI In: Off / On | **approximated** | app `--midi` (main) | none | MIDI is off unless a port is given at launch |
-| M5 | p.60 | Pad MIDI Out: Never / Always / Empty | **missing** | — | none | — |
-| M6 | p.60 | MIDI Sync In: Off / MIDI Clock / MTC | **missing** | mpc-core `midi` parser (main) | test `aftertouch_cc_and_clock_pass_through_unmapped` | clock bytes are parsed and dropped |
-| M7 | p.60 | MIDI Sync Out: Off / MIDI Clock / MTC | **missing** | — | none | — |
-| M8 | p.60 | MIDI Thru | **missing** | — | none | — |
-| M9 | p.60 | Receive Program Change: Off / Sequence (selects sequences) | **missing** | mpc-core `midi` parser (main) | test `channel_messages_parse` | parsed, not mapped |
+| M1 | p.60 | MIDI Port: External (rear jacks) or USB | **approximated** | app `midi_link`, MIDI Config (main) | test `settings_use_the_guides_names_and_values_and_survive_a_round_trip` | External uses the OS port given with `--midi`; USB opens the app's own virtual ports on macOS and Linux; a change takes effect at the next launch |
+| M2 | p.60 | MIDI In Channel: All or 1-16 | **approximated** | MIDI Config; app `--midi-channel` (main) | test `the_channel_filter` | a MIDI Config row and a launch flag; no model test changes the row |
+| M3 | p.60 | MIDI Out Channel 1-16 | **done** | MIDI Config; app `midi_link`; mpc-audio `midi_out` (main) | test `pad_midi_out_sends_live_hits_on_the_out_channel` | — |
+| M4 | p.60 | Pad MIDI In: Off / On | **approximated** | MIDI Config; app `--midi` (main) | none | a MIDI Config row; MIDI is off unless a port is given at launch or MIDI Port is USB; no model test changes the row |
+| M5 | p.60 | Pad MIDI Out: Never / Always / Empty | **approximated** | MIDI Config; app `midi_link`; mpc-audio `midi_out` (main) | tests `pad_midi_out_modes`, `pad_midi_out_sends_live_hits_on_the_out_channel` | Never / Always / Empty for live panel hits; sequenced notes do not send |
+| M6 | p.60 | MIDI Sync In: Off / MIDI Clock / MTC | **approximated** | MIDI Config; mpc-audio `midi_tee`; app `midi_link` (main) | tests `an_external_clock_drives_the_transport`, `the_masters_tempo_sets_global_tempo_mode_and_the_bpm` | MIDI Clock follows the master's transport and tempo; MTC is listed but treated as Off |
+| M7 | p.60 | MIDI Sync Out: Off / MIDI Clock / MTC | **approximated** | MIDI Config; mpc-audio `midi_out`, `sync` (main) | tests `the_output_thread_sends_clock_on_time_and_notes_at_once`, `midi_config_rows_change_and_are_kept_in_the_project` | MIDI Clock out on the MIDI output; MTC is listed but treated as Off |
+| M8 | p.60 | MIDI Thru | **missing** | MIDI Config; mpc-audio `midi_tee` (main) | test `pad_midi_in_and_thru_wrap_any_port` | built: a MIDI Config row forwards input to the MIDI output; no model test drives it |
+| M9 | p.60 | Receive Program Change: Off / Sequence (selects sequences) | **missing** | MIDI Config; mpc-audio `midi_tee` (main) | test `channel_messages_parse` | built: a MIDI Config row; with Sequence, a Program Change selects that sequence; no model test drives it |
 | M10 | p.15, 61 | SYNC OUT 5 V clock pulse: CV/Sync Out on/off, Base 1-8 PPQN, Division 1-24 | **needs hardware** | — | none | needs a DC-coupled output; see decisions |
-| M11 | p.15, 60 | MIDI notes play the pads with velocity, and record into sequences | **done** | mpc-core `midi`; mpc-audio `midi`, second command ring (main) | tests `midi_hits_sound_through_the_engine_without_a_ui_frame`, `the_default_map_puts_note_36_on_pad_1` | hits enter the same engine command as a touch, so they record; the note map (36 = pad 1) is mpc-rs's own, the guide gives none |
-| M12 | p.15, 20 | Poly aftertouch drives pad pressure | **missing** | mpc-core `midi` parser (main) | test `aftertouch_cc_and_clock_pass_through_unmapped` | parsed, not mapped (E4) |
+| M11 | p.15, 60 | MIDI notes play the pads with velocity, and record into sequences | **done** | mpc-core `midi`; mpc-audio `midi`, second command ring (main) | tests `midi_hits_sound_through_the_engine_without_a_ui_frame`, `the_default_map_puts_note_36_on_pad_1` | hits enter the same engine command as a touch, so they record; the note map (36 = pad 1) is mpc-rs's own, the guide gives none; on the Pad FX screen a note both sounds the pad and engages the effect |
+| M12 | p.15, 20 | Poly aftertouch drives pad pressure | **done** | panel `engine::midi_in`; mpc-core `expression` (main) | test `poly_aftertouch_presses_pad_fx_on_the_pad_its_note_holds` | channel aftertouch without a held note does nothing |
 
 ## Where the device and term-mpc differ
 
@@ -532,56 +533,56 @@ Sections run in order; each line names the rows it closes.
 
 ### 1. Wire engine features into the panel: the base
 
-1. Give the panel an engine-backed model in place of the demo and route pads, transport, MIDI and SAVE through it. (FL FD F18 F19 F20 P24-P27 P48 P49 P70 H16)
-2. Install the effects chain in the app's engine and send it the project's effect settings. (E1-E3 E6-E11 E13-E29 F31 F32 FP5)
+1. Built: Give the panel an engine-backed model in place of the demo and route pads, transport, MIDI and SAVE through it. (FL FD F18 F19 F20 P24-P27 P48 P49 P70 H16)
+2. Built: Install the effects chain in the app's engine and send it the project's effect settings. (E1-E3 E6-E11 E13-E29 F31 F32 FP5)
 
 ### 2. Device-vs-terminal upgrades, before any new screen (the screens are built on these)
 
-1. Graphical display in place of the 48x12 character grid: real waveforms with Start/End/Loop markers and a zoom per point, greyed muted pads, Mix meters, shift icon, sequence display icons. (F10 P8 P23 P28 P29 C7 C8 FS S65)
-2. Pad input that carries velocity and pressure: touch force or contact area where reported, position as fallback; pressure drives Pad FX; MIDI velocity and poly aftertouch through the same path. (F28 E4 M12)
-3. True holds for SHIFT, PAD BANK, MUTE, NOTE REPEAT, SAMPLE, SEQ + SAMPLE, TAP + encoder, B1 BPM; COPY completes on release. (F17 P3 P47 P57 S5 S12 S36 F23 P59 S61)
-4. Absolute knobs and fader with Pickup / Scaled / Instant (guide defaults), knob arrows and fader LED brightness; MIDI CC to K1-K3 and the fader. (F21 F22 P64 P65 P71 J18 H13)
-5. Engine output and input peaks to stereo meters; input meters replace output meters while sampling. (F14 R6)
+1. Built: Graphical display in place of the 48x12 character grid: real waveforms with Start/End/Loop markers and a zoom per point, greyed muted pads, Mix meters, shift icon, sequence display icons. (F10 P8 P23 P28 P29 C7 C8 FS S65)
+2. Built: Pad input that carries velocity and pressure: touch force or contact area where reported, position as fallback; pressure drives Pad FX; MIDI velocity and poly aftertouch through the same path. (F28 E4 M12)
+3. Built: True holds for SHIFT, PAD BANK, MUTE, NOTE REPEAT, SAMPLE, SEQ + SAMPLE, TAP + encoder, B1 BPM; COPY completes on release. (F17 P3 P47 P57 S5 S12 S36 F23 P59 S61)
+4. Built: Absolute knobs and fader with Pickup / Scaled / Instant (guide defaults), knob arrows and fader LED brightness; MIDI CC to K1-K3 and the fader. (F21 F22 P64 P65 P71 J18 H13)
+5. Partly built: Engine output and input peaks to stereo meters; input meters replace output meters while sampling. (F14 R6) Not built: stereo input meters; one input level drives both bars.
 
 ### 3. Wire engine features into the panel: screens
 
-1. Pad banks A-H on the grid with PAD BANK and SHIFT+PAD BANK. (P1 P2 F25 J26)
-2. Sample Mode pages: B1-B3 tabs, K1-K3 / SHIFT+K and the encoder editing every pad parameter live, icons from real pad state, MAIN VOLUME. (P4-P21 P30-P45 P66-P69 F29 F34 FP15 F13)
-3. MUTE mode and SHIFT+MUTE. (P46 P50 F35)
-4. Sequence Mode screen: Q, time signature, RT Swing, metronome level, SEQ/GBL, Rec Quantize, playhead by encoder, BPM by TAP + encoder; sequence pads lit and flashing. (S8-S11 S13-S16 S29 S71 S2 S4 S69 F30 FP10)
-5. NOTE REPEAT with B1-B3 divisions and triplets. (S35 S37-S39 F24)
-6. Automation recorded from K1-K3 and the fader; Note On set from the panel so held lengths record. (S33 S20)
-7. Time Correct screen with lit pads. (S44-S51 S70 FP14)
-8. Chop screen, slice editing and Manual marks; NOTE ON toggle. (C1-C23 F33)
-9. 16 Levels, Full Level, Normalize, Trim, ERASE + pad erases the sample, Save Sample. (P22 P51-P56 P58 P60 J16 F36 FP1 FP13)
-10. Sample Record screen over the capture API: source, threshold and indicator, monitor, take on a pad, Resample. (R1 R3-R9 R14 R23 F4 F37)
-11. Pad FX, Flex Beat, Knob FX (with its pad lights, holding K1-K3 while engaged), FX SELECT and Compressor screens. (E30 E31)
-12. Song screen with lit sequence pads, export, SHIFT+PAD 11 Resample. (G1-G4 G7-G12 G14 R15 FP11 FP12)
-13. MIDI Config screen over the existing map (port, channel, Pad MIDI In). (J17 FP8 M1 M2 M4)
+1. Built: Pad banks A-H on the grid with PAD BANK and SHIFT+PAD BANK. (P1 P2 F25 J26)
+2. Built: Sample Mode pages: B1-B3 tabs, K1-K3 / SHIFT+K and the encoder editing every pad parameter live, icons from real pad state, MAIN VOLUME. (P4-P21 P30-P45 P66-P69 F29 F34 FP15 F13)
+3. Built: MUTE mode and SHIFT+MUTE. (P46 P50 F35)
+4. Built: Sequence Mode screen: Q, time signature, RT Swing, metronome level, SEQ/GBL, Rec Quantize, playhead by encoder, BPM by TAP + encoder; sequence pads lit and flashing. (S8-S11 S13-S16 S29 S71 S2 S4 S69 F30 FP10)
+5. Built: NOTE REPEAT with B1-B3 divisions and triplets. (S35 S37-S39 F24)
+6. Built: Automation recorded from K1-K3 and the fader; Note On set from the panel so held lengths record. (S33 S20)
+7. Built: Time Correct screen with lit pads. (S44-S51 S70 FP14)
+8. Built: Chop screen, slice editing and Manual marks; NOTE ON toggle. (C1-C23 F33)
+9. Built: 16 Levels, Full Level, Normalize, Trim, ERASE + pad erases the sample, Save Sample. (P22 P51-P56 P58 P60 J16 F36 FP1 FP13)
+10. Built: Sample Record screen over the capture API: source, threshold and indicator, monitor, take on a pad, Resample. (R1 R3-R9 R14 R23 F4 F37)
+11. Built: Pad FX, Flex Beat, Knob FX (with its pad lights, holding K1-K3 while engaged), FX SELECT and Compressor screens. (E30 E31)
+12. Built: Song screen with lit sequence pads, export, SHIFT+PAD 11 Resample. (G1-G4 G7-G12 G14 R15 FP11 FP12)
+13. Built: MIDI Config screen over the existing map (port, channel, Pad MIDI In). (J17 FP8 M1 M2 M4)
 
 ### 4. Device-vs-terminal upgrades on the screens
 
-1. Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67)
-2. Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the sequence's Q. (E5 E12 E13 E19)
-3. Audio I/O: input and output pickers, single channels and pairs, digital input trim, output mute while monitoring the built-in mic, quit that saves; stream long samples from disk. (F1 F2 F3 F4 F5 F15-16 R1 R17 R20 R22 H5 H6 H11 H15)
+1. Partly built: Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67) Not built: the count-in following the metronome; SEQ RECORD flashing.
+2. Partly built: Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the sequence's Q. (E5 E12 E13 E19) Not built: a per-pad latch as the guide describes it; Flex Beat quantize to the sequence's Q.
+3. Partly built: Audio I/O: input and output pickers, single channels and pairs, digital input trim, output mute while monitoring the built-in mic, quit that saves; stream long samples from disk. (F1 F2 F3 F4 F5 F15-16 R1 R17 R20 R22 H5 H6 H11 H15) Built: single channels and pairs, quit that saves. Not built: input and output pickers in the app, digital input trim, output mute while monitoring, streaming samples from disk for playback.
 
 ### 5. Missing features
 
-1. Sequence length K1 (stepped and any), Half/Double Seq, Half/Double Speed. (S6 S7 S40-S43 FP2/3 FP6/7)
-2. ERASE + pad erases the whole sequence in Sequence Mode; ERASE + control erases automation. (S32 S34)
-3. COPY of pads and sequences. (P59 S61 F23)
-4. Step Edit, with its length, Q, time signature and BPM controls. (S52-S59 S68 F30)
-5. Sample Record: Seq length and start at the loop end, chop by tapping other pads, landing mode, Monitor Auto, Recall ring, 20-minute takes written to disk as they record. (R2 R5 R10-R13 R24 H12 F37)
-6. Input Config with shared record settings and Rec Input Effects; Knob FX on live inputs. (R16-R19 R21 R25)
-7. Fader menu, targets and on/off. (P61-P63 FP9 F22)
-8. Name entry as the guide describes it. (J21)
-9. Project menu: Load demos, kits (samples only), user; Save with a name; New; auto-save and reopen at the last state; startup demo. (J1-J7 J22 J27 FP16)
-10. Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26)
-11. Import formats beyond WAV. (J25)
-12. Song list browsing and export cancel. (G5 G6 G13)
+1. Built: Sequence length K1 (stepped and any), Half/Double Seq, Half/Double Speed. (S6 S7 S40-S43 FP2/3 FP6/7)
+2. Partly built: ERASE + pad erases the whole sequence in Sequence Mode; ERASE + control erases automation. (S32 S34) Not built: ERASE + control erases automation.
+3. Built: COPY of pads and sequences. (P59 S61 F23)
+4. Built: Step Edit, with its length, Q, time signature and BPM controls. (S52-S59 S68 F30)
+5. Partly built: Sample Record: Seq length and start at the loop end, chop by tapping other pads, landing mode, Monitor Auto, Recall ring, 20-minute takes written to disk as they record. (R2 R5 R10-R13 R24 H12 F37) Built: landing mode, Monitor Auto (as "while a take runs"), Recall ring, 20-minute takes. Not built: Seq length, start at the loop end, chop by tapping.
+6. Partly built: Input Config with shared record settings and Rec Input Effects; Knob FX on live inputs. (R16-R19 R21 R25) Built: shared record settings. Not built: Rec Input Effects, Knob FX on live inputs.
+7. Built: Fader menu, targets and on/off. (P61-P63 FP9 F22)
+8. Built: Name entry as the guide describes it. (J21)
+9. Partly built: Project menu: Load demos, kits (samples only), user; Save with a name; New; auto-save and reopen at the last state; startup demo. (J1-J7 J22 J27 FP16) Built: load a user project, Save with a name, New, auto-save. Not built: Load demos, kits (samples only), reopening at the last state, startup demo.
+10. Partly built: Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26) Built: a flat list of the project's samples. Not built: folders, internal and card trees, auto-preview.
+11. Built: Import formats beyond WAV. (J25)
+12. Built: Song list browsing and export cancel. (G5 G6 G13)
 13. Reset Factory Settings and Reset Factory Data. (J19 J20)
-14. MIDI out, Out Channel, Pad MIDI Out, Thru, Sync In and Out, Program Change to sequences. (M3 M5-M9 F6-9)
-15. A virtual MIDI device for other software; an update path. (H3 H4 H1 F2)
+14. Partly built: MIDI out, Out Channel, Pad MIDI Out, Thru, Sync In and Out, Program Change to sequences. (M3 M5-M9 F6-9) Not built: MTC, which is treated as Off; Pad MIDI Out for sequenced notes.
+15. Partly built: A virtual MIDI device for other software; an update path. (H3 H4 H1 F2) Built: virtual MIDI ports on macOS and Linux. Not built: an update path.
 
 ### 6. Verification on real devices (alongside every step above)
 

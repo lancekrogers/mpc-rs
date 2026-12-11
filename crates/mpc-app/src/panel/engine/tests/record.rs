@@ -181,6 +181,34 @@ fn k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project() {
 }
 
 #[test]
+fn mic_takes_the_default_input_and_rear_goes_back_to_the_chosen_one() {
+    let (host, _ctl) = FakeInputs::new(
+        &["Interface", "Built-in Mic"],
+        Some("Built-in Mic"),
+        48_000,
+        2,
+    );
+    let mut sampling = Sampling::new(Box::new(host), RecConfig::default());
+    sampling.select(&InputSpec::Index(0)).unwrap();
+    let mut r = Rig::bundled();
+    r.m = r.m.with_sampling(sampling);
+    r.tap("samplerecord");
+    r.turn("k1", -1);
+    assert!(r.text().contains("MIC"), "{}", r.text());
+    assert_eq!(
+        r.m.sampling.as_ref().unwrap().selected().as_deref(),
+        Some("Built-in Mic")
+    );
+    r.turn("k1", 1);
+    assert!(r.text().contains("REAR"), "{}", r.text());
+    assert_eq!(
+        r.m.sampling.as_ref().unwrap().selected().as_deref(),
+        Some("Interface")
+    );
+    r.healthy();
+}
+
+#[test]
 fn a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens() {
     let dir = super::scratch("recover");
     drop(Rig::project(&dir, false));
