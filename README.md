@@ -87,6 +87,15 @@ and on quit, plus takes, exports, imports and saved samples into `DIR`'s
 new or copied project folder first. `--read-only` writes nothing at all and
 shows `read-only` on the status line.
 
+SAMPLE SELECT shows `samples/` as folders. SHIFT+B3 there opens a file menu:
+new folder, rename, move to a folder, delete and restore. A move or rename
+saves the project at once so every pad keeps its sample. Delete never removes
+a file: it moves it into `samples/.trash/` at the same path (a `-2` suffix if
+that name is taken), clears the pads that used it (SHIFT + − undoes that), and
+"restore last deleted" puts it back. The app never empties the trash; delete
+files in `samples/.trash/` yourself when you no longer want them. An empty
+folder can be deleted; a folder with files in it cannot.
+
 ## Install and run
 
 You need Rust 1.95 or newer (`rustup update stable` if yours is older) and [just](https://github.com/casey/just).

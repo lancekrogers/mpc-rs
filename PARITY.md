@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 160 | 23 | 32 |
+| done | 162 | 23 | 32 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
-| approximated | 23 | 21 | 14 |
+| approximated | 21 | 21 | 14 |
 | missing | 8 | 5 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -377,12 +377,12 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | J7 | p.63 | New Project behind B3 confirm / B1 cancel (an encoder push does not confirm) | **approximated** | panel `engine::project`; mpc-app `session` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | B3 confirms, a push does not, B1 cancels; the new project is an empty folder beside the open one, so it needs `--project` |
 | J8 | p.62 | Projects saved as folders beside their samples | **done** | mpc-app `session`, mpc-core `project` (main) | tests `a_new_folder_is_written_on_save_and_reopens_the_same`, `save_is_atomic_and_leaves_no_temp_file` | — |
 | J9 | — | (term-mpc) older project files are imported as the current project | **done** | mpc-core `project::migrate` (main) | test `every_fixture_reads_as_term_mpc_reads_it` (`fixtures/projects/v1-state`, `v2-state`) | no guide page; old term-mpc files are migrated on open |
-| J10 | p.36 | SAMPLE SELECT opens the browser with folders | **approximated** | panel `engine::menus` (main) | test `sample_select_puts_a_project_sample_on_the_pad` | a flat list of the kit's samples and the files in the project's `samples/`; no folders, no preview |
-| J11 | p.36 | ENCODER browses; push opens a folder / loads a file | **approximated** | panel `engine::menus` (main) | test `sample_select_puts_a_project_sample_on_the_pad` | the encoder browses, a push loads the file onto the selected pad; there are no folders to open |
-| J12 | p.36 | -/+ browse the list | **done** | panel `engine::menus` (main) | none | -/+ browse the list |
-| J13 | p.36 | B1 Back | **done** | panel `engine::menus` (main) | test `sample_select_puts_a_project_sample_on_the_pad` | — |
+| J10 | p.36 | SAMPLE SELECT opens the browser with folders | **done** | panel `engine::browser`, `engine::sample_files` (main) | tests `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes`, `sample_select_puts_a_project_sample_on_the_pad` | the project's `samples/` as a tree, folders first, then the kit's samples in that folder and files not yet loaded; SHIFT+B3 opens a file menu (new folder, rename, move, delete to `samples/.trash`, restore; tests `move_and_rename_keep_the_pad_on_the_same_audio_after_reopening`, `delete_moves_to_the_trash_clears_the_pads_and_restore_and_undo_bring_it_back`); no preview (J15) |
+| J11 | p.36 | ENCODER browses; push opens a folder / loads a file | **done** | panel `engine::browser` (main) | test `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes` | a push opens a folder or loads the file onto the selected pad; files outside `samples/` (the bundled kit) are listed at the top |
+| J12 | p.36 | -/+ browse the list | **done** | panel `engine::browser` (main) | tests `minus_and_plus_browse_the_sample_list`, `sample_select_moves_down_on_down_and_up_on_up` | − moves down the list, + up |
+| J13 | p.36 | B1 Back | **done** | panel `engine::browser` (main) | tests `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes`, `sample_select_puts_a_project_sample_on_the_pad` | B1 goes up a folder, and closes at `samples/` |
 | J14 | p.36 | B2 switches between internal storage and the card | **missing** | — | none | SAMPLE SELECT lists one project's samples; there is no storage switch |
-| J15 | p.36 | B3 auto-preview on/off | **missing** | — | none | SAMPLE SELECT has no preview |
+| J15 | p.36 | B3 auto-preview on/off | **missing** | — | none | SAMPLE SELECT has no preview: the engine has no voice for a sample that is not on a pad |
 | J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **approximated** | panel SHIFT+SAMPLE SELECT; mpc-core `sample_file::save_sample` (main) | test `wav_bytes_match_and_save_never_replaces` | writes the selected pad's sample under its own name, never replacing a file; no name entry; no model test drives it |
 | J17 | p.60 | SHIFT+PAD 8 MIDI Config shows takeover settings | **done** | panel `engine::midi_config`; mpc-core `midi_sync` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | every MIDI row and the three takeover rows; the resets are missing (J19, J20); the CV rows need hardware (M10) |
 | J18 | p.61 | Takeover modes Pickup / Scaled / Instant with the guide's defaults | **done** | panel `engine::midi_config`, `takeover` (main) | test `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | Scaled for Parameter and Knob FX takeover, Pickup for the fader |
@@ -390,7 +390,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | J20 | p.61 | Reset Data with B3 YES / B1 NO | **missing** | — | none | — |
 | J21 | p.36, 45, 62 | Name entry: ENCODER picks a character, push moves on, SHIFT for capitals, -/+ move, B2 erases one, SHIFT+B2 erases all, B3 Do It, B1 Cancel | **done** | panel `engine::name` (main) | tests `make_a_song_from_pads_and_export_it_as_the_core_renders_it`, `project_menu_saves_as_starts_new_and_loads_another` | the encoder picks a character, a push moves on, SHIFT+B2 clears and B3 does it (asserted) |
 | J22 | p.6, 62 | Power on loads the startup demo project the first time, then the last auto-saved state | **approximated** | mpc-app `session` (main) | test `a_term_mpc_demo_opens_with_its_samples` | starts with the bundled kit, or the folder given with `--project` |
-| J23 | p.36 | On the card, the browser opens a Samples folder it created and can go anywhere on the card | **missing** | — | none | — |
+| J23 | p.36 | On the card, the browser opens a Samples folder it created and can go anywhere on the card | **missing** | — | none | the browser stays inside the project's `samples/`; there is no second, read-only library folder |
 | J24 | p.63 | SD Card Access: the card mounts on a connected computer; other modes are locked; B1 exits | **approximated** | files on disk | none | on a computer the folders are already reachable |
 | J25 | p.65 | Import .wav, .mp3, .aif/.aiff, .snd, .s1s, .s3s, .flac, .ogg; 16 or 24-bit; 44.1, 48 or 96 kHz | **approximated** | panel SAMPLE SELECT; mpc-core `import`, `wav` (main) | tests `reads_16_bit_mono_into_both_channels`, `reads_stereo_float_and_24_bit`, `sample_select_imports_flac_ogg_and_mp3_onto_the_pad` | WAV, AIFF, FLAC, Ogg and MP3 from the project's `samples/`, decoded and stored as WAV; no .snd, .s1s or .s3s |
 | J26 | p.65 | Per project: 16 samples x 8 banks, 16 sequences x 8 banks; no project limit | **done** | panel pad banks; mpc-core `kit`, `project` (main) | tests `every_fixture_reads_as_term_mpc_reads_it`, `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` | the panel reaches all 128 pads by bank (asserted) and the sequences by bank in Sequence Mode |

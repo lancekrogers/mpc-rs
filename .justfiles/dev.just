@@ -35,6 +35,8 @@ roundtrip termmpc:
     just _term scripts/golden/roundtrip.mts "{{termmpc}}" fixtures/projects "$out"
     MPC_RS_PANEL_SAVE_DIR="$out/panel" cargo test -q -p mpc-app a_project_saved_from_the_panel_keeps_unknown_keys > /dev/null
     just _term scripts/golden/panel-save.mts "{{termmpc}}" fixtures/projects/starter-beat/project.json "$out/panel"
+    MPC_RS_PANEL_FOLDER_DIR="$out/folder" cargo test -q -p mpc-app a_sample_moved_into_a_subfolder_is_saved_as_a_local_path > /dev/null
+    just _term scripts/golden/panel-folder.mts "{{termmpc}}" "$out/folder"
 
 # Record a take in mpc-rs, save it, and check term-mpc renders the saved project the same
 crossrender termmpc:

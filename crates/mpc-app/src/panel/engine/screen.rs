@@ -104,6 +104,7 @@ pub struct UiState {
     pub project: super::project::ProjectUi,
     pub record: super::record::RecordUi,
     pub menus: super::menus::MenuUi,
+    pub browser: super::browser::BrowserUi,
     pub name: super::name::NameUi,
     pub takeover: super::takeover::TakeoverUi,
     pub midi_config: super::midi_config::MidiConfigUi,
@@ -183,7 +184,7 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::Fader => &super::menus::FADER,
         ScreenId::MidiConfig => &super::midi_config::MIDI_CONFIG,
         ScreenId::InputConfig => &super::record::INPUT_CONFIG,
-        ScreenId::Browser => &super::menus::BROWSER,
+        ScreenId::Browser => &super::browser::BROWSER,
         ScreenId::Name => &super::name::NAME,
         ScreenId::Settings => &super::settings::SETTINGS,
     }

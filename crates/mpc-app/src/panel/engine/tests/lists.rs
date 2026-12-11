@@ -43,7 +43,7 @@ fn sample_select_moves_down_on_down_and_up_on_up() {
     r.tap("sampleselect");
     assert_eq!(r.m.screen, ScreenId::Browser);
     r.m.ui.menus.at = 0;
-    let n = super::menus::browser_rows(&r.m).0.len();
+    let n = super::browser::browser_rows(&r.m).0.len();
     assert!(n >= 2);
     moves(&mut r, "SAMPLE SELECT", |m| m.ui.menus.at, n);
 }

@@ -222,7 +222,7 @@ pub fn to_take_rate(sample: &Sample) -> Sample {
 #[derive(Debug, Clone)]
 pub struct Imported {
     pub path: PathBuf,
-    /// As written in the library: `./samples/<file>`.
+    /// As written in the library: `./samples/<file>`, or `./samples/<folder>/<file>`.
     pub library_path: String,
     pub id: String,
     /// What the pad plays: the stored file, read back.
@@ -242,8 +242,20 @@ pub fn import_file(
     src: &Path,
     opts: &ImportOptions,
 ) -> Result<Imported, ImportError> {
+    import_file_into(project_dir, "samples", project, pad, src, opts)
+}
+
+/// As [`import_file`], into `folder` (relative to the project, `samples` or below it).
+pub fn import_file_into(
+    project_dir: &Path,
+    folder: &str,
+    project: &mut Project,
+    pad: usize,
+    src: &Path,
+    opts: &ImportOptions,
+) -> Result<Imported, ImportError> {
     let (info, decoded) = decode_file(src, opts)?;
-    let dir = project_dir.join("samples");
+    let dir = project_dir.join(folder);
     fs::create_dir_all(&dir)?;
     let stem = src
         .file_stem()
@@ -261,7 +273,7 @@ pub fn import_file(
     let sample = read_wav(io::BufReader::new(File::open(&path)?))
         .map_err(|e| ImportError::Decode(Format::Wav, e.to_string()))?;
     let file = path.file_name().unwrap_or_default().to_string_lossy();
-    let library_path = format!("./samples/{file}");
+    let library_path = format!("./{folder}/{file}");
     let id = assign_sample(project, pad, &library_path);
     Ok(Imported {
         path,

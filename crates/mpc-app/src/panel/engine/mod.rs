@@ -2,6 +2,7 @@
 //! reach the audio thread only through commands; the view reads the project and the engine's
 //! published status.
 
+mod browser;
 mod chop;
 mod controls;
 mod fx;
@@ -17,6 +18,7 @@ mod params;
 mod project;
 mod record;
 mod sample;
+mod sample_files;
 mod screen;
 mod seq;
 mod settings;
@@ -25,6 +27,9 @@ mod stepedit;
 mod takeover;
 mod view;
 
+#[cfg(test)]
+#[path = "tests/browser_files.rs"]
+mod browser_file_tests;
 #[cfg(test)]
 #[path = "tests/lists.rs"]
 mod list_tests;

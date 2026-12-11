@@ -14,6 +14,14 @@ pub enum NameFor {
     #[default]
     SongAudio,
     SaveProject,
+    NewFolder,
+    RenameSample,
+}
+
+impl NameFor {
+    fn in_browser(self) -> bool {
+        matches!(self, NameFor::NewFolder | NameFor::RenameSample)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -75,6 +83,7 @@ fn done(m: &mut EngineModel) {
     match purpose {
         NameFor::SongAudio => super::song::export_audio(m, &name),
         NameFor::SaveProject => super::project::save_as(m, &name),
+        NameFor::NewFolder | NameFor::RenameSample => super::browser::named(m, purpose, &name),
     }
 }
 
@@ -98,7 +107,11 @@ impl Screen for NameScreen {
         match b {
             0 => {
                 let t = m.ui.name.title.to_lowercase();
-                m.close_menu();
+                if m.ui.name.purpose.in_browser() {
+                    m.set_screen(super::screen::ScreenId::Browser);
+                } else {
+                    m.close_menu();
+                }
                 m.say(format!("{t} cancelled"));
             }
             1 => {

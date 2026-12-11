@@ -76,20 +76,25 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
             )
         }
         ScreenId::Browser => {
-            let (rows, on) = super::menus::browser_rows(m);
+            let (rows, on) = super::browser::browser_rows(m);
             let rows = rows
                 .into_iter()
                 .enumerate()
-                .map(|(i, r)| Row {
+                .map(|(i, (folder, r))| Row {
                     ink: if Some(i) == on { Ink::Green } else { Ink::Text },
-                    ..Row::new(Icon::File, r, "")
+                    ..Row::new(if folder { Icon::Folder } else { Icon::File }, r, "")
                 })
                 .collect();
             let footer = Footer {
-                dim: "pad ".into(),
+                dim: format!("{}/  pad ", m.ui.browser.folder),
                 bright: m.pad_label(m.sel),
             };
-            (rows, Some(m.ui.menus.at), Some(footer), false)
+            (
+                rows,
+                Some(super::browser::highlight(m)),
+                Some(footer),
+                false,
+            )
         }
         ScreenId::Fader => {
             let pad = m.pad(m.sel);
