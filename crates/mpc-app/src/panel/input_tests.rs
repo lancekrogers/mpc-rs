@@ -595,3 +595,27 @@ fn copy_from_the_window_system_is_ctrl_c() {
         "{got:?}"
     );
 }
+
+#[test]
+fn a_push_under_shift_is_a_shifted_push() {
+    let l = layout();
+    let v = PanelView {
+        shift: true,
+        ..PanelView::default()
+    };
+    let mut input = PanelInput::default();
+    let e = at(&l, "encoder");
+    input.handle(&[touch(1, TouchPhase::Start, e)], &l, &v);
+    let got = input.handle(&[touch(1, TouchPhase::End, e)], &l, &PanelView::default());
+    assert!(
+        matches!(
+            got[0],
+            PanelAction::Press {
+                control: "encoder",
+                shift: true,
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+}

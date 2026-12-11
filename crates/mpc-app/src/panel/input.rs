@@ -40,6 +40,7 @@ struct Drag {
     last: Pos2,
     acc: f32,
     travel: f32,
+    shift: bool,
 }
 
 #[derive(Debug)]
@@ -252,6 +253,7 @@ impl PanelInput {
                     last: pos,
                     acc: 0.0,
                     travel: 0.0,
+                    shift: view.shift,
                 };
                 if kind == Kind::Fader {
                     self.set_fader(id, pos, layout);
@@ -337,7 +339,7 @@ impl PanelInput {
                     self.out.push(PanelAction::Press {
                         control: d.id,
                         contact,
-                        shift: false,
+                        shift: d.shift,
                     });
                     self.out.push(PanelAction::Release {
                         control: d.id,

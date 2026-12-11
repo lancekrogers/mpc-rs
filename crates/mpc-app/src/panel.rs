@@ -8,9 +8,9 @@ mod draw;
 mod input;
 mod keys;
 mod layout;
-mod model;
+pub mod model;
 mod palette;
-mod table;
+pub mod table;
 
 #[cfg(test)]
 mod input_tests;

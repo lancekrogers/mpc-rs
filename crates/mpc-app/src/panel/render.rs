@@ -317,6 +317,22 @@ mod tests {
             render(&mut panel, size, ppp, &[vec![]])
                 .0
                 .write_png(&dir.join(format!("{name}-recording.png")));
+            for (state, presses) in [
+                ("count-in", &["seqrecord", "play"][..]),
+                ("playing", &["play"][..]),
+            ] {
+                let mut panel = Panel::new(DemoModel::with_drum_names());
+                for control in ["seq"].iter().chain(presses) {
+                    panel.model.act(PanelAction::Press {
+                        control,
+                        contact: super::super::model::Contact::Mouse,
+                        shift: false,
+                    });
+                }
+                render(&mut panel, size, ppp, &[vec![]])
+                    .0
+                    .write_png(&dir.join(format!("{name}-{state}.png")));
+            }
         }
     }
 }

@@ -433,6 +433,13 @@ mod tests {
             })
             .drop_without_applying_deltas();
             assert!(misfits.is_empty(), "{misfits:?}");
+            ctx.run_ui(raw(), |ui| {
+                let long = "A NAME FAR TOO LONG FOR THIS";
+                assert!(
+                    fit(ui.painter(), long, FontFamily::Proportional, MIN_TEXT, 10.0).is_none()
+                );
+            })
+            .drop_without_applying_deltas();
         }
     }
 
