@@ -80,7 +80,9 @@ guide a status.
 
 ## Your files
 
-Without `--project` the app writes nothing anywhere. With `--project DIR` it
+Without `--project` the app writes nothing anywhere, and the status line says
+`not saved: no project folder`; takes then stay in memory (up to 20 minutes,
+or until memory runs out). With `--project DIR` it
 saves into `DIR` by itself, without asking: a few seconds after each change
 and on quit, plus takes, exports, imports and saved samples into `DIR`'s
 `samples/` and `recordings/`. The format is term-mpc's, but try the app on a

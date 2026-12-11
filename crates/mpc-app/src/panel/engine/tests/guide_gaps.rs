@@ -28,3 +28,29 @@ fn the_count_in_is_heard_only_when_the_metronome_is_on_or_record() {
     assert!(count_in_with(Metronome::Record) > 0.05);
     assert!(count_in_with(Metronome::On) > 0.05);
 }
+
+#[test]
+fn without_a_project_the_status_line_says_nothing_is_saved_and_takes_run_to_20_minutes() {
+    let (host, _ctl) = mpc_audio::fake::FakeInputs::new(&["In"], Some("In"), 48_000, 2);
+    let sampling =
+        crate::capture::Sampling::new(Box::new(host), mpc_core::record::RecConfig::default());
+    let mut r = Rig::bundled();
+    assert!(r.m.session.dir.is_none());
+    r.m = r.m.with_sampling(sampling);
+    let badges = r.view().badges;
+    assert_eq!(badges, vec!["not saved: no project folder".to_string()]);
+    let cap = r.m.sampling.as_ref().unwrap().config().max_seconds;
+    assert_eq!(cap, mpc_core::limits::MAX_SAMPLE_SECONDS);
+    r.tap("samplerecord");
+    assert!(
+        r.text().contains("takes stay in memory and are not saved"),
+        "{}",
+        r.text()
+    );
+
+    let dir = super::tests::scratch("badge");
+    let mut r = Rig::project(&dir, false);
+    assert!(r.view().badges.is_empty(), "{:?}", r.view().badges);
+    r.m.session.read_only = true;
+    assert_eq!(r.view().badges, vec!["read-only".to_string()]);
+}

@@ -32,6 +32,8 @@ pub fn build(m: &EngineModel) -> PanelView {
         status: m.session.message.clone(),
         badges: if m.session.read_only {
             vec!["read-only".into()]
+        } else if m.session.dir.is_none() {
+            vec!["not saved: no project folder".into()]
         } else {
             Vec::new()
         },

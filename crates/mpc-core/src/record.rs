@@ -77,6 +77,8 @@ pub enum StopReason {
     Length,
     /// The input device went away; the take keeps what arrived.
     DeviceLost,
+    /// Memory ran out; the take keeps what fit.
+    Memory,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -293,7 +295,10 @@ impl Recorder {
                 }
                 RecState::Recording => {
                     let k = (n - i).min(self.limit - self.recorded_frames());
-                    self.append(&l[i..i + k], &r[i..i + k]);
+                    if !self.append(&l[i..i + k], &r[i..i + k]) {
+                        self.finish(StopReason::Memory);
+                        return;
+                    }
                     i += k;
                     if self.recorded_frames() >= self.limit {
                         self.finish(StopReason::Length);
@@ -316,6 +321,10 @@ impl Recorder {
             RecState::Recording => {
                 self.dropped += frames as u64;
                 let k = frames.min(self.limit - self.recorded_frames());
+                if !self.room(k) {
+                    self.finish(StopReason::Memory);
+                    return;
+                }
                 self.l.resize(self.l.len() + k, 0.0);
                 self.r.resize(self.r.len() + k, 0.0);
                 if self.recorded_frames() >= self.limit {
@@ -365,18 +374,29 @@ impl Recorder {
         for k in 0..n {
             let at = (begin + k) % size;
             let (a, b) = (self.pre_l[at], self.pre_r[at]);
-            self.append(&[a], &[b]);
+            let _ = self.append(&[a], &[b]);
         }
         self.pre_roll = n;
         self.state = RecState::Recording;
     }
 
-    fn append(&mut self, l: &[f32], r: &[f32]) {
+    /// Room for `n` more frames on both channels, without aborting when memory runs out.
+    fn room(&mut self, n: usize) -> bool {
+        let grow = |v: &mut Vec<f32>| v.try_reserve(n).or_else(|_| v.try_reserve_exact(n)).is_ok();
+        grow(&mut self.l) && grow(&mut self.r)
+    }
+
+    /// False when there was no memory for the frames; nothing is appended then.
+    fn append(&mut self, l: &[f32], r: &[f32]) -> bool {
+        if !self.room(l.len()) {
+            return false;
+        }
         for (&a, &b) in l.iter().zip(r) {
             self.peak = self.peak.max(a.abs()).max(b.abs());
         }
         self.l.extend_from_slice(l);
         self.r.extend_from_slice(r);
+        true
     }
 
     fn end(&mut self, reason: StopReason) -> bool {
@@ -488,6 +508,25 @@ mod tests {
     use super::*;
 
     const SR: u32 = 48_000;
+
+    #[test]
+    fn a_take_that_cannot_grow_ends_with_what_it_has() {
+        let mut rec = Recorder::new(SR, cfg(THRESHOLD_MIN_DB, 1.0, 0.0));
+        assert!(rec.start());
+        rec.push(&[0.5; 100], &[0.5; 100]);
+        assert!(
+            !rec.room(usize::MAX / 2),
+            "no room is an answer, not an abort"
+        );
+        rec.finish(StopReason::Memory);
+        match rec.take_finished() {
+            Some(Finished::Take(t)) => {
+                assert_eq!(t.reason, StopReason::Memory);
+                assert_eq!(t.l.len(), 100);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 
     fn cfg(threshold_db: f64, max_seconds: f64, pre: f64) -> RecConfig {
         RecConfig {

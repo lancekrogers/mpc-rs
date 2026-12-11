@@ -53,7 +53,10 @@ fn without_a_project_folder_nothing_is_written() {
         "{}",
         r.status()
     );
-    assert!(r.view().badges.is_empty());
+    assert_eq!(
+        r.view().badges,
+        vec!["not saved: no project folder".to_string()]
+    );
 }
 
 #[test]

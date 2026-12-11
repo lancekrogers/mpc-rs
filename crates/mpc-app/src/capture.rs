@@ -173,17 +173,13 @@ impl Sampling {
         self.lock().probe_line()
     }
 
-    /// Long takes: written into `samples` as they record, up to the length limit; None
-    /// keeps them in memory (no project folder to write).
+    /// Takes up to the length limit: written into `samples` as they record, or, with None (no
+    /// project folder to write), kept in memory until memory runs out.
     pub fn set_take_dir(&mut self, samples: Option<&Path>) -> Result<(), CaptureError> {
         let mut c = self.lock();
         c.set_take_dir(samples, "rec")?;
         let mut config = c.config();
-        config.max_seconds = if samples.is_some() {
-            MAX_SAMPLE_SECONDS
-        } else {
-            RecConfig::default().max_seconds
-        };
+        config.max_seconds = MAX_SAMPLE_SECONDS;
         c.set_config(config);
         Ok(())
     }
@@ -363,8 +359,10 @@ fn describe(take: &Take) -> String {
     if take.xruns > 0 {
         s.push_str(&format!(" · {} device glitches", take.xruns));
     }
-    if take.reason == StopReason::DeviceLost {
-        s.push_str(" · input lost");
+    match take.reason {
+        StopReason::DeviceLost => s.push_str(" · input lost"),
+        StopReason::Memory => s.push_str(" · memory ran out, the take ends there"),
+        StopReason::Manual | StopReason::Length => {}
     }
     s
 }

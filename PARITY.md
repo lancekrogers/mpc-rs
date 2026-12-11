@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 163 | 23 | 33 |
+| done | 163 | 24 | 33 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
-| approximated | 20 | 21 | 13 |
+| approximated | 20 | 20 | 13 |
 | missing | 8 | 5 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -229,7 +229,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | R21 | p.37, 57 | Sample Record K1-K3 and B1 follow Input Config's Source, Monitor, Rec Length and Threshold (one set of settings) | **approximated** | panel `engine::record` (main) | none | one set of settings serves Sample Record and Input Config (K1 source, K3 threshold, B1 monitor); Rec Length has only Free; only the channels are kept in the project; no model test compares the two screens |
 | R22 | p.17, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **missing** | — | none | nothing mutes the output while sampling; the Sample Record screen's speaker icon follows the Monitor setting (crossed out when Off) |
 | R23 | p.65 | Takes are 24-bit 44.1 kHz | **done** | mpc-core `take::TAKE_RATE`, `wav24` (main) | test `wav24_matches_term_mpc_bytes_and_reads_back` | panel takes are written this way (R7) |
-| R24 | p.65 | Up to 20 minutes per sample | **approximated** | mpc-core `limits`, `take_stream`; app `capture` (main) | tests `a_long_take_goes_to_disk_as_it_records_and_matches_the_in_memory_bytes`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad`, `a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens` | with a project folder a take is written to `samples/` as it records, up to 20 minutes, and a take cut short by a crash is recovered on open; without a folder a take stays in memory and stops at 30 s |
+| R24 | p.65 | Up to 20 minutes per sample | **done** | mpc-core `limits`, `record`, `take_stream`; app `capture` (main) | tests `a_long_take_goes_to_disk_as_it_records_and_matches_the_in_memory_bytes`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad`, `a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens`, `without_a_project_the_status_line_says_nothing_is_saved_and_takes_run_to_20_minutes`, `a_take_that_cannot_grow_ends_with_what_it_has` | with a project folder a take is written to `samples/` as it records, up to 20 minutes, and a take cut short by a crash is recovered on open; without a folder a take stays in memory, also up to 20 minutes, and ends with what it has if memory runs out; the status line then shows `not saved: no project folder` |
 | R25 | p.65 | Knob FX on external inputs in real time (input effects route) | **missing** | — | none | monitoring bypasses every effect |
 
 ### Sequence Mode and recording
