@@ -27,6 +27,8 @@ const RESAMPLE_SOURCE: &str = "resample";
 
 /// The app setting that keeps the chosen input's id; its label goes in `record.source`.
 pub const INPUT_ID_KEY: &str = "inputId";
+/// REC GAIN in dB, kept with the project's app settings.
+pub const REC_GAIN_KEY: &str = "recGainDb";
 
 /// `--input list`: one line per input, `[index] label  id`, the default marked.
 pub fn list_inputs(host: &dyn InputHost) -> Result<String, CaptureError> {
@@ -159,6 +161,10 @@ impl Sampling {
 
     pub fn state(&self) -> RecState {
         self.lock().state()
+    }
+
+    pub fn set_gain_db(&self, db: f64) {
+        self.lock().set_gain_db(db);
     }
 
     /// The take so far, one peak per `record::ENVELOPE_STEP` frames.

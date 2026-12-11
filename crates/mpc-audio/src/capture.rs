@@ -116,6 +116,8 @@ pub struct Capture {
     listening: bool,
     recall: Option<RecallRing>,
     channels: InputChannels,
+    /// REC GAIN: the input is scaled by this before the meter, recorder and monitor.
+    gain: f32,
 }
 
 impl Capture {
@@ -130,6 +132,7 @@ impl Capture {
             target_pad: 0,
             take_pad: 0,
             monitor: false,
+            gain: 1.0,
             link: None,
             finished: VecDeque::new(),
             scratch_l: Vec::new(),
@@ -229,6 +232,11 @@ impl Capture {
 
     pub fn state(&self) -> RecState {
         self.recorder.state()
+    }
+
+    /// REC GAIN in dB for the input (not Resample).
+    pub fn set_gain_db(&mut self, db: f64) {
+        self.gain = mpc_core::record::db_to_gain(db) as f32;
     }
 
     pub fn envelope(&self) -> &[f32] {
@@ -424,6 +432,11 @@ impl Capture {
             self.scratch_r.clear();
             if let Ok(chunk) = input.rx.read_chunk(n * 2) {
                 deinterleave(chunk, &mut self.scratch_l, &mut self.scratch_r);
+            }
+            if self.gain != 1.0 {
+                for x in self.scratch_l.iter_mut().chain(self.scratch_r.iter_mut()) {
+                    *x *= self.gain;
+                }
             }
             self.meter.push(&self.scratch_l, &self.scratch_r);
             self.recorder.push(&self.scratch_l, &self.scratch_r);

@@ -41,6 +41,8 @@ pub struct RecordUi {
     pub opened_at: Option<f64>,
     /// The last take that could not start, in plain words.
     pub notice: Option<String>,
+    /// The REC GAIN the capture side was last given.
+    pub applied_gain: Option<f64>,
 }
 
 impl Default for RecordUi {
@@ -58,6 +60,7 @@ impl Default for RecordUi {
             chosen: None,
             opened_at: None,
             notice: None,
+            applied_gain: None,
         }
     }
 }
@@ -157,6 +160,13 @@ pub fn tick(m: &mut EngineModel) {
 
 /// Recall's ring is on exactly while a sampling screen is open, or Settings tests the input.
 pub fn follow_listening(m: &mut EngineModel) {
+    let gain = rec_gain_db(m);
+    if m.ui.record.applied_gain != Some(gain)
+        && let Some(s) = &m.sampling
+    {
+        s.set_gain_db(gain);
+        m.ui.record.applied_gain = Some(gain);
+    }
     let want = m.sampling.is_some()
         && (matches!(
             m.screen,
@@ -168,6 +178,33 @@ pub fn follow_listening(m: &mut EngineModel) {
             m.say(format!("Recall is not listening: {e}"));
         }
     }
+}
+
+pub const REC_GAIN_RANGE: (f64, f64) = (-24.0, 24.0);
+
+/// REC GAIN in dB, from the project's app settings (0 when unset).
+pub fn rec_gain_db(m: &EngineModel) -> f64 {
+    m.session
+        .project
+        .app
+        .as_ref()
+        .and_then(|a| a.get(crate::capture::REC_GAIN_KEY))
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0)
+        .clamp(REC_GAIN_RANGE.0, REC_GAIN_RANGE.1)
+}
+
+/// REC GAIN up or down a dB.
+pub fn rec_gain_step(m: &mut EngineModel, dir: i32) {
+    let db = (rec_gain_db(m) + dir as f64).clamp(REC_GAIN_RANGE.0, REC_GAIN_RANGE.1);
+    m.session
+        .project
+        .app
+        .get_or_insert_with(Default::default)
+        .insert(crate::capture::REC_GAIN_KEY.into(), db.into());
+    m.session.dirty = true;
+    follow_listening(m);
+    m.say(format!("REC GAIN {db:+.0} dB"));
 }
 
 /// The input level while sampling, in place of the output meters.

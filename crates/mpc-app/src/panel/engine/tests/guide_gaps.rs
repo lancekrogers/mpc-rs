@@ -507,3 +507,52 @@ fn reset_factory_settings_asks_then_restores_midi_and_takeover() {
     assert!(r.m.session.dirty);
     assert_eq!(r.tab(0), "BACK");
 }
+
+#[test]
+fn rec_gain_in_settings_scales_the_input_before_the_meter_and_the_take() {
+    let (host, ctl) = mpc_audio::fake::FakeInputs::new(&["In"], Some("In"), 48_000, 2);
+    let mut sampling =
+        crate::capture::Sampling::new(Box::new(host), mpc_core::record::RecConfig::default());
+    sampling.select(&mpc_audio::InputSpec::Index(0)).unwrap();
+    let mut r = Rig::bundled();
+    r.m = r.m.with_sampling(sampling);
+    let level = |r: &mut Rig| {
+        r.m.ui.record.peak = 0.0;
+        let tone: Vec<f32> = (0..4_800 * 2)
+            .map(|i| 0.2 * ((i / 2) as f32 * 0.05).sin())
+            .collect();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while r.m.ui.record.peak < 0.05 && std::time::Instant::now() < until {
+            for b in tone.chunks(960) {
+                ctl.feed(b);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            r.run(0.01);
+        }
+        r.m.ui.record.peak
+    };
+    r.tap("samplerecord");
+    let plain = level(&mut r);
+    assert!((plain - 0.2).abs() < 0.03, "{plain}");
+
+    r.tap("inputpick");
+    let rows = super::settings::rows(&r.m);
+    let at = rows.iter().position(|(l, _)| l == "Rec Gain").unwrap();
+    assert_eq!(rows[at].1, "+0 dB");
+    r.m.ui.settings.at = 0;
+    r.turn("encoder", at as i32);
+    for _ in 0..6 {
+        r.tap("plus");
+    }
+    assert!(r.status().contains("REC GAIN +6 dB"), "{}", r.status());
+    assert_eq!(super::settings::rows(&r.m)[at].1, "+6 dB");
+    r.tap("samplerecord");
+    let louder = level(&mut r);
+    assert!((louder / plain - 2.0).abs() < 0.15, "{plain} -> {louder}");
+    assert_eq!(
+        r.m.session.project.app.as_ref().unwrap()[crate::capture::REC_GAIN_KEY],
+        6.0,
+        "kept with the project"
+    );
+    r.tap("stop");
+}

@@ -30,8 +30,8 @@ One status per row. When a row has both an engine part and a panel control that 
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 0 | 0 | 0 |
-| approximated | 19 | 18 | 12 |
-| missing | 6 | 4 | 1 |
+| approximated | 19 | 18 | 13 |
+| missing | 6 | 4 | 0 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
 
@@ -43,7 +43,7 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | F1 | 1 | POWER | power on/off | — | **approximated** | window close; panel QUIT (main) | quitting saves an open project folder without asking (test `changes_save_by_themselves_and_quitting_saves`); the app reopens at its last state only when started with the same `--project` (J22) |
 | F2 | 2 | USB-C | power, audio/MIDI, files | — | **approximated** | OS audio and MIDI devices, files on disk | audio through cpal; MIDI in and out through midir, or the app's own virtual ports when MIDI Port is USB (macOS and Linux, from the next launch); no USB device mode, no power or charging (H2-H4) |
-| F3 | 3 | REC GAIN | analogue input level of the rear inputs | — | **missing** | — | no input gain stage, analogue or digital |
+| F3 | 3 | REC GAIN | analogue input level of the rear inputs | — | **approximated** | mpc-audio `capture`; panel `engine::settings`, `engine::record` (main) | a digital trim, -24 to +24 dB on the Settings page (Rec Gain), applied to the input before the meter, threshold, take and monitor, and kept with the project (test `rec_gain_in_settings_scales_the_input_before_the_meter_and_the_take`); it cannot raise an input that clips before it reaches the app |
 | F4 | 4 | AUDIO IN | line/mic input | — | **approximated** | mpc-audio `input`, `input_list`; panel Settings and Sample Record (main) | the computer's input devices, chosen on the Settings page (SETTINGS button, Input Config B2, MIDI Config B3) or with `--input`, and kept in the project by the host's device id with its label as a fallback (tests `equal_labels_resolve_to_the_device_picked_by_id_and_the_next_take_uses_it`, `the_laptop_listing_offers_the_system_default_and_the_codec_only`); on Linux the list is the system default plus hardware capture devices; K1 Source picks a stereo pair, one channel or Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`) |
 | F5 | 5 | AUDIO OUT | output | — | **approximated** | mpc-audio `output` (main) | plays through the default output device only; no output picker; heard on one Linux laptop |
 | F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **approximated** | mpc-audio `midi`, `midi_out`; app `midi_link` (main) | MIDI IN plays pads and drives the MIDI Config rows (M rows); MIDI OUT sends pad notes (live and sequenced) and MIDI clock or time code (test `pad_midi_out_sends_live_hits_on_the_out_channel`); SYNC OUT's 5 V pulse needs hardware (M10); PHONES is the computer's output; folders stand in for the card |

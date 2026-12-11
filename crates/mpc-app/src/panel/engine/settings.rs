@@ -30,6 +30,7 @@ enum Row {
     Channels,
     Test,
     Monitor,
+    Gain,
     Output,
     Touch,
     Params,
@@ -39,11 +40,12 @@ enum Row {
     MidiOut,
 }
 
-const ROWS: [Row; 11] = [
+const ROWS: [Row; 12] = [
     Row::Input,
     Row::Channels,
     Row::Test,
     Row::Monitor,
+    Row::Gain,
     Row::Output,
     Row::Touch,
     Row::Params,
@@ -176,6 +178,10 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
                 "Monitor".into(),
                 record::monitor_name(m.ui.record.monitor).into(),
             ),
+            Row::Gain => (
+                "Rec Gain".into(),
+                format!("{:+.0} dB", record::rec_gain_db(m)),
+            ),
             Row::Output => ("Audio Output".into(), output_text(m)),
             Row::Touch => ("Touch".into(), touch_text(m)),
             Row::Params => ("Param Takeover".into(), t.params.label().into()),
@@ -299,6 +305,7 @@ fn change(m: &mut EngineModel, dir: i32) {
         }
         Row::Test => set_testing(m, dir > 0),
         Row::Monitor => record::monitor_step(m, dir),
+        Row::Gain => record::rec_gain_step(m, dir),
         Row::Output => m.say("the output is the system's default output device"),
         Row::Touch => reset_touch(m),
         Row::Params | Row::KnobFx | Row::Fader => {
