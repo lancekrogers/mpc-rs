@@ -106,6 +106,7 @@ pub fn render(
     p.count_in = false;
     p.main_volume = 1.0;
     let mut player = Player::new(kit, &p, rate);
+    player.install_fx(&p);
     match opts.source {
         Source::Song { from } => player.play_song(from, true),
         Source::Sequence(i) => player.play(Some(i), false, true),

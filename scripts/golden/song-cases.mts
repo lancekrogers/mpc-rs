@@ -284,6 +284,32 @@ export const CASES: SongCase[] = [
     exportName: "loud",
   },
   {
+    name: "exp_song_fx",
+    kind: "export",
+    pads: KIT,
+    project: {
+      ...SHORT,
+      song: [0, 1, 0],
+      knobFx: { on: true, bypass: false, type: "Pumper", pads: Array.from({ length: 128 }, (_, i) => i === 1 || i === 2) },
+      compressor: { bypass: false, color: true, amount: 0.6 },
+    },
+    sequences: KIT_PARTS,
+    exportName: "fx",
+  },
+  {
+    name: "off_song_fx_tail",
+    kind: "render",
+    pads: PADS,
+    project: {
+      ...SHORT,
+      song: [2, 0],
+      knobFx: { on: true, bypass: false, type: "Tape Delay", pads: Array.from({ length: 128 }, () => true) },
+      flexBeat: { mode: "loop", quantize: true, mix: 1 },
+    },
+    sequences: PARTS,
+    render: { song: true, tailSeconds: 2 },
+  },
+  {
     name: "exp_song_empty",
     kind: "export",
     pads: KIT,

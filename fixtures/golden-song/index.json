@@ -149,6 +149,20 @@
    "events": 0
   },
   {
+   "name": "exp_song_fx",
+   "kind": "export",
+   "frames": 58527,
+   "peak": 0.993906,
+   "events": 0
+  },
+  {
+   "name": "off_song_fx_tail",
+   "kind": "render",
+   "frames": 64061,
+   "peak": 0.552393,
+   "events": 0
+  },
+  {
    "name": "exp_song_empty",
    "kind": "export",
    "frames": 0,
