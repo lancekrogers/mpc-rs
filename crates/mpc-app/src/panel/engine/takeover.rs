@@ -39,11 +39,13 @@ const KNOBS: [Control; 3] = [Control::K1, Control::K2, Control::K3];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum From {
     Panel,
+    Midi,
 }
 
 fn takeovers(m: &mut EngineModel, from: From) -> &mut Takeovers {
     match from {
         From::Panel => &mut m.ui.takeover.panel,
+        From::Midi => &mut m.ui.takeover.midi,
     }
 }
 

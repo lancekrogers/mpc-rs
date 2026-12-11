@@ -172,7 +172,7 @@ fn entries(m: &EngineModel) -> Vec<Entry> {
     if let Ok(read) = std::fs::read_dir(dir.join("samples")) {
         let mut files: Vec<PathBuf> = read
             .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav")))
+            .filter(|p| mpc_core::import::is_audio_file(p))
             .filter(|p| {
                 let name = p.file_name().unwrap_or_default().to_string_lossy();
                 !known.contains(&format!("./samples/{name}").as_str())
@@ -206,6 +206,7 @@ fn load(m: &mut EngineModel, e: &Entry) {
             m.flush();
             m.say(format!("{id} on pad {}", m.pad_label(pad)));
         }
+        Entry::File(path) if !is_wav(path) => import(m, pad, path),
         Entry::File(path) => {
             let sample = match std::fs::File::open(path)
                 .map_err(|e| e.to_string())
@@ -237,6 +238,36 @@ fn load(m: &mut EngineModel, e: &Entry) {
             m.flush();
             m.say(format!("{id} loaded on pad {}", m.pad_label(pad)));
         }
+    }
+}
+
+fn is_wav(path: &std::path::Path) -> bool {
+    path.extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("wav"))
+}
+
+/// AIFF, FLAC, Ogg Vorbis or MP3: decoded, stored beside it as a WAV, put on the pad.
+fn import(m: &mut EngineModel, pad: usize, path: &std::path::Path) {
+    let Some(dir) = m.session.dir.clone() else {
+        return;
+    };
+    let opts = mpc_core::import::ImportOptions::default();
+    match mpc_core::import::import_file(&dir, &mut m.session.project, pad, path, &opts) {
+        Ok(done) => {
+            let idx = mpc_core::take::place_on_kit(&mut m.kit, pad, done.sample, &done.id);
+            let mut params = m.session.project.pads[pad].params.clone();
+            params.sample = Some(idx);
+            m.kit.pads[pad] = params;
+            m.session.dirty = true;
+            m.flush();
+            m.say(format!(
+                "{} imported on pad {} as {}",
+                done.source.format.name(),
+                m.pad_label(pad),
+                done.library_path
+            ));
+        }
+        Err(e) => m.say(format!("not imported: {e}")),
     }
 }
 

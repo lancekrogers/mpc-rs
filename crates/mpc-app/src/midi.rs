@@ -11,7 +11,9 @@ pub const USAGE: &str =
                      `list` prints the ports, `off` (the default) opens none
   --midi-channel <n> 1-16, or `all` (default)
   --midi-note <n>    note of pad 1, pads 2-16 follow (default 36)
-  --midi-velocity <curve>  linear (default), soft, hard, or full (every hit at 127)";
+  --midi-velocity <curve>  linear (default), soft, hard, or full (every hit at 127)
+  --midi-out <port>  send pad notes, Thru and clock to a MIDI output (MIDI Config sets
+                     what is sent; MIDI Port USB uses the app's own ports instead)";
 
 const PORT_CHARS: usize = 28;
 
@@ -27,6 +29,7 @@ pub enum Port {
 pub struct MidiArgs {
     pub port: Port,
     pub map: MidiMap,
+    pub out: Option<String>,
 }
 
 fn value(it: &mut impl Iterator<Item = String>, flag: &str, what: &str) -> Result<String, String> {
@@ -68,6 +71,7 @@ pub fn split_args(
                     _ => return Err(format!("--midi-note: not a note from 0 to 112: {v}")),
                 }
             }
+            "--midi-out" => out.out = Some(value(&mut it, "--midi-out", "a port name")?),
             "--midi-velocity" => {
                 let v = value(&mut it, "--midi-velocity", "a curve")?;
                 out.map.full_level = v == "full";
@@ -100,6 +104,39 @@ pub fn print_ports() -> ExitCode {
             eprintln!("midi: {e}");
             ExitCode::from(1)
         }
+    }
+}
+
+impl Midi {
+    /// The panel's MIDI: the input through MIDI Config's rows, the output and the clock.
+    pub fn start_linked(
+        args: &MidiArgs,
+        audio: &mut Audio,
+        settings: mpc_core::midi_sync::MidiSettings,
+        clock: Option<mpc_audio::ClockFeed>,
+    ) -> (Midi, crate::midi_link::MidiLink) {
+        let spec = match &args.port {
+            Port::Named(spec) => Some(spec.as_str()),
+            _ => None,
+        };
+        let sender = match audio {
+            Audio::Running { controller, .. } => controller.take_sender(),
+            _ => None,
+        };
+        let (link, input) = crate::midi_link::MidiLink::start(
+            settings,
+            spec,
+            args.out.as_deref(),
+            args.map.clone(),
+            sender,
+            clock,
+        );
+        let midi = match input {
+            Some(input) => Midi::On { input, seen: 0 },
+            None if spec.is_some() => Midi::Off("no audio"),
+            None => Midi::Off(""),
+        };
+        (midi, link)
     }
 }
 

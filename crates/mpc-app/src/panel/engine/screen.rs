@@ -105,6 +105,7 @@ pub struct UiState {
     pub name: super::name::NameUi,
     pub takeover: super::takeover::TakeoverUi,
     pub midi_config: super::midi_config::MidiConfigUi,
+    pub midi_in: super::midi_in::MidiInUi,
 }
 
 #[allow(unused_variables)]

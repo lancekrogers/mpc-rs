@@ -138,7 +138,7 @@ fn midi_config_sets_the_takeover_modes_and_the_project_keeps_them() {
     use mpc_core::control::{TakeoverMode, TakeoverModes};
     let mut r = Rig::bundled();
     r.shift_pad(7);
-    r.turn("encoder", 1);
+    r.turn("encoder", 10);
     r.tap("minus");
     assert_eq!(r.m.ui.takeover.panel.modes.params, TakeoverMode::Pickup);
     r.turn("encoder", 2);

@@ -1,7 +1,11 @@
 //! MIDI Configuration (SHIFT+PAD 8): one row per setting. The ENCODER picks a row, -/+ or
-//! K1 changes it, B1 goes back.
+//! K1 changes it, B1 goes back. The MIDI rows are kept in the project's app settings.
 
 use mpc_core::control::{TakeoverMode, TakeoverModes};
+use mpc_core::midi_sync::MidiSettings;
+use serde_json::Value;
+
+use crate::midi_link::SETTINGS_KEY;
 
 use super::EngineModel;
 use super::screen::{Button, Knob, Screen};
@@ -14,12 +18,80 @@ pub struct MidiConfigUi {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
     Port,
+    Midi(&'static str, &'static [&'static str]),
     Params,
     KnobFx,
     Fader,
 }
 
-const ROWS: [Row; 4] = [Row::Port, Row::Params, Row::KnobFx, Row::Fader];
+const CHANNELS: [&str; 16] = [
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+];
+const IN_CHANNELS: [&str; 17] = [
+    "All", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+];
+const SYNC: [&str; 3] = ["Off", "Midi Clock", "MTC"];
+const ON_OFF: [&str; 2] = ["Off", "On"];
+
+const ROWS: [Row; 13] = [
+    Row::Port,
+    Row::Midi("MIDI Port", &["External", "USB"]),
+    Row::Midi("MIDI In Channel", &IN_CHANNELS),
+    Row::Midi("MIDI Out Channel", &CHANNELS),
+    Row::Midi("Pad MIDI In", &ON_OFF),
+    Row::Midi("Pad MIDI Out", &["Never", "Always", "Empty"]),
+    Row::Midi("MIDI Sync In", &SYNC),
+    Row::Midi("MIDI Sync Out", &SYNC),
+    Row::Midi("MIDI Thru", &ON_OFF),
+    Row::Midi("Receive Program Change", &["Off", "Sequence"]),
+    Row::Params,
+    Row::KnobFx,
+    Row::Fader,
+];
+
+/// The MIDI rows as saved in the project.
+pub fn settings(m: &EngineModel) -> MidiSettings {
+    m.session
+        .project
+        .app
+        .as_ref()
+        .map_or_else(MidiSettings::default, |a| {
+            MidiSettings::from_settings(a, SETTINGS_KEY)
+        })
+}
+
+fn midi_value(m: &EngineModel, name: &str) -> String {
+    settings(m).to_json()[name]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn change_midi(m: &mut EngineModel, name: &str, values: &[&str], dir: i32) {
+    let now = midi_value(m, name);
+    let i = values.iter().position(|&v| v == now).unwrap_or(0) as i32;
+    let next = values[(i + dir).clamp(0, values.len() as i32 - 1) as usize];
+    let mut json = settings(m).to_json();
+    json[name] = Value::from(next);
+    let s = MidiSettings::from_json(&json);
+    m.session
+        .project
+        .app
+        .get_or_insert_with(Default::default)
+        .insert(SETTINGS_KEY.into(), s.to_json());
+    m.session.dirty = true;
+    if let Some(link) = m.link.as_mut() {
+        link.apply(s);
+    }
+    let note = match (name, next) {
+        (_, "MTC") => " (MTC is not built; treated as Off)",
+        ("MIDI Port", _) => " (opens the ports at the next launch)",
+        ("Pad MIDI Out", _) => " (live pad hits; sequenced notes do not send)",
+        _ if m.link.is_none() => " (saved; MIDI is not running)",
+        _ => "",
+    };
+    m.say(format!("{name}: {next}{note}"));
+}
 
 fn modes(m: &EngineModel) -> TakeoverModes {
     m.ui.takeover.panel.modes
@@ -36,7 +108,14 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
     let t = modes(m);
     ROWS.iter()
         .map(|r| match r {
-            Row::Port => ("MIDI In".into(), m.midi.probe_line()),
+            Row::Port => {
+                let mut line = m.midi.probe_line();
+                if m.link.as_ref().is_some_and(|l| l.following()) {
+                    line.push_str("  following clock");
+                }
+                ("MIDI In".into(), line)
+            }
+            Row::Midi(name, _) => (name.to_string(), midi_value(m, name)),
             Row::Params => ("Param Takeover".into(), t.params.label().into()),
             Row::KnobFx => ("Knob FX Takeover".into(), t.knob_fx.label().into()),
             Row::Fader => ("Fader Takeover".into(), t.fader.label().into()),
@@ -55,6 +134,7 @@ fn change(m: &mut EngineModel, dir: i32) {
             m.say("the MIDI input is chosen at launch (--midi <port>)");
             return;
         }
+        Row::Midi(name, values) => return change_midi(m, name, values, dir),
         Row::Params => {
             t.params = cycle(t.params, dir);
             ("Param Takeover", t.params)
@@ -84,6 +164,12 @@ impl Screen for MidiConfigScreen {
         let t = modes(m);
         let mode = match ROWS[selected(m)] {
             Row::Port => return None,
+            Row::Midi(name, values) => {
+                let v = midi_value(m, name);
+                let i = values.iter().position(|&x| x == v).unwrap_or(0);
+                let at = i as f64 / (values.len() - 1).max(1) as f64;
+                return (k == 0).then(|| Knob::new(name.to_uppercase(), v, at));
+            }
             Row::Params => t.params,
             Row::KnobFx => t.knob_fx,
             Row::Fader => t.fader,

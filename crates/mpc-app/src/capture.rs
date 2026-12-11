@@ -2,17 +2,23 @@
 //! drain thread, and finished takes stored on their pad.
 #![allow(dead_code, reason = "the API the sample screens call; no screen yet")]
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use mpc_audio::WrittenTake;
 use mpc_audio::{
     Capture, CaptureError, CaptureStatus, InputHost, InputSpec, OutputTap, PumpThread, Source,
     spawn_pump,
 };
 use mpc_core::Kit;
 use mpc_core::export::resample_to_pad;
+use mpc_core::limits::MAX_SAMPLE_SECONDS;
 use mpc_core::project::{self, Project};
 use mpc_core::record::{Finished, MeterReading, RecConfig, RecState, StopReason, Take};
+use mpc_core::record_source::InputChannels;
+use mpc_core::take::TAKE_RATE;
 use mpc_core::take::{pad_name, place_on_kit, store_take, take_wav};
+use mpc_core::take_stream::{adopt, recover};
 
 use crate::session::Session;
 
@@ -105,6 +111,10 @@ impl Sampling {
         self.lock().set_source(source)
     }
 
+    pub fn config(&self) -> RecConfig {
+        self.lock().config()
+    }
+
     pub fn set_config(&mut self, config: RecConfig) -> bool {
         self.lock().set_config(config)
     }
@@ -153,9 +163,59 @@ impl Sampling {
         self.lock().probe_line()
     }
 
+    /// Long takes: written into `samples` as they record, up to the length limit; None
+    /// keeps them in memory (no project folder to write).
+    pub fn set_take_dir(&mut self, samples: Option<&Path>) -> Result<(), CaptureError> {
+        let mut c = self.lock();
+        c.set_take_dir(samples, "rec")?;
+        let mut config = c.config();
+        config.max_seconds = if samples.is_some() {
+            MAX_SAMPLE_SECONDS
+        } else {
+            RecConfig::default().max_seconds
+        };
+        c.set_config(config);
+        Ok(())
+    }
+
+    /// Recall's ring: on only while a sampling screen is open.
+    pub fn set_listening(&mut self, on: bool) -> Result<(), CaptureError> {
+        if on {
+            self.running().set_listening(true)
+        } else {
+            self.lock().set_listening(false)
+        }
+    }
+
+    pub fn listening(&self) -> bool {
+        self.lock().listening()
+    }
+
+    /// The last 25 s of the source, if anything was heard.
+    pub fn recall(&mut self) -> Option<Take> {
+        self.lock().recall()
+    }
+
+    pub fn set_channels(&mut self, channels: InputChannels) -> Result<(), CaptureError> {
+        self.lock().set_channels(channels)
+    }
+
+    pub fn channels(&self) -> InputChannels {
+        self.lock().channels()
+    }
+
+    pub fn source(&self) -> Source {
+        self.lock().source()
+    }
+
     /// Stores every finished take on its pad; returns one message per result.
     pub fn collect(&mut self, session: &mut Session, kit: &mut Kit) -> Vec<String> {
         let mut out = Vec::new();
+        loop {
+            let next = self.lock().take_written();
+            let Some(w) = next else { break };
+            out.push(adopt_written(session, kit, &w));
+        }
         loop {
             let next = self.lock().take_finished();
             let Some((pad, f)) = next else { break };
@@ -211,6 +271,44 @@ pub fn store(
                 "recorded → pad {name} · {note} · not written (no project folder it may write)"
             ))
         }
+    }
+}
+
+/// A take written to disk while it recorded, put on its pad.
+fn adopt_written(session: &mut Session, kit: &mut Kit, w: &WrittenTake) -> String {
+    let name = pad_name(w.pad);
+    let path = match &w.result {
+        Ok(p) => p,
+        Err(e) => return format!("take on pad {name} not written: {e}"),
+    };
+    match adopt(&mut session.project, w.pad, path) {
+        Ok(stored) => {
+            let seconds = w.frames as f64 / TAKE_RATE as f64;
+            place_on_kit(kit, w.pad, stored.sample, &stored.id);
+            session.dirty = true;
+            format!(
+                "recorded → pad {name} · {seconds:.2}s · {}",
+                stored.library_path
+            )
+        }
+        Err(e) => format!("take on pad {name} not read back: {e}"),
+    }
+}
+
+/// Takes a crash left half written in `samples/`, made into WAVs; one line per file.
+pub fn recover_takes(samples: &Path) -> Vec<String> {
+    match recover(samples) {
+        Ok(found) => found
+            .iter()
+            .map(|r| {
+                let file = r.path.file_name().unwrap_or_default().to_string_lossy();
+                format!(
+                    "recovered an unfinished take: samples/{file} ({:.1}s)",
+                    r.frames as f64 / TAKE_RATE as f64
+                )
+            })
+            .collect(),
+        Err(e) => vec![format!("unfinished takes not recovered: {e}")],
     }
 }
 

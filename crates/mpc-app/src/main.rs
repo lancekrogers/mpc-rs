@@ -7,6 +7,7 @@ mod kit;
 mod layout;
 mod live;
 mod midi;
+mod midi_link;
 mod panel;
 mod session;
 mod touch;
@@ -16,7 +17,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use app::{Audio, PadApp};
-use mpc_audio::{CpalInputs, OutputOptions, start_output_tapped};
+use mpc_audio::{CpalInputs, OutputOptions, clock_pair, start_output_prepared};
 use mpc_core::record::RecConfig;
 use session::Session;
 
@@ -165,13 +166,29 @@ fn main() -> ExitCode {
             Err(e) => eprintln!("input: {e}; nothing opened"),
         }
     }
-    let mut audio = match start_output_tapped(
+    let midi_settings = mpc_core::midi_sync::MidiSettings::from_settings(
+        &session.project.app.clone().unwrap_or_default(),
+        midi_link::SETTINGS_KEY,
+    );
+    let mut tap = sampling.tap_maker();
+    let mut clock = None;
+    let panel = !args.grid;
+    let mut audio = match start_output_prepared(
         kit.clone(),
         &session.project,
         &OutputOptions {
             buffer_frames: args.buffer,
         },
-        &mut sampling.tap_maker(),
+        &mut |rate, engine| {
+            if let Some(t) = tap(rate) {
+                engine.set_tap(t);
+            }
+            if panel {
+                let (out, feed) = clock_pair(rate);
+                engine.set_clock_out(out);
+                clock = Some(feed);
+            }
+        },
     ) {
         Ok((controller, output)) => Audio::Running {
             controller,
@@ -182,17 +199,20 @@ fn main() -> ExitCode {
             Audio::Failed(e.to_string())
         }
     };
-    let midi = midi::Midi::start(&midi_args, &mut audio);
-    if !args.grid {
+    if panel {
+        let (midi, link) =
+            midi::Midi::start_linked(&midi_args, &mut audio, midi_settings, clock.take());
         let rate = match &audio {
             Audio::Running { output, .. } => output.info.sample_rate,
             _ => 44_100,
         };
         let model = panel::EngineModel::new(session, kit, audio, rate)
             .with_sampling(sampling)
-            .with_midi(midi);
+            .with_midi(midi)
+            .with_link(link);
         return panel::run(model, args.fullscreen, panel::EngineModel::closing);
     }
+    let midi = midi::Midi::start(&midi_args, &mut audio);
     let mut app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
     app.midi = midi;
     app.sampling = Some(sampling);

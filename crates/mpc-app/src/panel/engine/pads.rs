@@ -55,6 +55,8 @@ impl EngineModel {
                     .deck
                     .pad(PadAction::Release { pad }, &t, &mut self.session);
                 self.send(cmds);
+                let has = self.sample_name(pad).is_some();
+                self.pad_out(pad, None, has);
             }
             Role::Screen(id) => screen::get(id).pad_up(self, pad),
             Role::Nothing => {}
@@ -110,6 +112,20 @@ impl EngineModel {
     }
 
     /// A live hit of `pad`, as the transport bar's pads play.
+    /// Pad MIDI Out: the pad's note on the MIDI Out Channel, when the setting lets it send.
+    fn pad_out(&self, pad: usize, velocity: Option<u8>, has_sample: bool) {
+        let Some(link) = &self.link else {
+            return;
+        };
+        let Some(note) = link.map.notes.notes_for(pad as u8).next() else {
+            return;
+        };
+        match velocity {
+            Some(v) => link.pad_hit(note, v, has_sample),
+            None => link.pad_release(note, has_sample),
+        }
+    }
+
     pub(super) fn play(&mut self, pad: usize, velocity: u8) -> Role {
         let t = self.t();
         if matches!(self.screen, ScreenId::Sample | ScreenId::Chop) {
@@ -123,6 +139,7 @@ impl EngineModel {
         self.send(cmds);
         self.flash[pad] = self.now;
         let name = self.sample_name(source).map(str::to_string);
+        self.pad_out(pad, Some(velocity), name.is_some());
         let label = self.pad_label(pad);
         if self.controller().is_none() {
             self.say("no audio device: pads make no sound");

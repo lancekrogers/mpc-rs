@@ -4,6 +4,7 @@ mod chop;
 mod expressive;
 mod fx;
 mod menus;
+mod midi;
 mod pads;
 mod project;
 mod record;

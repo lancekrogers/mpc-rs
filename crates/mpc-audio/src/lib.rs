@@ -31,8 +31,8 @@ pub use midi_tee::{
 };
 pub use null::NullBackend;
 pub use output::{
-    AudioError, Output, OutputInfo, OutputOptions, start_output, start_output_tapped,
-    write_converted,
+    AudioError, Output, OutputInfo, OutputOptions, start_output, start_output_prepared,
+    start_output_tapped, write_converted,
 };
 pub use sender::Sender;
 pub use sync::{CLOCK_RING, ClockFeed, ClockMsg, ClockOut, ClockShared, clock_pair};

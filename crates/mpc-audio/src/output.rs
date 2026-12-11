@@ -75,6 +75,21 @@ pub fn start_output_tapped(
     opts: &OutputOptions,
     tap: &mut dyn FnMut(u32) -> Option<Box<dyn OutputTap>>,
 ) -> Result<(Controller, Output), AudioError> {
+    start_output_prepared(kit, project, opts, &mut |rate, engine| {
+        if let Some(t) = tap(rate) {
+            engine.set_tap(t);
+        }
+    })
+}
+
+/// As `start_output_tapped`, with `prepare` given each engine before its stream starts, at
+/// the stream's rate: a tap, the MIDI clock out.
+pub fn start_output_prepared(
+    kit: Kit,
+    project: &Project,
+    opts: &OutputOptions,
+    prepare: &mut dyn FnMut(u32, &mut Engine),
+) -> Result<(Controller, Output), AudioError> {
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or(AudioError::NoDevice)?;
     let device_name = device
@@ -120,9 +135,7 @@ pub fn start_output_tapped(
         let mut player = Player::new(kit.clone(), project, config.sample_rate);
         player.install_fx(project);
         let (controller, mut engine) = engine_pair(player);
-        if let Some(t) = tap(config.sample_rate) {
-            engine.set_tap(t);
-        }
+        prepare(config.sample_rate, &mut engine);
         let status = controller.status().clone();
         match build(&device, &config, format, engine, status) {
             Ok(stream) => {

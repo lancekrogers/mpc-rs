@@ -6,6 +6,7 @@
 use mpc_audio::Source;
 use mpc_core::PADS;
 use mpc_core::record::{RecConfig, RecState, THRESHOLD_MIN_DB};
+use mpc_core::record_source::{GuideSource, InputChannels, OnComputer};
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen, ScreenId};
@@ -29,6 +30,10 @@ pub struct RecordUi {
     pub clipped: bool,
     /// The pad a take is going to.
     pub target: Option<usize>,
+    /// Index into the guide's source list.
+    pub guide: usize,
+    /// Recall's ring is on (a sampling screen is open).
+    pub listening: bool,
 }
 
 impl Default for RecordUi {
@@ -41,6 +46,8 @@ impl Default for RecordUi {
             hold: 0.0,
             clipped: false,
             target: None,
+            guide: 1,
+            listening: false,
         }
     }
 }
@@ -83,6 +90,7 @@ pub fn tick(m: &mut EngineModel) {
     if m.sampling.is_none() {
         return;
     }
+    follow_listening(m);
     let open = matches!(m.screen, ScreenId::Record | ScreenId::InputConfig);
     if (open || busy(m))
         && let Some(s) = m.sampling.as_mut()
@@ -94,6 +102,21 @@ pub fn tick(m: &mut EngineModel) {
     }
     if m.ui.record.monitor == Monitor::Auto {
         apply_monitor(m);
+    }
+}
+
+/// Recall's ring is on exactly while a sampling screen is open.
+pub fn follow_listening(m: &mut EngineModel) {
+    let want = m.sampling.is_some()
+        && matches!(
+            m.screen,
+            ScreenId::Record | ScreenId::InputConfig | ScreenId::Resample
+        );
+    if want != m.ui.record.listening {
+        m.ui.record.listening = want;
+        if let Some(Err(e)) = m.sampling.as_mut().map(|s| s.set_listening(want)) {
+            m.say(format!("Recall is not listening: {e}"));
+        }
     }
 }
 
@@ -112,14 +135,79 @@ fn threshold_text(db: f64) -> String {
 }
 
 fn source_text(m: &EngineModel) -> String {
-    match m.ui.record.source {
-        Source::Resample => "RESAMPLE".into(),
-        Source::Input => m
-            .sampling
-            .as_ref()
-            .and_then(|s| s.status().input)
-            .unwrap_or_else(|| "INPUT".into()),
+    GuideSource::ALL[m.ui.record.guide].label().to_uppercase()
+}
+
+/// The guide's source `at`: what it is on a computer, applied to the input and kept in
+/// the project as `record.channels`.
+fn choose_source(m: &mut EngineModel, at: usize) {
+    let g = GuideSource::ALL[at.min(GuideSource::ALL.len() - 1)];
+    let (source, channels) = match g.on_computer() {
+        OnComputer::NeedsHardware => {
+            m.say(format!(
+                "{}: audio from a USB host needs the hardware; a computer has no such input",
+                g.label()
+            ));
+            return;
+        }
+        OnComputer::Resample => (Source::Resample, None),
+        OnComputer::DefaultInput(ch) | OnComputer::ChosenInput(ch) => (Source::Input, Some(ch)),
+    };
+    let result = m.sampling.as_mut().map(|s| {
+        s.set_source(source)?;
+        if let Some(ch) = channels {
+            s.set_channels(ch)?;
+        }
+        Ok::<(), mpc_audio::CaptureError>(())
+    });
+    if let Some(Err(e)) = result {
+        m.say(format!("source {}: {e}", g.label()));
+        return;
     }
+    m.ui.record.guide = at;
+    m.ui.record.source = source;
+    if let Some(ch) = channels {
+        let record = m
+            .session
+            .project
+            .rest
+            .entry("record")
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = record.as_object_mut() {
+            o.insert("channels".into(), ch.key().into());
+        }
+        m.session.dirty = true;
+    }
+    apply_monitor(m);
+    let input = m
+        .sampling
+        .as_ref()
+        .and_then(|s| s.status().input)
+        .unwrap_or_else(|| "no input".into());
+    m.say(match source {
+        Source::Resample => "source RESAMPLE: the app's own output".to_string(),
+        Source::Input => format!(
+            "source {}: {input}, channel{} {}",
+            g.label(),
+            if matches!(channels, Some(InputChannels::Mono(_))) {
+                ""
+            } else {
+                "s"
+            },
+            channels.map(|c| c.key()).unwrap_or_default()
+        ),
+    });
+}
+
+/// The channels a project asked for, put on the input when sampling starts.
+pub fn saved_channels(m: &EngineModel) -> Option<InputChannels> {
+    m.session
+        .project
+        .rest
+        .get("record")?
+        .get("channels")?
+        .as_str()
+        .and_then(InputChannels::from_key)
 }
 
 fn settings_knob(m: &EngineModel, k: usize) -> Option<Knob> {
@@ -149,31 +237,20 @@ fn turn_setting(m: &mut EngineModel, k: usize, dir: i32) {
     }
     match k {
         0 => {
-            let source = if dir > 0 {
-                Source::Resample
-            } else {
-                Source::Input
-            };
-            m.ui.record.source = source;
-            if let Some(s) = m.sampling.as_mut()
-                && let Err(e) = s.set_source(source)
-            {
-                m.say(format!("source: {e}"));
-                return;
-            }
-            apply_monitor(m);
-            let t = source_text(m);
-            m.say(format!("source {t}"));
+            let n = GuideSource::ALL.len() as i32;
+            let at = (m.ui.record.guide as i32 + dir).clamp(0, n - 1) as usize;
+            choose_source(m, at);
         }
         1 => m.say("Rec Length Seq is not in this app yet: takes run free until stopped"),
         _ => {
             let db = (m.ui.record.threshold_db + dir as f64).clamp(THRESHOLD_MIN_DB, 0.0);
             m.ui.record.threshold_db = db;
             if let Some(s) = m.sampling.as_mut() {
-                s.set_config(RecConfig {
+                let config = RecConfig {
                     threshold_db: db,
-                    ..RecConfig::default()
-                });
+                    ..s.config()
+                };
+                s.set_config(config);
             }
             m.say(format!("threshold {}", threshold_text(db)));
         }
@@ -218,6 +295,63 @@ pub fn sample_record_button(m: &mut EngineModel) {
     m.set_screen(ScreenId::Record);
     if m.sampling.is_none() {
         m.say("SAMPLE RECORD: no input device was opened, nothing can record");
+    }
+}
+
+/// SHIFT+SAMPLE REC: the last 25 s the open sampling screen heard, onto the next free pad
+/// of the bank.
+pub fn recall(m: &mut EngineModel) {
+    if no_input(m) {
+        return;
+    }
+    if !m.ui.record.listening {
+        m.say("RECALL keeps what a sampling screen hears: open SAMPLE RECORD first");
+        return;
+    }
+    let Some(take) = m.sampling.as_mut().and_then(|s| s.recall()) else {
+        m.say("RECALL: nothing heard yet");
+        return;
+    };
+    let from = mpc_core::recall::bank_start(m.bank);
+    let Some(pad) = mpc_core::recall::next_free_pad(&m.session.project, from) else {
+        m.say("RECALL: no free pad from this bank on");
+        return;
+    };
+    m.undo_point();
+    let note = crate::capture::store(&mut m.session, &mut m.kit, pad, &take, "recall");
+    m.flush();
+    match note {
+        Ok(n) => {
+            m.sel = pad;
+            m.say(format!("RECALL {n}"));
+        }
+        Err(e) => m.say(format!("RECALL: {e}")),
+    }
+}
+
+/// Points sampling at the project: long takes into its `samples/`, its saved channels.
+pub fn attach(m: &mut EngineModel) {
+    let samples = m
+        .session
+        .dir
+        .as_ref()
+        .filter(|d| mpc_core::project::lock_holder(d).is_none())
+        .map(|d| d.join("samples"));
+    let channels = saved_channels(m);
+    let Some(s) = m.sampling.as_mut() else {
+        return;
+    };
+    if let Err(e) = s.set_take_dir(samples.as_deref()) {
+        m.say(format!("long takes stay in memory: {e}"));
+    }
+    if let Some(ch) = channels {
+        if let Some(Err(e)) = m.sampling.as_mut().map(|s| s.set_channels(ch)) {
+            m.say(format!("input channels {}: {e}", ch.key()));
+        }
+        m.ui.record.guide = GuideSource::ALL
+            .iter()
+            .position(|g| g.on_computer() == OnComputer::ChosenInput(ch))
+            .unwrap_or(1);
     }
 }
 

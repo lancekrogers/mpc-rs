@@ -63,3 +63,52 @@ fn midi_config_shows_the_port_state() {
     assert_eq!(r.m.screen, ScreenId::MidiConfig);
     assert!(r.text().contains("MIDI"), "{}", r.text());
 }
+
+#[test]
+fn sample_select_imports_flac_ogg_and_mp3_onto_the_pad() {
+    let dir = scratch("import");
+    let mut r = Rig::project(&dir, false);
+    r.m.session.save().unwrap();
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/import");
+    for f in ["tone-96k-24.flac", "tone-48k.ogg", "tone-44k.mp3"] {
+        std::fs::copy(fixtures.join(f), dir.join("samples").join(f)).unwrap();
+    }
+    for (pad, f, format) in [
+        (3, "tone-96k-24", "FLAC"),
+        (4, "tone-48k", "Ogg"),
+        (5, "tone-44k", "MP3"),
+    ] {
+        r.press("sample");
+        r.hit(pad, 100);
+        r.release("sample");
+        r.tap("sampleselect");
+        let Some(gfx::Screen::List(list)) = r.view().gfx else {
+            panic!("SAMPLE SELECT is a list");
+        };
+        let at = list
+            .rows
+            .iter()
+            .position(|x| x.label.contains(f) && !x.label.ends_with(".wav"))
+            .unwrap_or_else(|| panic!("{f} listed"));
+        let from = r.m.ui.menus.at as i32;
+        r.turn("encoder", at as i32 - from);
+        r.tap("encoder");
+        assert!(r.status().contains(format), "{}", r.status());
+        assert!(
+            r.status().contains(&format!("./samples/{f}")),
+            "{}",
+            r.status()
+        );
+        r.run(0.05);
+        r.hit(pad, 120);
+        assert!(peak(&r.run(0.05)) > 0.05, "{f} plays");
+        if r.m.screen == ScreenId::Browser {
+            r.tap("b1");
+        }
+    }
+    r.m.session.save().unwrap();
+    let saved = std::fs::read_to_string(dir.join("project.json")).unwrap();
+    assert!(saved.contains("tone-44k"));
+    r.healthy();
+    std::fs::remove_dir_all(&dir).unwrap();
+}

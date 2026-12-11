@@ -8,6 +8,7 @@ mod fx;
 mod holds;
 mod menus;
 mod midi_config;
+mod midi_in;
 mod name;
 mod pads;
 mod paint;
@@ -100,6 +101,7 @@ pub struct EngineModel {
     /// Commands waiting for room in the engine's queue.
     backlog: VecDeque<Command>,
     pub quit: bool,
+    link: Option<crate::midi_link::MidiLink>,
     #[cfg(test)]
     pub sent_fx: Vec<mpc_core::fx::FxCommand>,
 }
@@ -134,10 +136,12 @@ impl EngineModel {
             ui: screen::UiState::default(),
             backlog: VecDeque::new(),
             quit: false,
+            link: None,
             #[cfg(test)]
             sent_fx: Vec::new(),
         };
         takeover::reset(&mut m);
+        m.recover_takes();
         if m.controller().is_none() {
             m.say("no audio device: pads and the transport make no sound");
         }
@@ -146,6 +150,27 @@ impl EngineModel {
 
     pub fn with_sampling(mut self, sampling: Sampling) -> Self {
         self.sampling = Some(sampling);
+        record::attach(&mut self);
+        self
+    }
+
+    /// Takes a crash left half written in the project's `samples/`, kept as WAVs.
+    fn recover_takes(&mut self) {
+        let Some(dir) = self.session.dir.clone() else {
+            return;
+        };
+        if mpc_core::project::lock_holder(&dir).is_some() {
+            return;
+        }
+        if let Some(last) = crate::capture::recover_takes(&dir.join("samples")).pop() {
+            self.say(last);
+        }
+    }
+
+    /// MIDI Config's rows at work, and what the panel takes from MIDI input.
+    pub fn with_link(mut self, link: crate::midi_link::MidiLink) -> Self {
+        self.ui.midi_in.map = link.map.clone();
+        self.link = Some(link);
         self
     }
 
@@ -329,6 +354,8 @@ impl EngineModel {
         self.copy = None;
         self.flush();
         takeover::reset(self);
+        self.recover_takes();
+        record::attach(self);
         let p = &self.session.project;
         let mut cmds = vec![
             Command::Select(0),
@@ -472,6 +499,7 @@ impl PanelModel for EngineModel {
         }
         self.flush();
         takeover::follow(self);
+        record::follow_listening(self);
     }
 
     fn tick(&mut self, now: f64) -> bool {
@@ -485,6 +513,7 @@ impl PanelModel for EngineModel {
             self.flash[pad] = now;
         }
         self.autosave();
+        midi_in::tick(self);
         takeover::follow(self);
         let t = self.t();
         let flashing = self.flash.iter().any(|&f| now - f < FLASH);

@@ -408,8 +408,7 @@ impl EngineModel {
                 self.set_levels(None, Some(six));
                 self.say(format!("16 LEVELS type: {}", six.kind.name()));
             }
-            "samplerecord" => self
-                .say("RECALL of the input is not in this app yet: SAMPLE REC records from now on"),
+            "samplerecord" => super::record::recall(self),
             "seqrecord" => self.transport(Control::Recall),
             "play" if self.screen == ScreenId::Song && !self.t().playing => {
                 super::song::play(self, true)
@@ -567,6 +566,7 @@ impl EngineModel {
                     return;
                 }
                 self.ui.menus.knob_sel = k;
+                let said = self.session.message.clone();
                 if !screen::turn_knob(self, k, steps.signum(), shifted) {
                     self.say(format!("K{} does nothing on {}", k + 1, self.title()));
                     return;
@@ -574,7 +574,9 @@ impl EngineModel {
                 for _ in 1..steps.unsigned_abs() {
                     screen::turn_knob(self, k, steps.signum(), shifted);
                 }
-                if let Some(knob) = screen::knob_for(self, k, shifted) {
+                if self.session.message == said
+                    && let Some(knob) = screen::knob_for(self, k, shifted)
+                {
                     self.say(format!("{} {}", knob.label, knob.display));
                 }
             }

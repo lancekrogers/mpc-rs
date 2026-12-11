@@ -67,3 +67,130 @@ fn without_an_input_sample_record_says_so() {
     r.hit(0, 100);
     assert!(r.status().contains("sampling is off"), "{}", r.status());
 }
+
+fn fake(channels: u16) -> (Sampling, mpc_audio::fake::FakeControl) {
+    let (host, ctl) = FakeInputs::new(&["Test In"], None, 48_000, channels);
+    let mut sampling = Sampling::new(Box::new(host), RecConfig::default());
+    sampling.select(&InputSpec::Index(0)).unwrap();
+    (sampling, ctl)
+}
+
+fn wait(r: &mut Rig, done: impl Fn(&Rig) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !done(r) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        r.run(0.005);
+    }
+}
+
+fn tone(ctl: &mpc_audio::fake::FakeControl, frames: usize, channels: usize) {
+    let data: Vec<f32> = (0..frames * channels)
+        .map(|i| 0.5 * ((i / channels) as f32 * 0.05).sin())
+        .collect();
+    for block in data.chunks(480 * channels) {
+        assert!(ctl.feed(block));
+    }
+}
+
+#[test]
+fn recall_listens_only_while_a_sampling_screen_is_open_and_lands_on_a_free_pad() {
+    let dir = super::scratch("recall");
+    let (sampling, ctl) = fake(2);
+    let mut r = Rig::project(&dir, false);
+    r.m = r.m.with_sampling(sampling);
+    r.run(0.02);
+    assert!(
+        !ctl.is_open(),
+        "no input opened outside the sampling screens"
+    );
+    r.shift_tap("samplerecord");
+    assert!(r.status().contains("open SAMPLE RECORD"), "{}", r.status());
+    r.tap("samplerecord");
+    r.run(0.02);
+    assert!(ctl.is_open(), "SAMPLE RECORD listens for Recall");
+    tone(&ctl, 9_600, 2);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let free = mpc_core::recall::next_free_pad(&r.m.session.project, 0).unwrap();
+    r.shift_tap("samplerecord");
+    assert!(r.status().starts_with("RECALL recorded"), "{}", r.status());
+    assert_eq!(r.m.sel, free);
+    assert!(r.m.kit.pads[free].sample.is_some());
+    let wrote = std::fs::read_dir(dir.join("samples"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .any(|e| e.file_name().to_string_lossy().starts_with("recall-"));
+    assert!(wrote, "the recall is a file in samples/");
+    r.tap("sample");
+    r.run(0.02);
+    assert!(
+        !ctl.is_open(),
+        "leaving the sampling screens closes the input"
+    );
+    r.healthy();
+}
+
+#[test]
+fn a_take_is_written_to_samples_as_it_records_and_put_on_its_pad() {
+    let dir = super::scratch("longtake");
+    let (sampling, ctl) = fake(1);
+    let mut r = Rig::project(&dir, false);
+    r.m = r.m.with_sampling(sampling);
+    let cap = r.m.sampling.as_ref().unwrap().config().max_seconds;
+    assert_eq!(cap, mpc_core::limits::MAX_SAMPLE_SECONDS);
+    r.tap("samplerecord");
+    r.hit(13, 100);
+    tone(&ctl, 9_600, 1);
+    wait(&mut r, |r| {
+        r.m.sampling.as_ref().unwrap().status().recorded_frames >= 9_600
+    });
+    let before = r.m.kit.pads[13].sample;
+    r.tap("stop");
+    wait(&mut r, |r| r.m.kit.pads[13].sample != before);
+    assert_ne!(r.m.kit.pads[13].sample, before, "{}", r.status());
+    assert!(r.status().contains("./samples/rec-A14"), "{}", r.status());
+    assert!(dir.join("samples/rec-A14.wav").exists());
+    let lib = &r.m.session.project.library;
+    assert!(lib.iter().any(|e| e.path().starts_with("./samples/rec-")));
+    r.healthy();
+}
+
+#[test]
+fn k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project() {
+    let (sampling, _ctl) = fake(2);
+    let mut r = Rig::bundled();
+    r.m = r.m.with_sampling(sampling);
+    r.tap("samplerecord");
+    assert!(r.text().contains("REAR"), "{}", r.text());
+    r.turn("k1", 1);
+    assert_eq!(
+        r.m.sampling.as_ref().unwrap().channels(),
+        mpc_core::record_source::InputChannels::Mono(0)
+    );
+    assert_eq!(r.m.session.project.rest["record"]["channels"], "1");
+    r.turn("k1", 2);
+    assert_eq!(
+        r.m.sampling.as_ref().unwrap().source(),
+        mpc_audio::Source::Resample
+    );
+    r.turn("k1", 1);
+    assert!(r.status().contains("needs the hardware"), "{}", r.status());
+    assert_eq!(
+        r.m.sampling.as_ref().unwrap().source(),
+        mpc_audio::Source::Resample
+    );
+}
+
+#[test]
+fn a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens() {
+    let dir = super::scratch("recover");
+    drop(Rig::project(&dir, false));
+    let samples = dir.join("samples");
+    let part = mpc_core::take_stream::part_path(&samples, "rec-A05");
+    let mut f = mpc_core::take_stream::TakeFile::create(&part, 44_100).unwrap();
+    f.push(&[0.25; 4410], &[0.25; 4410]).unwrap();
+    f.checkpoint().unwrap();
+    std::mem::forget(f);
+    let r = Rig::project(&dir, false);
+    assert!(r.status().contains("recovered"), "{}", r.status());
+    assert!(!part.exists());
+}
