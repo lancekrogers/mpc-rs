@@ -16,7 +16,7 @@ One status per row. When a row has both an engine part and a drawn control, it i
 ## What was read
 
 - The guide, v1.3.0, front to back. Every cited page was checked against the guide's text; the Device column of the differences section and every added row come from the guide itself.
-- `main` at `dcab4f8`, with chop, direct touch, MIDI input, capture, the panel, effects and song/export merged. The panel runs behind `--panel` over its demo model; it is not connected to the engine.
+- `main` at `793dc8c`, with chop, direct touch, MIDI input, capture, the panel, effects and song/export merged. The panel runs behind `--panel` over its demo model; it is not connected to the engine.
 - Tests and fixture cases are cited by name from the code. They were not run for this table. Fixture sets: `fixtures/golden` (pad playback), `fixtures/sessions` (sequencer), `fixtures/seqedit.json`, `fixtures/projects`, `fixtures/golden-chop`, `fixtures/golden-fx`, `fixtures/golden-song`. All are term-mpc renders; they prove parity with term-mpc, not with the device.
 - Nothing was checked on a real device except this: on one Linux touchscreen laptop, pads play with two fingers at once and feel immediate. Latency was not measured. No effect, take or sequence has been checked by ear. The done rows for the sequencer and transport rest on tests; the transport bar has not been tried on a device.
 
@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a drawn control, it i
 | --- | --- | --- | --- |
 | done | 12 | 4 | 3 |
 | engine only | 143 | 7 | 22 |
-| UI only | 7 | 3 | 11 |
-| approximated | 20 | 13 | 9 |
-| missing | 51 | 23 | 6 |
+| UI only | 7 | 4 | 11 |
+| approximated | 20 | 14 | 9 |
+| missing | 51 | 24 | 6 |
 | needs hardware | 0 | 5 | 1 |
-| **total** | **233** | **55** | **52** |
+| **total** | **233** | **58** | **52** |
 
 The Features rows are counted one per table row (term-mpc counts some of them differently).
 
@@ -165,7 +165,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | P64 | p.61 | Takeover modes Pickup / Scaled / Instant for K1-K3 and the fader | **missing** | — | none | panel knobs send relative steps; the fader sends an absolute position; no takeover logic |
 | P65 | p.18 | Takeover arrows shown | **missing** | — | none | — |
 | P66 | p.24 | ENCODER push cycles the K1-K3 parameters, turn or -/+ adjusts the chosen one, SHIFT+push cycles back | **engine only** | mpc-core `mixer`, `voice`, `pad` (main); encoder in the panel | none | the parameters exist; no page lets the encoder reach them |
-| P67 | p.27 | With Warp mode Pitch, Semi Tune and Fine Tune are unavailable | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `warp_pitch_75` | pitch mode ignores tune in the engine; nothing greys the knobs |
+| P67 | p.27 | With Warp mode Pitch, Semi Tune and Fine Tune are unavailable | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `warp_pitch_75` | with warp active in Pitch mode the engine ignores Semi and Fine (16 Levels tuning still applies); nothing greys the knobs |
 | P68 | p.33 | LOOP Lock is on by default, locking Start to the loop start | **engine only** | mpc-core `pad` defaults (main) | test `missing_fields_take_defaults` | `loop_lock` defaults to on |
 | P69 | p.22, 32 | CHOP again leaves Chop Mode and returns to Trim | **engine only** | mpc-core `chop` (main) | none | a pad's `chop.on` in the project; no button toggles it |
 | P70 | p.19 | The current bank letter is shown next to MAIN VOLUME | **UI only** | panel (main, `--panel`) | test `the_panel_renders_offscreen_with_pads_display_and_text` | drawn from the demo model's bank |
@@ -224,7 +224,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | R19 | p.57 | Input Config closes with B3 (back to previous page) | **missing** | — | none | — |
 | R20 | p.37, 57 | Single-channel sources (Rear L, Rear R, USB L, USB R) and stereo pairs | **missing** | mpc-audio `input` (main) | test `the_feed_makes_stereo_and_drops_whole_frames` | capture takes a device's first two channels; mono devices are doubled |
 | R21 | p.37, 57 | Sample Record K1-K3 and B1 follow Input Config's Source, Monitor, Rec Length and Threshold (one set of settings) | **missing** | — | none | the project keeps term-mpc's `record` settings as read; nothing edits them |
-| R22 | p.16, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **missing** | — | none | nothing mutes the output while sampling |
+| R22 | p.17, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **missing** | — | none | nothing mutes the output while sampling |
 | R23 | p.65 | Takes are 24-bit 44.1 kHz | **engine only** | mpc-core `take::TAKE_RATE`, `wav24` (main) | test `wav24_matches_term_mpc_bytes_and_reads_back` | — |
 | R24 | p.65 | Up to 20 minutes per sample | **approximated** | mpc-core `record::RecConfig` (main) | test `the_cap_ends_the_take_at_exactly_the_limit` | engine only; a take stops at 30 s |
 | R25 | p.65 | Knob FX on external inputs in real time (input effects route) | **missing** | — | none | monitoring bypasses every effect |
@@ -359,6 +359,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | E28 | p.56 | B3 Bypass / engage | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
 | E29 | p.56 | Automatic make-up gain | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
 | E30 | p.51 | Knob FX settings: enabled pads lit bright, others dim | **missing** | — | none | — |
+| E31 | p.51 | While Knob FX is engaged, K1-K3 do nothing else (no Start/End, no Pad FX parameters) | **missing** | — | none | no Knob FX page |
 
 ### Project and browser
 
@@ -401,7 +402,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | H3 | p.15, 64 | USB-C audio in and out with a computer or phone (the device as an audio interface) | **missing** | — | none | — |
 | H4 | p.15, 64 | USB-C MIDI in and out with a computer or phone | **missing** | — | none | the app reads OS MIDI ports; it offers none of its own |
 | H5 | p.15 | PHONES output follows MAIN VOLUME and mutes the speaker when plugged in | **approximated** | OS audio routing | none | the computer's own output switching |
-| H6 | p.16 | Speaker plays when nothing is connected to PHONES or AUDIO OUT | **approximated** | OS audio routing | none | as H5 |
+| H6 | p.17 | Speaker plays when nothing is connected to PHONES or AUDIO OUT | **approximated** | OS audio routing | none | as H5 |
 | H7 | p.16 | Battery icon: green 100-30 %, amber 29-15 %, red 14-5 %, blinking red under 5 % | **needs hardware** | — | none | — |
 | H8 | p.16 | Charging icon lit while charging | **needs hardware** | — | none | — |
 | H9 | p.64 | About 5 hours of playback on battery | **needs hardware** | — | none | — |
@@ -409,7 +410,9 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | H11 | p.65 | Processing at 44.1 kHz, 32-bit float | **approximated** | mpc-core `mixer` (main) | test `a_44k_sample_lasts_its_duration_at_48k` | mixes at the output device's rate (48 kHz in the tests), resampling 44.1 kHz samples |
 | H12 | p.64 | 8 GB internal storage (about 2 GB factory content), card expansion, 2 GB memory | **approximated** | computer disk and memory | none | no limits of its own |
 | H13 | p.64 | Controls: 270° knobs, endless encoder with push, 30 mm fader, 16 RGB pads | **UI only** | panel (main, `--panel`) | test `the_mouse_presses_drags_knobs_and_sets_the_fader` | drawn and draggable; knob travel is relative steps |
-| H14 | p.66 | The vendor's desktop project format is not supported (import or export) | **done** | — | none | matches the device: neither supports it |
+| H15 | p.65 | Disk streaming for up to 32 voices | **approximated** | mpc-core `wav::read_wav` (main) | none | samples are read whole into memory; nothing streams from disk |
+| H16 | p.64 | Button lights: 11 bi-colour, 8 single-colour, 4 unlit | **UI only** | panel lights (main, `--panel`) | none | drawn over demo state (FL) |
+| H14 | p.65 | The vendor's desktop project format is not supported (import or export) | **done** | — | none | matches the device: neither supports it |
 
 ### MIDI and sync
 
@@ -442,7 +445,7 @@ Every row term-mpc marks approximated or not possible in a terminal: what the gu
 | F6-9 | MIDI IN/OUT on 1/8" TRS type A; SYNC OUT is a 5 V clock pulse for modular gear; PHONES mutes the speaker; the card is external storage reached through SD Card Access (p.15) | none | MIDI in and out over OS ports with the M1-M9 settings; the pulse needs hardware (M10); PHONES is the OS output; the card is a folder | **decision** |
 | F11-12 | battery icon in four states and a charging icon (p.16) | none | nothing; the OS shows the computer's battery (H7-H9) | **needs hardware** |
 | F14 | meters show the main output, or the input source while recording a sample (p.17) | one IN meter in the chassis | stereo output peaks from the engine, stereo input peaks from capture (R6) | **do it** |
-| F15-16 | built-in speaker plays when nothing is plugged in and is muted while the built-in microphone records; built-in condenser microphone (p.16) | the Mac's speaker and microphone | default to the computer's built-in devices; mute the output while monitoring the built-in microphone (R22) | **do it** |
+| F15-16 | built-in speaker plays when nothing is plugged in and is muted while the built-in microphone records; built-in condenser microphone (p.17) | the Mac's speaker and microphone | default to the computer's built-in devices; mute the output while monitoring the built-in microphone (R22) | **do it** |
 | F17 | hold SHIFT for second functions; the Shift icon marks pages with more parameters (p.17) | tab arms it; held only where releases are reported | a true hold by touch, mouse and key; keep a sticky option for one-handed use | **do it** |
 | F21 | absolute knobs; when a knob does not match the value an arrow beside the parameter name shows the way to turn (p.18) | keys are relative; takeover on mouse drags only | absolute drag over the knob's 270° travel and MIDI CC, with takeover (P64) and arrows (P65) | **do it** |
 | F22 | absolute fader; its LED brightness shows the parameter's value, and control returns when the LED starts changing again (p.18, 58) | keys and mouse drag; the LED shows the value | keep the absolute drag; add targets (P61-P63), takeover (P64) and LED brightness (P71) | **do it** |
@@ -510,7 +513,7 @@ Decisions:
 ## What term-mpc's table had wrong or left out about the device
 
 - Pages: every row's cited page was checked against the guide's text, and each describes its row, with two exceptions. G6 had no page; -/+ browsing the song list is on p.44, now cited. C23 (slice hits record into sequences) cites p.31, which only says pads trigger slices; recording them follows from how sequences record pads. J9 (term-mpc's old state file) is term-mpc's own and has no page.
-- P65 and the fader: on the device the fader has no takeover arrows; its LED brightness shows the parameter's value (brightest at the centre for Pad Pan and Pad Tune), and control returns when the LED starts changing (p.18, 58). term-mpc called its value LED an approximation and added ▲/▼ arrows the device does not have.
+- P65 and the fader: term-mpc marks P65 approximated because its fader LED "shows its value, not the takeover", and adds ▲/▼ arrows beside the fader. On the device the value LED is the takeover indicator: its brightness stops changing until the fader picks the value up, then changes again (p.18, 58). The fader has no arrows; only the knobs do.
 - P8: the three zooms are separate parameters, each 0-100 % at its own point (p.25); term-mpc's notes treated how they interact as unspecified and shared one zoom.
 - J17: MIDI Configuration has twelve MIDI and CV rows besides takeover and the resets (p.60-61). term-mpc's note names only port, channel, sync and CV, leaving out MIDI Out Channel, Pad MIDI In and Out, Thru, Receive Program Change, MTC, and the CV Base and Division settings.
 - J19, J20: the guide calls them Reset Factory Settings and Reset Factory Data; both restart the device, and Data also restores factory content and removes the current project (p.61).
@@ -520,8 +523,8 @@ Decisions:
 - E9: the guide counts 16 Flex Beat effects, Empty included (p.46).
 - Import formats: the guide adds .snd, .s1s and .s3s to term-mpc's list and limits import to 16 or 24-bit files at 44.1, 48 or 96 kHz (p.65).
 - Limits term-mpc's table has no row for: 20 minutes per sample, 32 stereo voices, 2 GB memory, 8 GB storage, 960 PPQ, 44.1 kHz 32-bit float processing, 24-bit 44.1 kHz recording (p.64-65).
-- Device behaviours term-mpc's table omits, now rows here: encoder navigation of the Sample Mode knobs (P66), Pitch warp disabling tune (P67), Loop Lock default (P68), CHOP back to Trim (P69), bank letter (P70), fader LED (P71), single-channel sources (R20), shared record settings (R21), speaker mute while sampling (R22), input effects in real time (R25), sequence display icons (S65), SEQ RECORD flashing (S66), SAMPLE while armed (S67), Step Edit's other controls (S68), sequence pad lights (S69), Time Correct pad lights (S70), shared Q and Swing (S71), Song pad lights (G14), Knob FX pad lights (E30), name entry (J21), startup project (J22), card browser and access (J23, J24, J27), firmware, USB, power, battery, outputs and limits (H1-H14), and every MIDI and sync setting (M1-M12).
-- Not given rows (no behaviour to match): box contents, support and registration (p.3), the connection diagram (p.5, covered by the connector rows), dimensions and weight (p.64), trademarks (p.66).
+- Device behaviours term-mpc's table omits, now rows here: encoder navigation of the Sample Mode knobs (P66), Pitch warp disabling tune (P67), Loop Lock default (P68), CHOP back to Trim (P69), bank letter (P70), fader LED (P71), Knob FX holding the knobs (E31), single-channel sources (R20), shared record settings (R21), speaker mute while sampling (R22), input effects in real time (R25), sequence display icons (S65), SEQ RECORD flashing (S66), SAMPLE while armed (S67), Step Edit's other controls (S68), sequence pad lights (S69), Time Correct pad lights (S70), shared Q and Swing (S71), Song pad lights (G14), Knob FX pad lights (E30), name entry (J21), startup project (J22), card browser and access (J23, J24, J27), firmware, USB, power, battery, outputs, lights and limits (H1-H16), and every MIDI and sync setting (M1-M12).
+- Not given rows (no behaviour to match): box contents, support and registration (p.3), the connection diagram (p.5, covered by the connector rows), dimensions and weight (p.64), trademarks (p.66). H14 records that the device cannot open the vendor's desktop projects either; it is counted done because there is nothing to build.
 
 ## Gap list, in build order
 
@@ -529,7 +532,7 @@ Sections run in order; each line names the rows it closes.
 
 ### 1. Wire engine features into the panel: the base
 
-1. Give the panel an engine-backed model in place of the demo and route pads, transport, MIDI and SAVE through it. (FL FD F18 F19 F20 P24-P27 P48 P49 P70)
+1. Give the panel an engine-backed model in place of the demo and route pads, transport, MIDI and SAVE through it. (FL FD F18 F19 F20 P24-P27 P48 P49 P70 H16)
 2. Install the effects chain in the app's engine and send it the project's effect settings. (E1-E3 E6-E11 E13-E29 F31 F32 FP5)
 
 ### 2. Device-vs-terminal upgrades, before any new screen (the screens are built on these)
@@ -552,7 +555,7 @@ Sections run in order; each line names the rows it closes.
 8. Chop screen, slice editing and Manual marks; NOTE ON toggle. (C1-C23 F33)
 9. 16 Levels, Full Level, Normalize, Trim, ERASE + pad erases the sample, Save Sample. (P22 P51-P56 P58 P60 J16 F36 FP1 FP13)
 10. Sample Record screen over the capture API: source, threshold and indicator, monitor, take on a pad, Resample. (R1 R3-R9 R14 R23 F4 F37)
-11. Pad FX, Flex Beat, Knob FX (with its pad lights), FX SELECT and Compressor screens. (E30)
+11. Pad FX, Flex Beat, Knob FX (with its pad lights, holding K1-K3 while engaged), FX SELECT and Compressor screens. (E30 E31)
 12. Song screen with lit sequence pads, export, SHIFT+PAD 11 Resample. (G1-G4 G7-G12 G14 R15 FP11 FP12)
 13. MIDI Config screen over the existing map (port, channel, Pad MIDI In). (J17 FP8 M1 M2 M4)
 
@@ -560,7 +563,7 @@ Sections run in order; each line names the rows it closes.
 
 1. Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67)
 2. Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the sequence's Q. (E5 E12 E13 E19)
-3. Audio I/O: input and output pickers, single channels and pairs, digital input trim, output mute while monitoring the built-in mic, quit that saves. (F1 F2 F3 F4 F5 F15-16 R1 R17 R20 R22 H5 H6 H11)
+3. Audio I/O: input and output pickers, single channels and pairs, digital input trim, output mute while monitoring the built-in mic, quit that saves; stream long samples from disk. (F1 F2 F3 F4 F5 F15-16 R1 R17 R20 R22 H5 H6 H11 H15)
 
 ### 5. Missing features
 
