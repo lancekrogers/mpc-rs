@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, Recorder};
+use mpc_core::recall::RecallRing;
+use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, Recorder, Take};
 use mpc_core::resample::StreamResampler;
 
 use crate::input::{CaptureError, InputFeed, InputHost, InputShared, InputSpec, resolve};
@@ -69,6 +70,10 @@ pub struct CaptureStatus {
     pub streaming: bool,
     /// Frames lost because the disk fell behind, written as silence.
     pub disk_dropped: u64,
+    /// The source is kept for Recall (`Capture::set_listening`).
+    pub listening: bool,
+    /// Seconds Recall would give now.
+    pub recall_seconds: f64,
 }
 
 impl CaptureStatus {
@@ -101,6 +106,8 @@ pub struct Capture {
     scratch_r: Vec<f32>,
     error: Option<String>,
     stream: Option<Stream>,
+    listening: bool,
+    recall: Option<RecallRing>,
 }
 
 impl Capture {
@@ -121,6 +128,8 @@ impl Capture {
             scratch_r: Vec::new(),
             error: None,
             stream: None,
+            listening: false,
+            recall: None,
         }
     }
 
@@ -143,8 +152,15 @@ impl Capture {
                 return Err(CaptureError::Busy);
             }
             self.close_input();
+            if self.source == Source::Input {
+                self.recall = None;
+            }
         }
         self.selected = Some(name.clone());
+        if self.listening && self.source == Source::Input {
+            self.listen()?;
+            self.sync_flags();
+        }
         Ok(name)
     }
 
@@ -165,8 +181,14 @@ impl Capture {
             return Err(CaptureError::Busy);
         }
         self.source = source;
+        self.recall = None;
         if source == Source::Resample {
             self.close_input();
+        }
+        if self.listening
+            && let Err(e) = self.listen()
+        {
+            self.error = Some(e.to_string());
         }
         self.sync_flags();
         Ok(())
@@ -305,6 +327,8 @@ impl Capture {
             error: self.error.clone(),
             streaming: self.stream.is_some(),
             disk_dropped: self.stream.as_ref().map_or(0, |s| s.dropped()),
+            listening: self.listening,
+            recall_seconds: self.recall.as_ref().map_or(0.0, |r| r.seconds()),
         }
     }
 
@@ -355,6 +379,13 @@ impl Capture {
                     if gap > 0 {
                         self.recorder.gap(gap);
                     }
+                    keep(
+                        &mut self.recall,
+                        link.rate,
+                        &self.scratch_l,
+                        &self.scratch_r,
+                        gap,
+                    );
                 }
             }
         }
@@ -377,6 +408,15 @@ impl Capture {
             self.recorder.push(&self.scratch_l, &self.scratch_r);
             if gap > 0 {
                 self.recorder.gap(gap);
+            }
+            if self.listening {
+                keep(
+                    &mut self.recall,
+                    input.rate,
+                    &self.scratch_l,
+                    &self.scratch_r,
+                    gap,
+                );
             }
             if let Some(link) = self.link.as_mut().filter(|_| monitor) {
                 let Link {
@@ -447,6 +487,53 @@ impl Capture {
     /// A take is being written (a stopped take may still be finishing).
     pub fn writing(&self) -> bool {
         self.stream.as_ref().is_some_and(|s| s.writing())
+    }
+
+    /// Keeps the last `limits::RECALL_SECONDS` of the source for Recall, opening the input
+    /// if needed; off frees the ring and closes the input unless a take or monitoring
+    /// still needs it. Nothing else opens an input for Recall.
+    pub fn set_listening(&mut self, on: bool) -> Result<(), CaptureError> {
+        if on {
+            self.listening = true;
+            if let Err(e) = self.listen() {
+                self.listening = false;
+                return Err(e);
+            }
+        } else {
+            self.listening = false;
+            self.recall = None;
+            if !self.busy() && !self.monitor {
+                self.close_input();
+            }
+        }
+        self.sync_flags();
+        Ok(())
+    }
+
+    pub fn listening(&self) -> bool {
+        self.listening
+    }
+
+    /// What the source held over the last 25 s, as a take at the source's rate; None if
+    /// nothing has been heard yet. Store it like a take (`take::store_take` with prefix
+    /// "recall") on `recall::next_free_pad`.
+    pub fn recall(&mut self) -> Option<Take> {
+        self.pump();
+        self.recall.as_ref()?.take()
+    }
+
+    fn listen(&mut self) -> Result<(), CaptureError> {
+        let rate = match self.source {
+            Source::Input => {
+                self.open_input()?;
+                self.input.as_ref().map_or(48_000, |i| i.rate)
+            }
+            Source::Resample => self.link.as_ref().ok_or(CaptureError::NoOutput)?.rate,
+        };
+        if self.recall.as_ref().is_none_or(|r| r.rate() != rate) {
+            self.recall = Some(RecallRing::new(rate));
+        }
+        Ok(())
     }
 
     fn spill(&mut self) {
@@ -531,7 +618,7 @@ impl Capture {
 
     fn sync_flags(&mut self) {
         let monitor = self.monitoring() && self.input.is_some();
-        let resample = self.source == Source::Resample && self.busy();
+        let resample = self.source == Source::Resample && (self.busy() || self.listening);
         if let Some(link) = &mut self.link {
             if !monitor {
                 link.monitor_rs.reset();
@@ -540,6 +627,20 @@ impl Capture {
             link.shared.set_resample(resample);
         }
     }
+}
+
+/// Feeds the Recall ring, remade at the source's rate if that changed.
+fn keep(ring: &mut Option<RecallRing>, rate: u32, l: &[f32], r: &[f32], gap: usize) {
+    let Some(ring) = ring else {
+        return;
+    };
+    if ring.rate() != rate {
+        *ring = RecallRing::new(rate);
+    }
+    if gap > 0 {
+        ring.gap(gap);
+    }
+    ring.push(l, r);
 }
 
 fn deinterleave(chunk: rtrb::chunks::ReadChunk<'_, f32>, l: &mut Vec<f32>, r: &mut Vec<f32>) {

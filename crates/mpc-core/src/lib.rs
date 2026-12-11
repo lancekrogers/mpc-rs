@@ -14,6 +14,7 @@ pub mod pad;
 pub mod params;
 pub mod player;
 pub mod project;
+pub mod recall;
 pub mod record;
 pub mod resample;
 pub mod sample_edit;
