@@ -17,6 +17,7 @@ use mpc_core::fx::params::{EffectSpec, format_param};
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen};
+use crate::panel::model::RowKind;
 use crate::panel::model::{PadLook, Tone};
 
 const STEP: f64 = 0.01;
@@ -381,8 +382,8 @@ pub struct FxSelectScreen;
 pub static FX_SELECT: FxSelectScreen = FxSelectScreen;
 
 impl Screen for FxSelectScreen {
-    fn list(&self) -> bool {
-        true
+    fn rows(&self, _m: &EngineModel) -> Option<RowKind> {
+        Some(RowKind::Pick)
     }
 
     fn title(&self, m: &EngineModel) -> String {

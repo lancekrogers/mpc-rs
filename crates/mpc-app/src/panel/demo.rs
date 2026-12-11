@@ -590,7 +590,8 @@ impl PanelModel for DemoModel {
             } => self.pad_down(pad, velocity, shift),
             PanelAction::PadUp { .. }
             | PanelAction::Release { .. }
-            | PanelAction::Pressure { .. } => {}
+            | PanelAction::Pressure { .. }
+            | PanelAction::Row(_) => {}
             PanelAction::Press { control, shift, .. } => self.press(control, shift),
             PanelAction::Turn { control, steps, .. } => self.turn(control, steps),
             PanelAction::Set { control, value } => match control {

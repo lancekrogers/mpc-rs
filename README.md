@@ -97,6 +97,29 @@ that name is taken), clears the pads that used it (SHIFT + − undoes that), and
 files in `samples/.trash/` yourself when you no longer want them. An empty
 folder can be deleted; a folder with files in it cannot.
 
+## Lists on the display
+
+Settings, MIDI Config, Project, Song, FX SELECT, SAMPLE SELECT and the Fader
+menu show rows. They all move the same way:
+
+| Input | On a list of settings (Settings, MIDI Config) | On a list to pick from |
+| --- | --- | --- |
+| `up` / `down` | highlight up / down a row | highlight up / down a row |
+| `left` / `right` | lower / raise the highlighted value | back (up a folder, cancel, close the menu) / open or choose |
+| `enter`, ENCODER push | use the highlighted row | open or choose |
+| ENCODER turn | down the list clockwise | down the list clockwise |
+| − / + | lower / raise the value (guide p.17) | down / up a row (guide p.17) |
+| wheel or two-finger scroll over the display | highlight up on scroll up | highlight up on scroll up |
+| tap a row | highlight it; tap it again to use it | highlight it; tap it again to open or choose it |
+| drag on the display | the list follows the finger | the list follows the finger |
+
+Using a row is the ENCODER push: on Settings it opens the input list, turns
+TEST on or off, or steps the value round. A finger resting on the display does
+not stop the pads. The list scrolls to keep the highlight in view; the arrows
+in the scroll bar show that more rows lie above or below. Rows the app cannot
+change (Audio Output, and the MIDI ports chosen at launch) carry a lock and
+say why when used.
+
 ## Install and run
 
 You need Rust 1.95 or newer (`rustup update stable` if yours is older) and [just](https://github.com/casey/just).

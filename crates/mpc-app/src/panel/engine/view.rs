@@ -37,7 +37,7 @@ pub fn build(m: &EngineModel) -> PanelView {
         } else {
             Vec::new()
         },
-        list: screen::get(m.screen).list(),
+        rows: screen::get(m.screen).rows(m),
         gfx: super::paint::screen(m, shift),
         display: Default::default(),
     }

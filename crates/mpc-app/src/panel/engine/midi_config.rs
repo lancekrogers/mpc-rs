@@ -1,6 +1,8 @@
-//! MIDI Configuration (SHIFT+PAD 8): one row per setting. The ENCODER picks a row, -/+ or
-//! K1 changes it, B1 goes back. The MIDI rows are kept in the project's app settings. The
-//! last row resets them, the takeover modes and the input settings: B3 YES, B1 NO.
+//! MIDI Configuration (SHIFT+PAD 8): one row per setting. The ENCODER, the Up/Down arrows or a
+//! tap picks a row; -/+, Left/Right or K1 changes it, a push or a second tap steps it round;
+//! B1 goes back. The MIDI rows are kept in the project's app settings; the MIDI In port is
+//! read-only. The last row resets them, the takeover modes and the input settings: B3 YES,
+//! B1 NO.
 
 use mpc_core::control::{TakeoverMode, TakeoverModes};
 use mpc_core::midi_sync::MidiSettings;
@@ -10,6 +12,7 @@ use crate::midi_link::SETTINGS_KEY;
 
 use super::EngineModel;
 use super::screen::{Button, Knob, Screen};
+use crate::panel::model::RowKind;
 
 #[derive(Debug, Default)]
 pub struct MidiConfigUi {
@@ -72,10 +75,20 @@ fn midi_value(m: &EngineModel, name: &str) -> String {
         .to_string()
 }
 
-fn change_midi(m: &mut EngineModel, name: &str, values: &[&str], dir: i32) {
+/// The choice `dir` from `i` among `n`; `round` goes past the last back to the first.
+fn next_index(i: usize, n: usize, dir: i32, round: bool) -> usize {
+    let (i, n) = (i as i32, n as i32);
+    if round {
+        (i + dir).rem_euclid(n) as usize
+    } else {
+        (i + dir).clamp(0, n - 1) as usize
+    }
+}
+
+fn change_midi(m: &mut EngineModel, name: &str, values: &[&str], dir: i32, round: bool) {
     let now = midi_value(m, name);
-    let i = values.iter().position(|&v| v == now).unwrap_or(0) as i32;
-    let next = values[(i + dir).clamp(0, values.len() as i32 - 1) as usize];
+    let i = values.iter().position(|&v| v == now).unwrap_or(0);
+    let next = values[next_index(i, values.len(), dir, round)];
     let mut json = settings(m).to_json();
     json[name] = Value::from(next);
     let s = MidiSettings::from_json(&json);
@@ -100,10 +113,10 @@ pub(super) fn modes(m: &EngineModel) -> TakeoverModes {
     m.ui.takeover.panel.modes
 }
 
-pub(super) fn cycle(mode: TakeoverMode, dir: i32) -> TakeoverMode {
+pub(super) fn cycle(mode: TakeoverMode, dir: i32, round: bool) -> TakeoverMode {
     let all = TakeoverMode::ALL;
-    let i = all.iter().position(|&x| x == mode).unwrap_or(0) as i32;
-    all[(i + dir).clamp(0, all.len() as i32 - 1) as usize]
+    let i = all.iter().position(|&x| x == mode).unwrap_or(0);
+    all[next_index(i, all.len(), dir, round)]
 }
 
 /// The rows as shown: label and value.
@@ -131,25 +144,30 @@ pub fn selected(m: &EngineModel) -> usize {
     m.ui.midi_config.at.min(ROWS.len() - 1)
 }
 
-fn change(m: &mut EngineModel, dir: i32) {
+/// Row `i` shows a setting the app cannot change: the MIDI input port.
+pub fn read_only(i: usize) -> bool {
+    ROWS.get(i) == Some(&Row::Port)
+}
+
+fn change(m: &mut EngineModel, dir: i32, round: bool) {
     let mut t = modes(m);
     let (name, mode) = match ROWS[selected(m)] {
         Row::Port => {
-            m.say("the MIDI input is chosen at launch (--midi <port>)");
+            m.say("MIDI In is read-only: it is chosen at launch (--midi <port>)");
             return;
         }
-        Row::Midi(name, values) => return change_midi(m, name, values, dir),
+        Row::Midi(name, values) => return change_midi(m, name, values, dir, round),
         Row::Reset => return m.say(RESET_ASK),
         Row::Params => {
-            t.params = cycle(t.params, dir);
+            t.params = cycle(t.params, dir, round);
             ("Param Takeover", t.params)
         }
         Row::KnobFx => {
-            t.knob_fx = cycle(t.knob_fx, dir);
+            t.knob_fx = cycle(t.knob_fx, dir, round);
             ("Knob FX Takeover", t.knob_fx)
         }
         Row::Fader => {
-            t.fader = cycle(t.fader, dir);
+            t.fader = cycle(t.fader, dir, round);
             ("Fader Takeover", t.fader)
         }
     };
@@ -161,6 +179,10 @@ pub struct MidiConfigScreen;
 pub static MIDI_CONFIG: MidiConfigScreen = MidiConfigScreen;
 
 impl Screen for MidiConfigScreen {
+    fn rows(&self, _m: &EngineModel) -> Option<RowKind> {
+        Some(RowKind::Values)
+    }
+
     fn title(&self, _m: &EngineModel) -> String {
         "MIDI CONFIG".into()
     }
@@ -191,7 +213,7 @@ impl Screen for MidiConfigScreen {
     }
 
     fn turn(&self, m: &mut EngineModel, _k: usize, dir: i32, _shift: bool) {
-        change(m, dir.signum());
+        change(m, dir.signum(), false);
     }
 
     fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
@@ -234,8 +256,13 @@ impl Screen for MidiConfigScreen {
         }
     }
 
+    fn push(&self, m: &mut EngineModel, _shift: bool) -> bool {
+        change(m, 1, true);
+        true
+    }
+
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
-        change(m, dir);
+        change(m, dir, false);
         true
     }
 }

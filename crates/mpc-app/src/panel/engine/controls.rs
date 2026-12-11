@@ -11,7 +11,7 @@ use serde_json::json;
 use super::holds::Holds;
 use super::screen::{self, Button, ScreenId};
 use super::{Copy, EngineModel};
-use crate::panel::model::ControlId;
+use crate::panel::model::{ControlId, RowAction};
 use crate::panel::table::by_id;
 use crate::transport::Control;
 
@@ -608,6 +608,9 @@ impl EngineModel {
             "fader" if self.holds.is_down("erase") => super::erase_auto::ask_fader(self),
             "fader" if !screen::get(self.screen).fader(self, steps) => {
                 super::menus::fader_step(self, steps);
+            }
+            "arrows" if screen::get(self.screen).rows(self).is_some() => {
+                super::rows::act(self, RowAction::Move(-steps));
             }
             "arrows" if !screen::get(self.screen).minus_plus(self, steps) => {
                 self.minus_plus(steps);

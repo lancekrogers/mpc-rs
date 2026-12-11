@@ -79,6 +79,29 @@ pub enum PanelAction {
         control: ControlId,
         shift: bool,
     },
+    /// The list on the display, moved or used from the display itself or the arrow keys.
+    Row(RowAction),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowAction {
+    /// The highlight moved by whole rows, positive down the list.
+    Move(i32),
+    /// Row `i` of the list touched: highlighted, or used when it already is.
+    Tap(usize),
+    /// The highlighted row's value stepped (+1 up), on a list of settings.
+    Change(i32),
+    /// The highlighted row opened or chosen, on a list to pick from.
+    Open,
+    /// Back out of a list to pick from: up a folder, or closed.
+    Back,
+}
+
+/// What the display's list is: settings whose values change, or things to pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowKind {
+    Values,
+    Pick,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -261,9 +284,9 @@ pub struct PanelView {
     pub status: String,
     /// Short notes drawn on the status line beside the project name (read-only, touch).
     pub badges: Vec<String>,
-    /// The display shows a list: the wheel over the encoder scrolls up on scroll-up (as the
-    /// arrow keys do) instead of turning it clockwise.
-    pub list: bool,
+    /// The display shows a list: the arrow keys, the wheel over the display and touches on it
+    /// move along it, and the wheel over the encoder scrolls up on scroll-up.
+    pub rows: Option<RowKind>,
     /// The display drawn as graphics; None draws [`Self::display`] as text.
     pub gfx: Option<super::gfx::Screen>,
 }

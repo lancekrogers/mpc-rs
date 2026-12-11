@@ -3,6 +3,7 @@
 use super::EngineModel;
 use super::params::P;
 use super::screen::{Button, Screen};
+use crate::panel::model::RowKind;
 
 use crate::panel::model::DialLook;
 
@@ -97,8 +98,8 @@ pub struct FaderScreen;
 pub static FADER: FaderScreen = FaderScreen;
 
 impl Screen for FaderScreen {
-    fn list(&self) -> bool {
-        true
+    fn rows(&self, _m: &EngineModel) -> Option<RowKind> {
+        Some(RowKind::Pick)
     }
 
     fn title(&self, m: &EngineModel) -> String {

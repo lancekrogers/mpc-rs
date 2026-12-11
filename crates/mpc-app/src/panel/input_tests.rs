@@ -386,7 +386,7 @@ fn the_wheel_scrolls_a_list_like_the_arrows_and_raises_a_value_on_scroll_up() {
     };
     let up = |list: bool| {
         let v = PanelView {
-            list,
+            rows: list.then_some(super::model::RowKind::Pick),
             ..PanelView::default()
         };
         plain(

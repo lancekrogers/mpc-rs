@@ -21,6 +21,20 @@ pub fn screen(m: &EngineModel, shift: bool) -> Option<gfx::Screen> {
     })
 }
 
+/// The highlighted row of the list the display shows, and how many rows it lists.
+pub fn rows_at(m: &EngineModel) -> Option<(Option<usize>, usize)> {
+    list(m, false).map(|l| (l.selected, l.rows.len()))
+}
+
+/// A row the app cannot change: locked and dim.
+fn fixed(row: Row) -> Row {
+    Row {
+        icon: Icon::Lock,
+        ink: Ink::Dim,
+        ..row
+    }
+}
+
 fn buttons(m: &EngineModel, shift: bool) -> [Option<Button>; 3] {
     std::array::from_fn(|b| {
         screen::button_for(m, b, shift).map(|btn| Button::boxed(btn.label, btn.active))
@@ -107,7 +121,15 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
         ScreenId::MidiConfig => {
             let rows = super::midi_config::rows(m)
                 .into_iter()
-                .map(|(label, value)| Row::new(Icon::Midi, label, value))
+                .enumerate()
+                .map(|(i, (label, value))| {
+                    let row = Row::new(Icon::Midi, label, value);
+                    if super::midi_config::read_only(i) {
+                        fixed(row)
+                    } else {
+                        row
+                    }
+                })
                 .collect();
             (rows, Some(super::midi_config::selected(m)), None, true)
         }
@@ -119,7 +141,15 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
             };
             let rows = super::settings::rows(m)
                 .into_iter()
-                .map(|(label, value)| Row::new(icon, label, value))
+                .enumerate()
+                .map(|(i, (label, value))| {
+                    let row = Row::new(icon, label, value);
+                    if super::settings::read_only(m, i) {
+                        fixed(row)
+                    } else {
+                        row
+                    }
+                })
                 .collect();
             let footer = Footer {
                 dim: "input ".into(),

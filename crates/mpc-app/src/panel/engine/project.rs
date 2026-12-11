@@ -8,6 +8,7 @@ use mpc_core::project::PROJECT_FILE;
 use super::EngineModel;
 use super::name::{self, NameFor};
 use super::screen::{Button, Screen};
+use crate::panel::model::RowKind;
 
 use crate::session::Session;
 
@@ -168,8 +169,15 @@ pub struct ProjectScreen;
 pub static PROJECT: ProjectScreen = ProjectScreen;
 
 impl Screen for ProjectScreen {
-    fn list(&self) -> bool {
-        true
+    fn rows(&self, _m: &EngineModel) -> Option<RowKind> {
+        Some(RowKind::Pick)
+    }
+
+    fn back(&self, m: &mut EngineModel) -> bool {
+        m.ui.project.confirm_new && {
+            self.press(m, 0, false);
+            true
+        }
     }
 
     fn title(&self, m: &EngineModel) -> String {

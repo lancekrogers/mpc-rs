@@ -18,6 +18,7 @@ mod paint_lists;
 mod params;
 mod project;
 mod record;
+mod rows;
 mod sample;
 mod sample_files;
 mod screen;
@@ -40,6 +41,9 @@ mod lights_tests;
 #[cfg(test)]
 #[path = "tests/lists.rs"]
 mod list_tests;
+#[cfg(test)]
+#[path = "tests/row_nav.rs"]
+mod row_nav_tests;
 #[cfg(test)]
 #[path = "tests/settings_input.rs"]
 mod settings_input_tests;
@@ -534,6 +538,7 @@ impl PanelModel for EngineModel {
             } => self.turn(control, steps, shift),
             PanelAction::Set { control, value } => self.set(control, value),
             PanelAction::Dead { control, shift } => self.dead(control, shift),
+            PanelAction::Row(a) => rows::act(self, a),
         }
         self.flush();
         takeover::follow(self);

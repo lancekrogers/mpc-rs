@@ -13,6 +13,7 @@ use super::EngineModel;
 use super::name::NameFor;
 use super::sample_files::{self as files, Done, ROOT};
 use super::screen::{Button, Screen, ScreenId};
+use crate::panel::model::RowKind;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Menu {
@@ -434,7 +435,12 @@ pub struct BrowserScreen;
 pub static BROWSER: BrowserScreen = BrowserScreen;
 
 impl Screen for BrowserScreen {
-    fn list(&self) -> bool {
+    fn rows(&self, _m: &EngineModel) -> Option<RowKind> {
+        Some(RowKind::Pick)
+    }
+
+    fn back(&self, m: &mut EngineModel) -> bool {
+        self.press(m, 0, false);
         true
     }
 

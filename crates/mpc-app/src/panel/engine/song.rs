@@ -16,6 +16,7 @@ use super::EngineModel;
 use super::name::{self, NameFor};
 use super::screen::{Button, PadUse, Screen};
 use super::seq::{has_notes, seq_pad_look};
+use crate::panel::model::RowKind;
 
 use crate::panel::model::PadLook;
 
@@ -233,8 +234,15 @@ pub struct SongScreen;
 pub static SONG: SongScreen = SongScreen;
 
 impl Screen for SongScreen {
-    fn list(&self) -> bool {
-        true
+    fn rows(&self, _m: &EngineModel) -> Option<RowKind> {
+        Some(RowKind::Pick)
+    }
+
+    fn back(&self, m: &mut EngineModel) -> bool {
+        m.ui.song.menu && {
+            self.press(m, 0, false);
+            true
+        }
     }
 
     fn title(&self, m: &EngineModel) -> String {

@@ -24,7 +24,7 @@ use egui::{Painter, Rect, Stroke, StrokeKind};
 pub use data::*;
 pub use demo::demo;
 pub use icons::Icon;
-pub use lists::{scroll_top, thumb};
+pub use lists::{ListRows, scroll_top, thumb};
 pub use theme::{Ink, Metrics, THEME, Theme};
 pub use wave::{Peaks, peaks, view_range};
 
@@ -34,6 +34,55 @@ use common::Ctx;
 pub fn lcd_rect(rect: Rect, unit: f32) -> Rect {
     let bezel = (unit * 0.8).max(3.0);
     rect.shrink(bezel).shrink(unit * 0.35)
+}
+
+/// The rows of the list `screen` shows on the display at `rect`, as [`draw`] places them;
+/// None when it shows no list (or a popup covers it).
+pub fn list_rows(rect: Rect, unit: f32, ppp: f32, screen: &Screen) -> Option<ListRows> {
+    let Screen::List(s) = screen else {
+        return None;
+    };
+    let m = Metrics::new(lcd_rect(rect, unit), ppp, &THEME);
+    Some(lists::list_rows(&m, s))
+}
+
+/// A list's first shown row, kept from frame to frame so that the list moves only when the
+/// highlight would leave it. A list of another length starts from the top.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ListTop {
+    pub top: usize,
+    len: usize,
+}
+
+impl ListTop {
+    /// Sets the first row `screen` shows from the last one drawn, and keeps it.
+    pub fn keep(&mut self, rect: Rect, unit: f32, ppp: f32, screen: &mut Screen) {
+        match screen {
+            Screen::List(s) => {
+                if s.rows.len() != self.len {
+                    *self = Self {
+                        top: 0,
+                        len: s.rows.len(),
+                    };
+                }
+                s.top = self.top;
+                let m = Metrics::new(lcd_rect(rect, unit), ppp, &THEME);
+                self.top = lists::list_rows(&m, s).top;
+                s.top = self.top;
+            }
+            Screen::Popup { under, .. } => self.keep(rect, unit, ppp, under),
+            _ => *self = Self::default(),
+        }
+    }
+
+    /// The first row last drawn, without moving it.
+    pub fn apply(&self, screen: &mut Screen) {
+        match screen {
+            Screen::List(s) if s.rows.len() == self.len => s.top = self.top,
+            Screen::Popup { under, .. } => self.apply(under),
+            _ => {}
+        }
+    }
 }
 
 /// Bezel, glass and screen, in place of the character display.

@@ -584,3 +584,80 @@ fn taps_in_a_line_ask_for_spread_instead_of_counting_past_four() {
     r.step(vec![], vec![]);
     assert_eq!(r.badge(), "touch: direct");
 }
+
+/// A list of twelve settings on the display, the first highlighted.
+fn listing() -> PanelView {
+    use super::gfx::{Icon, ListScreen, Row, Screen};
+    PanelView {
+        rows: Some(super::model::RowKind::Values),
+        gfx: Some(Screen::List(ListScreen {
+            rows: (0..12)
+                .map(|i| Row::new(Icon::None, format!("row {i}"), "v"))
+                .collect(),
+            selected: Some(0),
+            ..ListScreen::default()
+        })),
+        ..PanelView::default()
+    }
+}
+
+#[test]
+fn a_direct_finger_on_the_display_taps_or_drags_the_list_while_pads_play() {
+    use super::model::RowAction;
+    let mut r = Rig::new(Settings::default());
+    r.calibrate();
+    r.panel = listing();
+    let rows = super::gfx::list_rows(
+        r.layout.display,
+        r.layout.unit,
+        1.0,
+        r.panel.gfx.as_ref().unwrap(),
+    )
+    .unwrap();
+    let row = rows.shown[2].1.center();
+    let down = r.dev(&[(1, Phase::Down, row)]);
+    r.step(vec![down], vec![win(1, TouchPhase::Start, row)]);
+    let chord = r.dev(&[
+        (1, Phase::Move, row),
+        (2, Phase::Down, r.pad(4)),
+        (3, Phase::Down, r.pad(5)),
+    ]);
+    r.step(vec![chord], vec![win(1, TouchPhase::Cancel, row)]);
+    let got = r.take();
+    assert_eq!(
+        downs(&got),
+        vec![(4, Contact::Direct(2)), (5, Contact::Direct(3))]
+    );
+    assert!(!got.iter().any(|a| matches!(a, PanelAction::Row(_))));
+    let up = r.dev(&[
+        (1, Phase::Up, row),
+        (2, Phase::Up, r.pad(4)),
+        (3, Phase::Up, r.pad(5)),
+    ]);
+    r.step(vec![up], vec![]);
+    let got = r.take();
+    assert_eq!(ups(&got), 2);
+    assert!(
+        got.contains(&PanelAction::Row(RowAction::Tap(2))),
+        "{got:?}"
+    );
+
+    let from = rows.shown[4].1.center();
+    let down = r.dev(&[(4, Phase::Down, from)]);
+    r.step(vec![down], vec![]);
+    let to = from - vec2(0.0, rows.row_h * 2.0);
+    let moved = r.dev(&[(4, Phase::Move, to)]);
+    r.step(vec![moved], vec![]);
+    let up = r.dev(&[(4, Phase::Up, to)]);
+    r.step(vec![up], vec![]);
+    let moves: i32 = r
+        .take()
+        .iter()
+        .map(|a| match a {
+            PanelAction::Row(RowAction::Move(n)) => *n,
+            PanelAction::Row(RowAction::Tap(_)) => panic!("a drag is not a tap"),
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(moves, 2, "dragging up two rows goes down two");
+}

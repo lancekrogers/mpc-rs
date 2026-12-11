@@ -109,15 +109,19 @@ fn the_settings_input_list_moves_alike() {
 }
 
 #[test]
-fn the_view_marks_list_screens_for_the_wheel() {
+fn the_view_marks_list_screens_and_their_kind() {
+    use crate::panel::model::RowKind;
     let mut r = Rig::bundled();
-    assert!(!r.view().list, "the main screen turns values");
+    assert_eq!(r.view().rows, None, "the main screen turns values");
     r.tap("sampleselect");
-    assert!(r.view().list);
+    assert_eq!(r.view().rows, Some(RowKind::Pick));
     r.tap("b1");
     r.tap("inputpick");
-    assert!(r.view().list);
+    assert_eq!(r.view().rows, Some(RowKind::Values));
+    r.tap("b1");
+    r.shift_pad(7);
+    assert_eq!(r.view().rows, Some(RowKind::Values), "MIDI Config");
     r.tap("b1");
     r.shift_pad(15);
-    assert!(r.view().list);
+    assert_eq!(r.view().rows, Some(RowKind::Pick));
 }

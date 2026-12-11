@@ -85,22 +85,70 @@ pub fn list_layout(m: &Metrics, footer: bool, params: bool) -> ListLayout {
     }
 }
 
-pub fn draw_list(c: &Ctx, s: &ListScreen) {
-    let l = list_layout(&c.m, s.footer.is_some(), s.params.is_some());
-    common::status(c, &s.status);
-    common::buttons(c, l.header, &s.buttons);
+/// Where a list's rows are drawn: the first one shown and each shown row's rectangle.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListRows {
+    /// The rows' column and the scroll bar beside it: where a touch moves the list.
+    pub area: Rect,
+    pub row_h: f32,
+    pub top: usize,
+    /// (index in the list, rectangle) for every row shown.
+    pub shown: Vec<(usize, Rect)>,
+}
+
+impl ListRows {
+    /// The row drawn at `pos`.
+    pub fn at(&self, pos: egui::Pos2) -> Option<usize> {
+        self.shown
+            .iter()
+            .find(|(_, r)| r.contains(pos))
+            .map(|(i, _)| *i)
+    }
+}
+
+pub fn list_rows(m: &Metrics, s: &ListScreen) -> ListRows {
+    let l = list_layout(m, s.footer.is_some(), s.params.is_some());
+    rows_in(&l, s)
+}
+
+fn rows_in(l: &ListLayout, s: &ListScreen) -> ListRows {
     let top = match s.selected {
         Some(sel) => scroll_top(sel, s.rows.len(), l.visible, s.top),
         None => s.top.min(s.rows.len().saturating_sub(l.visible)),
     };
+    let shown = (top..s.rows.len().min(top + l.visible))
+        .map(|i| {
+            let y = l.rows.top() + (i - top) as f32 * l.row_h;
+            let r = Rect::from_min_size(pos2(l.rows.left(), y), vec2(l.rows.width(), l.row_h));
+            (i, r)
+        })
+        .collect();
+    ListRows {
+        area: Rect::from_min_max(l.rows.min, pos2(l.scrollbar.right(), l.rows.bottom())),
+        row_h: l.row_h,
+        top,
+        shown,
+    }
+}
+
+pub fn draw_list(c: &Ctx, s: &ListScreen) {
+    let l = list_layout(&c.m, s.footer.is_some(), s.params.is_some());
+    common::status(c, &s.status);
+    common::buttons(c, l.header, &s.buttons);
+    let lr = rows_in(&l, s);
     let has_middle = s.rows.iter().any(|r| !r.middle.is_empty());
-    for (i, row) in s.rows.iter().enumerate().skip(top).take(l.visible) {
-        let y = l.rows.top() + (i - top) as f32 * l.row_h;
-        let rr = Rect::from_min_size(pos2(l.rows.left(), y), vec2(l.rows.width(), l.row_h));
-        draw_row(c, rr, row, Some(i) == s.selected, has_middle, s.select_ink);
+    for &(i, rr) in &lr.shown {
+        draw_row(
+            c,
+            rr,
+            &s.rows[i],
+            Some(i) == s.selected,
+            has_middle,
+            s.select_ink,
+        );
     }
     if s.rows.len() > l.visible {
-        scrollbar(c, l.scrollbar, s.rows.len(), l.visible, top);
+        scrollbar(c, l.scrollbar, s.rows.len(), l.visible, lr.top);
     }
     if let (Some(fr), Some(f)) = (l.footer, &s.footer) {
         let fr = fr.shrink2(vec2(c.m.pad, 0.0));
@@ -192,6 +240,22 @@ fn scrollbar(c: &Ctx, r: Rect, len: usize, visible: usize, top: usize) {
         c.vline(r.right() - w / 2.0, a, b, w, c.t.dim);
     }
     let track = r.shrink2(vec2(0.0, corner * 1.5));
+    let s = (r.width() * 0.45).min(corner * 1.2);
+    let x = r.center().x - corner / 4.0;
+    for (more, y, dir) in [
+        (top > 0, r.top() + corner * 0.75, -1.0),
+        (top + visible < len, r.bottom() - corner * 0.75, 1.0),
+    ] {
+        if more {
+            let tip = pos2(x, y + dir * s * 0.5);
+            let base = y - dir * s * 0.5;
+            c.p.add(egui::Shape::convex_polygon(
+                vec![tip, pos2(x + s * 0.6, base), pos2(x - s * 0.6, base)],
+                c.t.text,
+                egui::Stroke::NONE,
+            ));
+        }
+    }
     let (start, size) = thumb(len, visible, top);
     let tw = c.m.line(2.5);
     let tr = Rect::from_min_size(

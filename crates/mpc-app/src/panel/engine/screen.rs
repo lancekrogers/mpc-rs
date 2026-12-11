@@ -2,7 +2,7 @@
 //! reach the current screen through [`Screen`]; a control the screen leaves out is dead there.
 
 use super::EngineModel;
-use crate::panel::model::PadLook;
+use crate::panel::model::{PadLook, RowKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ScreenId {
@@ -117,8 +117,13 @@ pub struct UiState {
 #[allow(unused_variables)]
 pub trait Screen: Sync {
     fn title(&self, m: &EngineModel) -> String;
-    /// The encoder walks a list here: the wheel then scrolls it like the arrow keys.
-    fn list(&self) -> bool {
+    /// The display lists rows here, which the encoder walks: what kind of list it is.
+    fn rows(&self, m: &EngineModel) -> Option<RowKind> {
+        None
+    }
+    /// Left on a list to pick from: back out of it; false when there is nothing to back out
+    /// of on this screen itself.
+    fn back(&self, m: &mut EngineModel) -> bool {
         false
     }
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {

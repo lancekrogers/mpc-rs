@@ -41,6 +41,7 @@ pub struct Panel<M: PanelModel> {
     layout: Option<Layout>,
     /// The touchscreen read directly; None reads touches from the window only.
     pub direct: Option<DirectTouch>,
+    list_top: gfx::ListTop,
 }
 
 impl<M: PanelModel> Panel<M> {
@@ -50,12 +51,31 @@ impl<M: PanelModel> Panel<M> {
             input: PanelInput::default(),
             layout: None,
             direct: None,
+            list_top: gfx::ListTop::default(),
         }
     }
 
     pub fn with_touch(mut self, options: crate::touch::Options) -> Self {
         self.direct = Some(DirectTouch::new(options));
         self
+    }
+
+    /// The view input is read against: the model's, its list as last drawn.
+    fn input_view(&self) -> model::PanelView {
+        let mut v = self.model.view();
+        if let Some(s) = v.gfx.as_mut() {
+            self.list_top.apply(s);
+        }
+        v
+    }
+
+    /// The view to draw: the model's, its list moved only as far as keeps the highlight shown.
+    fn drawn_view(&mut self, layout: &Layout, ppp: f32) -> model::PanelView {
+        let mut v = self.model.view();
+        if let Some(s) = v.gfx.as_mut() {
+            self.list_top.keep(layout.display, layout.unit, ppp, s);
+        }
+        v
     }
 
     /// Reads this frame's input, passes the actions on, and paints. Returns the actions.
@@ -67,7 +87,9 @@ impl<M: PanelModel> Panel<M> {
         };
         let (events, now) = ui.input(|i| (i.events.clone(), i.time));
         self.model.begin(now);
-        let before = self.model.view();
+        let before = self.input_view();
+        let ppp = ui.ctx().pixels_per_point();
+        self.input.set_ppp(ppp);
         self.input.tick(now);
         if let Some(direct) = self.direct.as_mut() {
             let geometry = ui.input(|i| {
@@ -92,7 +114,7 @@ impl<M: PanelModel> Panel<M> {
             self.model.act(a.clone());
         }
         let busy = self.model.tick(now);
-        let mut view = self.model.view();
+        let mut view = self.drawn_view(&layout, ppp);
         if let Some(badge) = self.direct.as_ref().and_then(DirectTouch::badge) {
             view.badges.push(badge);
         }

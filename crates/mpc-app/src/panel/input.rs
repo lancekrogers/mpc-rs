@@ -9,14 +9,18 @@
 //! Fingers read straight from the touchscreen ([`PanelInput::direct`]) act the same way. While
 //! they own touch, window touches are only counted: they grab nothing and their cancel
 //! releases nothing.
+//!
+//! When the display shows a list, a touch on its rows taps a row or, dragged, scrolls the
+//! highlight; the wheel over the display and the arrow keys move along it too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Event, Key, MouseWheelUnit, PointerButton, Pos2, TouchPhase};
 
+use super::gfx::{self, ListRows};
 use super::keys::{KeyIndex, Variant, base_key, spec_of};
 use super::layout::{Kind, Layout, Target};
-use super::model::{Contact, ControlId, Light, PanelAction, PanelView};
+use super::model::{Contact, ControlId, Light, PanelAction, PanelView, RowAction, RowKind};
 use super::table::{Group, pad_binding};
 use crate::expressive::{DIRECT_DEVICE, PadExpression, key_key, mouse_key, touch_key};
 use crate::layout::KEY_VELOCITY;
@@ -38,6 +42,17 @@ enum Grab {
     Pad(usize),
     Button(ControlId),
     Drag(Drag),
+    Rows(RowDrag),
+}
+
+/// A touch on the display's list: the row it landed on, and how far it has moved.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RowDrag {
+    row: Option<usize>,
+    last: Pos2,
+    travel: f32,
+    acc: f32,
+    row_h: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,6 +87,8 @@ pub struct PanelInput {
     direct_owns: bool,
     /// Window touches down while the direct path plays.
     counted: BTreeSet<u64>,
+    /// Pixels per point of the display drawn last, which places the list's rows.
+    ppp: f32,
 }
 
 impl Default for PanelInput {
@@ -90,6 +107,7 @@ impl Default for PanelInput {
             direct: BTreeMap::new(),
             direct_owns: false,
             counted: BTreeSet::new(),
+            ppp: 1.0,
         }
     }
 }
@@ -117,6 +135,11 @@ impl PanelInput {
     /// once a frame, before `handle`.
     pub fn set_direct_owns(&mut self, owns: bool) {
         self.direct_owns = owns;
+    }
+
+    /// Once a frame, before `handle`: the display's pixels per point.
+    pub fn set_ppp(&mut self, ppp: f32) {
+        self.ppp = ppp;
     }
 
     fn grabs(&self) -> impl Iterator<Item = &Grab> {
@@ -177,6 +200,10 @@ impl PanelInput {
                                 let d = self.drag(d, *pos, layout, view);
                                 self.touches.insert(id.0, Grab::Drag(d));
                             }
+                            Some(Grab::Rows(d)) => {
+                                let d = self.row_drag(d, *pos);
+                                self.touches.insert(id.0, Grab::Rows(d));
+                            }
                             Some(Grab::Pad(_)) => {
                                 if let Some(key) = self.touch_keys.get(&id.0) {
                                     self.expr.moved(*key, *pos, force, None);
@@ -196,6 +223,9 @@ impl PanelInput {
                     match self.mouse {
                         Some(Grab::Drag(d)) => {
                             self.mouse = Some(Grab::Drag(self.drag(d, *pos, layout, view)));
+                        }
+                        Some(Grab::Rows(d)) => {
+                            self.mouse = Some(Grab::Rows(self.row_drag(d, *pos)))
                         }
                         Some(Grab::Pad(_)) => self.expr.moved(mouse_key(), *pos, None, None),
                         _ => {}
@@ -301,6 +331,10 @@ impl PanelInput {
                         let d = self.drag(d, pos, layout, view);
                         self.direct.insert(id, Grab::Drag(d));
                     }
+                    Some(Grab::Rows(d)) => {
+                        let d = self.row_drag(d, pos);
+                        self.direct.insert(id, Grab::Rows(d));
+                    }
                     Some(Grab::Pad(_)) => {
                         let key = self.key_of(Contact::Direct(id));
                         self.expr.moved(key, pos, force, area);
@@ -403,6 +437,17 @@ impl PanelInput {
         layout: &Layout,
         view: &PanelView,
     ) -> Grab {
+        if let Some(rows) = self.list_rows(layout, view)
+            && rows.area.contains(pos)
+        {
+            return Grab::Rows(RowDrag {
+                row: rows.at(pos),
+                last: pos,
+                travel: 0.0,
+                acc: 0.0,
+                row_h: rows.row_h,
+            });
+        }
         let Some((target, placed)) = layout.target(pos) else {
             return Grab::Nothing;
         };
@@ -471,6 +516,32 @@ impl PanelInput {
         d
     }
 
+    /// The list the display draws now, where it lies.
+    fn list_rows(&self, layout: &Layout, view: &PanelView) -> Option<ListRows> {
+        view.rows?;
+        gfx::list_rows(layout.display, layout.unit, self.ppp, view.gfx.as_ref()?)
+    }
+
+    /// A finger dragged on the list moves the highlight a row per row height, the list
+    /// following the finger: dragging down goes up the list.
+    fn row_drag(&mut self, mut d: RowDrag, pos: Pos2) -> RowDrag {
+        let delta = pos - d.last;
+        d.last = pos;
+        d.travel += delta.length();
+        if d.row_h > 0.0 {
+            d.acc -= delta.y / d.row_h;
+        }
+        if d.travel >= TAP_SLOP {
+            let steps = (d.acc + d.acc.signum() * 1e-3).trunc();
+            if steps != 0.0 {
+                d.acc -= steps;
+                self.out
+                    .push(PanelAction::Row(RowAction::Move(steps as i32)));
+            }
+        }
+        d
+    }
+
     fn emit_steps(&mut self, id: ControlId, acc: &mut f32, shift: bool) {
         let steps = acc.trunc();
         if steps != 0.0 {
@@ -484,11 +555,22 @@ impl PanelInput {
     }
 
     fn wheel_at(&mut self, pos: Pos2, steps: f32, layout: &Layout, view: &PanelView) {
+        if view.rows.is_some() && layout.display.contains(pos) {
+            let acc = self.wheel.entry("display").or_insert(0.0);
+            *acc += steps;
+            let whole = acc.trunc();
+            if whole != 0.0 {
+                *acc -= whole;
+                self.out
+                    .push(PanelAction::Row(RowAction::Move(-(whole as i32))));
+            }
+            return;
+        }
         let Some(p) = layout.hit(pos) else { return };
         if !matches!(p.kind, Kind::Dial | Kind::Encoder | Kind::Fader) || self.dead(p.id, view) {
             return;
         }
-        let steps = if p.kind == Kind::Encoder && view.list {
+        let steps = if p.kind == Kind::Encoder && view.rows.is_some() {
             -steps
         } else {
             steps
@@ -521,6 +603,11 @@ impl PanelInput {
                     }
                 }
             }
+            Grab::Rows(d) => {
+                if let (Some(row), false) = (d.row, cut || d.travel >= TAP_SLOP) {
+                    self.out.push(PanelAction::Row(RowAction::Tap(row)));
+                }
+            }
             Grab::Drag(d) => {
                 if d.kind == Kind::Encoder && d.travel < TAP_SLOP && !cut {
                     self.out.push(PanelAction::Press {
@@ -538,6 +625,14 @@ impl PanelInput {
     }
 
     fn key(&mut self, spec: &str, base: Key, repeat: bool, view: &PanelView) {
+        if let Some(kind) = view.rows
+            && let Some(a) = row_key(spec, kind)
+        {
+            if !(repeat && matches!(a, RowAction::Open | RowAction::Back)) {
+                self.out.push(PanelAction::Row(a));
+            }
+            return;
+        }
         let Some((b, variant)) = self.keys.get(spec) else {
             return;
         };
@@ -579,4 +674,18 @@ impl PanelInput {
             }
         }
     }
+}
+
+/// The arrow keys on a list: Up and Down move the highlight; Left and Right step a setting's
+/// value, or on a list to pick from open the highlighted row and go back.
+fn row_key(spec: &str, kind: RowKind) -> Option<RowAction> {
+    Some(match (spec, kind) {
+        ("up", _) => RowAction::Move(-1),
+        ("down", _) => RowAction::Move(1),
+        ("right", RowKind::Values) => RowAction::Change(1),
+        ("left", RowKind::Values) => RowAction::Change(-1),
+        ("right", RowKind::Pick) => RowAction::Open,
+        ("left", RowKind::Pick) => RowAction::Back,
+        _ => return None,
+    })
 }

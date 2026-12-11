@@ -2,7 +2,7 @@
 //! audio input (picked from a list, by id), its channels, an input test with a level, the
 //! monitor mode, the output, touch calibration, the takeover modes and the MIDI ports.
 //! Showing the page opens nothing; only TEST opens the input, until it is turned off or the
-//! page is left.
+//! page is left. The output and the MIDI ports are read-only here: they are set at launch.
 
 use mpc_audio::{InputDevice, InputSpec};
 use mpc_core::control::TakeoverModes;
@@ -13,6 +13,7 @@ use super::record;
 use super::screen::{Button, Knob, Screen};
 use crate::app::Audio;
 use crate::capture::INPUT_ID_KEY;
+use crate::panel::model::RowKind;
 
 #[derive(Debug, Default)]
 pub struct SettingsUi {
@@ -61,6 +62,12 @@ fn row(m: &EngineModel) -> Row {
 
 pub fn selected(m: &EngineModel) -> usize {
     m.ui.settings.at.min(ROWS.len() - 1)
+}
+
+/// Row `i` shows a setting the app cannot change (the output, the MIDI ports).
+pub fn read_only(m: &EngineModel, i: usize) -> bool {
+    m.ui.settings.picking.is_none()
+        && matches!(ROWS.get(i), Some(Row::Output | Row::MidiIn | Row::MidiOut))
 }
 
 /// The chosen input's label, or why there is none.
@@ -286,6 +293,11 @@ fn step_input(m: &mut EngineModel, dir: i32) {
 }
 
 fn change(m: &mut EngineModel, dir: i32) {
+    step(m, dir, false);
+}
+
+/// Steps the highlighted row's value; `round` goes from the last choice back to the first.
+fn step(m: &mut EngineModel, dir: i32, round: bool) {
     let mut t = modes(m);
     match row(m) {
         Row::Input => step_input(m, dir),
@@ -306,7 +318,9 @@ fn change(m: &mut EngineModel, dir: i32) {
         Row::Test => set_testing(m, dir > 0),
         Row::Monitor => record::monitor_step(m, dir),
         Row::Gain => record::rec_gain_step(m, dir),
-        Row::Output => m.say("the output is the system's default output device"),
+        Row::Output => {
+            m.say("Audio Output is read-only: the app plays through the system's default output")
+        }
         Row::Touch => reset_touch(m),
         Row::Params | Row::KnobFx | Row::Fader => {
             let r = row(m);
@@ -315,13 +329,13 @@ fn change(m: &mut EngineModel, dir: i32) {
                 Row::KnobFx => &mut t.knob_fx,
                 _ => &mut t.fader,
             };
-            *mode = super::midi_config::cycle(*mode, dir);
+            *mode = super::midi_config::cycle(*mode, dir, round);
             let label = mode.label();
             super::takeover::set_modes(m, t);
             m.say(format!("takeover: {label}"));
         }
-        Row::MidiIn => m.say("the MIDI input is chosen at launch (--midi <port>)"),
-        Row::MidiOut => m.say("the MIDI output is chosen at launch (--midi-out <port>)"),
+        Row::MidiIn => m.say("MIDI In is read-only: it is chosen at launch (--midi <port>)"),
+        Row::MidiOut => m.say("MIDI Out is read-only: it is chosen at launch (--midi-out <port>)"),
     }
 }
 
@@ -335,8 +349,19 @@ pub struct SettingsScreen;
 pub static SETTINGS: SettingsScreen = SettingsScreen;
 
 impl Screen for SettingsScreen {
-    fn list(&self) -> bool {
-        true
+    fn rows(&self, m: &EngineModel) -> Option<RowKind> {
+        Some(if m.ui.settings.picking.is_some() {
+            RowKind::Pick
+        } else {
+            RowKind::Values
+        })
+    }
+
+    fn back(&self, m: &mut EngineModel) -> bool {
+        m.ui.settings.picking.is_some() && {
+            self.press(m, 0, false);
+            true
+        }
     }
 
     fn title(&self, m: &EngineModel) -> String {
@@ -439,14 +464,14 @@ impl Screen for SettingsScreen {
                         .and_then(|s| s.selected_device())
                         .and_then(|d| m.ui.settings.devices.iter().position(|x| x.id == d.id));
                     m.ui.settings.picking = Some(current.unwrap_or(0));
-                    m.say("pick an input: ENCODER or -/+, push or B3 selects, B1 cancels");
+                    m.say("pick an input: tap it or move with the arrows; tap again, push or B3 selects, B1 cancels");
                 }
             }
             Row::Test => {
                 let on = !m.ui.settings.testing;
                 set_testing(m, on);
             }
-            _ => change(m, 1),
+            _ => step(m, 1, true),
         }
         true
     }
