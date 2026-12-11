@@ -13,6 +13,8 @@ pub struct Session {
     /// Bundled samples a new project still has to write into its folder: (library path, bytes).
     copies: Vec<(String, &'static [u8])>,
     pub message: String,
+    /// Changed since it was opened or saved.
+    pub dirty: bool,
 }
 
 impl Session {
@@ -24,6 +26,7 @@ impl Session {
             project,
             dir: None,
             copies: Vec::new(),
+            dirty: false,
             message: "bundled kit: --project DIR opens a folder to save into".into(),
         };
         Ok((session, kit))
@@ -41,6 +44,7 @@ impl Session {
             project,
             dir: None,
             copies: Vec::new(),
+            dirty: false,
             message: format!("kit {}: read only", dir.display()),
         };
         Ok((session, kit))
@@ -62,6 +66,7 @@ impl Session {
                 dir: Some(dir.to_path_buf()),
                 copies: Vec::new(),
                 message,
+                dirty: false,
             };
             return Ok((session, kit));
         }
@@ -89,6 +94,7 @@ impl Session {
             project,
             dir: Some(dir.to_path_buf()),
             copies,
+            dirty: false,
             message: format!("new project in {} (saved on SAVE)", dir.display()),
         };
         Ok((session, kit))
@@ -97,6 +103,9 @@ impl Session {
     /// Saves into the project folder; the result is also left in `message`.
     pub fn save(&mut self) -> Result<(), String> {
         let result = self.try_save();
+        if result.is_ok() {
+            self.dirty = false;
+        }
         self.message = match &result {
             Ok(()) => format!(
                 "saved {}",

@@ -34,6 +34,15 @@ roundtrip termmpc:
     cargo run -q -p mpc-core --example roundtrip -- fixtures/projects "$out"
     just _term scripts/golden/roundtrip.mts "{{termmpc}}" fixtures/projects "$out"
 
+# Record a take in mpc-rs, save it, and check term-mpc renders the saved project the same
+crossrender termmpc:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=/tmp/mpc-rs-golden/crossrender
+    mkdir -p "$out"
+    cargo run -q -p mpc-core --example record_take -- kits/basic "$out"
+    just _term scripts/golden/crossrender.mts "{{termmpc}}" "$out" 3
+
 # Runs a script against term-mpc's modules with every term-mpc path under /tmp/mpc-rs-golden
 [private]
 [positional-arguments]

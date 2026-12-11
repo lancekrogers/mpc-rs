@@ -4,6 +4,7 @@ mod input;
 mod kit;
 mod layout;
 mod session;
+mod transport;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

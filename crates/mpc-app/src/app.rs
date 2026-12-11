@@ -1,16 +1,18 @@
-use egui::{Align2, Color32, Event, FontId, Key, Rect, Stroke, StrokeKind, Ui};
-use mpc_audio::{Controller, Output, Status};
+use egui::{Align2, Color32, FontId, Rect, Stroke, StrokeKind, Ui};
+use mpc_audio::{Command, Controller, Output, Status, Transport};
 use mpc_core::{Kit, PADS};
 
 use crate::buttons::{self, Buttons, Press};
-use crate::input::{LastPress, PadAction, Probe};
+use crate::input::{LastPress, Probe};
 use crate::layout::{KEY_LABELS, pad_rects, split_probe};
 use crate::session::Session;
+use crate::transport::{self, BAR, Control, Deck};
 
 const FLASH_SECONDS: f64 = 0.15;
 const BG: Color32 = Color32::from_rgb(24, 24, 27);
 const PAD: Color32 = Color32::from_rgb(58, 58, 64);
 const PAD_LIT: Color32 = Color32::from_rgb(230, 80, 60);
+const BUTTON_ON: Color32 = Color32::from_rgb(120, 120, 132);
 const TEXT: Color32 = Color32::from_rgb(235, 235, 235);
 const DIM: Color32 = Color32::from_rgb(150, 150, 155);
 const PROBE_ROWS: usize = 8;
@@ -25,6 +27,9 @@ pub enum Audio {
 }
 
 pub struct PadApp {
+    kit: Kit,
+    deck: Deck,
+    banner: Rect,
     kit_name: String,
     session: Session,
     missing: Option<String>,
@@ -39,6 +44,8 @@ pub struct PadApp {
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
     #[cfg(test)]
+    sent: Vec<Command>,
+    #[cfg(test)]
     readout_fit: (f32, f32),
 }
 
@@ -46,6 +53,9 @@ impl PadApp {
     pub fn new(kit: &Kit, session: Session, audio: Audio, show_probe: bool) -> Self {
         let pad_names = std::array::from_fn(|i| kit.sample_name(i).unwrap_or("").to_string());
         Self {
+            kit: kit.clone(),
+            deck: Deck::default(),
+            banner: Rect::NOTHING,
             kit_name: kit.name.clone(),
             missing: Session::missing_note(kit),
             session,
@@ -59,6 +69,8 @@ impl PadApp {
             lit_until: [0.0; PADS],
             #[cfg(test)]
             played: Vec::new(),
+            #[cfg(test)]
+            sent: Vec::new(),
             #[cfg(test)]
             readout_fit: (0.0, 0.0),
         }
@@ -74,14 +86,37 @@ impl PadApp {
         &self.rects
     }
 
+    fn transport(&self) -> Option<Transport> {
+        match &self.audio {
+            Audio::Running { controller, .. } => Some(controller.status().transport()),
+            Audio::Failed(_) => None,
+        }
+    }
+
+    fn send(&mut self, cmds: Vec<Command>) {
+        if let Audio::Running { controller, .. } = &mut self.audio {
+            for c in cmds {
+                if !controller.send(c) {
+                    self.session.message = "audio is busy: a control was dropped".into();
+                }
+            }
+        } else {
+            #[cfg(test)]
+            self.sent.extend(cmds);
+        }
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         let area = ui.max_rect();
         let base = (area.height() / 40.0).clamp(12.0, 22.0);
         let rows = if self.show_probe { PROBE_ROWS } else { 1 };
         let (probe_area, rest) = split_probe(area, rows as f32 * base * 1.35 + 12.0);
-        let (bar_area, pad_area) = split_probe(rest, (area.height() / 14.0).clamp(36.0, 64.0));
+        let (banner, rest) = split_probe(rest, (area.height() / 18.0).clamp(28.0, 52.0));
+        let (bar_area, rest) = split_probe(rest, (area.height() / 14.0).clamp(36.0, 64.0));
+        let (note_area, pad_area) = split_probe(rest, base * 1.5);
+        self.banner = banner.shrink2(egui::vec2(8.0, 2.0));
         let bar_area = bar_area.shrink2(egui::vec2(8.0, 4.0));
-        self.bar = buttons::row(bar_area, 6, 6.0);
+        self.bar = buttons::row(bar_area, BAR.len(), 4.0);
         self.rects = pad_rects(
             pad_area.shrink(8.0),
             (pad_area.width().min(pad_area.height()) / 60.0).max(4.0),
@@ -89,23 +124,49 @@ impl PadApp {
 
         let events = ui.input(|i| i.events.clone());
         let now = ui.input(|i| i.time);
-        for press in self.buttons.handle(&events, &self.bar[..1]) {
-            if press == Press::Down(0) {
-                let _ = self.session.save();
-            }
+        if let Audio::Running { controller, .. } = &mut self.audio {
+            let (deck, session) = (&mut self.deck, &mut self.session);
+            controller.drain(|r| deck.recorded(r, session));
         }
-        if events.iter().any(is_save_key) {
-            let _ = self.session.save();
+        let audio_on = self.transport().is_some();
+        let mut controls: Vec<(Control, bool)> = self
+            .buttons
+            .handle(&events, &self.bar)
+            .into_iter()
+            .map(|p| match p {
+                Press::Down(i) => (BAR[i].0, true),
+                Press::Up(i) => (BAR[i].0, false),
+            })
+            .collect();
+        controls.extend(transport::key_controls(&events));
+        for (c, pressed) in controls {
+            let t = self.transport().unwrap_or_default();
+            let offset = match &self.audio {
+                Audio::Running { controller, .. } => controller.status().rec_offset(),
+                Audio::Failed(_) => 0,
+            };
+            let cmds = self
+                .deck
+                .control(c, pressed, now, &t, &mut self.session, &self.kit, offset);
+            if !audio_on
+                && pressed
+                && matches!(
+                    c,
+                    Control::PlayStop | Control::Play | Control::Continue | Control::Record
+                )
+            {
+                self.session.message = "no audio device: nothing can play or record".into();
+            }
+            self.send(cmds);
         }
         let hits = self.probe.handle(&events, &self.rects);
-        let actions = self.probe.take_actions();
+        let t = self.transport().unwrap_or_default();
+        for a in self.probe.take_actions() {
+            let cmds = self.deck.pad(a, &t, &mut self.session);
+            self.send(cmds);
+        }
         if let Audio::Running { controller, .. } = &mut self.audio {
-            for a in actions {
-                match a {
-                    PadAction::Hit { pad, velocity } => controller.hit(pad, velocity),
-                    PadAction::Release { pad } => controller.release(pad),
-                };
-            }
+            controller.collect_trash();
         }
         for h in &hits {
             self.lit_until[h.pad] = now + FLASH_SECONDS;
@@ -144,26 +205,73 @@ impl PadApp {
             painter.text(pos, Align2::LEFT_TOP, text, font.clone(), color);
         }
 
-        let bar_font = FontId::proportional((bar_area.height() * 0.4).clamp(10.0, 22.0));
-        let save = self.bar[0];
-        painter.rect_filled(save, 6.0, PAD);
+        let t = self.transport();
+        let (text, fill) = transport::banner(t.as_ref());
+        painter.rect_filled(self.banner, 6.0, fill);
+        let banner_font = FontId::proportional((self.banner.height() * 0.5).clamp(11.0, 26.0));
         painter.text(
-            save.center(),
-            Align2::CENTER_CENTER,
-            "SAVE",
-            bar_font.clone(),
-            TEXT,
+            self.banner.left_center() + egui::vec2(10.0, 0.0),
+            Align2::LEFT_CENTER,
+            text,
+            banner_font.clone(),
+            Color32::WHITE,
         );
+        if let Some(t) = &t {
+            painter.text(
+                self.banner.right_center() - egui::vec2(10.0, 0.0),
+                Align2::RIGHT_CENTER,
+                transport::position(t, &self.session.project),
+                banner_font,
+                Color32::WHITE,
+            );
+        }
+
+        let bar_font = FontId::proportional((bar_area.height() * 0.3).clamp(8.0, 18.0));
+        let p = &self.session.project;
+        for (r, (c, name)) in self.bar.iter().zip(BAR) {
+            let on = match c {
+                Control::PlayStop => t.is_some_and(|t| t.playing),
+                Control::Record => t.is_some_and(|t| t.armed || t.recording || t.count_in),
+                Control::Erase => self.deck.erase_held(),
+                Control::Metronome => p.metronome != mpc_core::project::Metronome::Off,
+                Control::CountIn => p.count_in,
+                Control::Save => self.session.dirty,
+                _ => false,
+            };
+            let label = match c {
+                Control::PlayStop if on => "PLAYING",
+                Control::Metronome => match p.metronome {
+                    mpc_core::project::Metronome::Off => "METRO",
+                    mpc_core::project::Metronome::On => "METRO ON",
+                    mpc_core::project::Metronome::Record => "METRO REC",
+                },
+                Control::Save if on => "SAVE *",
+                _ => name,
+            };
+            let fill = match c {
+                Control::Record if on => Color32::from_rgb(200, 30, 40),
+                Control::PlayStop if on => Color32::from_rgb(40, 120, 70),
+                _ if on => BUTTON_ON,
+                _ => PAD,
+            };
+            painter.rect_filled(*r, 6.0, fill);
+            painter.with_clip_rect(*r).text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                label,
+                bar_font.clone(),
+                TEXT,
+            );
+        }
         let mut note = self.session.message.clone();
         if let Some(m) = &self.missing {
             note = format!("{note}  ·  {m}");
         }
-        let note_rect = Rect::from_min_max(self.bar[1].left_top(), bar_area.right_bottom());
-        painter.with_clip_rect(note_rect).text(
-            note_rect.left_center() + egui::vec2(4.0, 0.0),
+        painter.with_clip_rect(note_area).text(
+            note_area.left_center() + egui::vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
             note,
-            bar_font,
+            FontId::proportional(base * 0.9),
             DIM,
         );
 
@@ -207,7 +315,7 @@ impl PadApp {
         }
 
         let ctx = ui.ctx();
-        if self.lit_until.iter().any(|&t| t > now) {
+        if self.lit_until.iter().any(|&t| t > now) || t.is_some_and(|t| t.playing) {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
         } else {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -219,12 +327,6 @@ impl eframe::App for PadApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
-}
-
-/// `ctrl+s` as in term-mpc (also cmd+s on macOS).
-fn is_save_key(e: &Event) -> bool {
-    matches!(e, Event::Key { key: Key::S, pressed: true, repeat: false, modifiers, .. }
-        if modifiers.ctrl || modifiers.command)
 }
 
 fn describe(p: &LastPress) -> String {
@@ -325,7 +427,8 @@ pub fn status_line(probe: &Probe, audio: &Audio, kit: &str) -> String {
 mod tests {
     use super::*;
     use egui::{
-        Event, Modifiers, PointerButton, RawInput, TouchDeviceId, TouchId, TouchPhase, pos2, vec2,
+        Event, Key, Modifiers, PointerButton, RawInput, TouchDeviceId, TouchId, TouchPhase, pos2,
+        vec2,
     };
 
     fn app() -> PadApp {
@@ -447,7 +550,8 @@ mod tests {
         let mut app = app();
         frame(&ctx, &mut app, vec![]);
         assert!(app.session.message.starts_with("bundled kit"));
-        let save = app.bar[0].center();
+        let i = BAR.iter().position(|(c, _)| *c == Control::Save).unwrap();
+        let save = app.bar[i].center();
         frame(&ctx, &mut app, vec![touch(1, TouchPhase::Start, save)]);
         assert!(
             app.session.message.starts_with("not saved"),
@@ -468,6 +572,96 @@ mod tests {
             vec![touch(1, TouchPhase::End, save), ctrl_s],
         );
         assert!(app.session.message.starts_with("not saved"));
+        assert!(app.played.is_empty(), "{:?}", app.played);
+    }
+
+    #[test]
+    fn transport_buttons_and_keys_send_commands_and_play_no_pad() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        frame(&ctx, &mut app, vec![]);
+        let at = |c: Control| app.bar[BAR.iter().position(|(b, _)| *b == c).unwrap()].center();
+        let (rec, metro, tempo) = (
+            at(Control::Record),
+            at(Control::Metronome),
+            at(Control::TempoUp),
+        );
+        let bpm = app.session.project.bpm;
+        frame(
+            &ctx,
+            &mut app,
+            vec![
+                touch(1, TouchPhase::Start, rec),
+                touch(1, TouchPhase::End, rec),
+            ],
+        );
+        assert!(
+            app.session.message.contains("no audio"),
+            "{}",
+            app.session.message
+        );
+        frame(
+            &ctx,
+            &mut app,
+            vec![
+                touch(2, TouchPhase::Start, metro),
+                touch(2, TouchPhase::End, metro),
+            ],
+        );
+        let click = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(
+            &ctx,
+            &mut app,
+            vec![Event::PointerMoved(tempo), click(tempo, true)],
+        );
+        frame(&ctx, &mut app, vec![click(tempo, false)]);
+        let key = |key, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame(
+            &ctx,
+            &mut app,
+            vec![
+                key(Key::Space, Modifiers::NONE),
+                key(Key::R, Modifiers::CTRL),
+                key(Key::Z, Modifiers::SHIFT),
+                Event::Text("T".into()),
+            ],
+        );
+        let kinds: Vec<String> = app
+            .sent
+            .iter()
+            .map(|c| {
+                format!("{c:?}")
+                    .split([' ', '(', '{'])
+                    .next()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "Record",
+                "Configure",
+                "Warps",
+                "Bpm",
+                "Play",
+                "Record",
+                "Configure"
+            ],
+            "{kinds:?}"
+        );
+        assert_eq!(app.session.project.bpm, bpm + 1.0);
         assert!(app.played.is_empty(), "{:?}", app.played);
     }
 }

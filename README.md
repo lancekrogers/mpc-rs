@@ -10,7 +10,7 @@
 <p>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-DEA584?logo=rust&amp;logoColor=white" alt="Rust 1.95 or newer"></a>
   <a href="#install-and-run"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-555" alt="Platform: Linux, macOS and Windows"></a>
-  <a href="#status"><img src="https://img.shields.io/badge/status-early%3A%20touch%20probe-d29922" alt="Status: early, touch probe"></a>
+  <a href="#status"><img src="https://img.shields.io/badge/status-early%3A%20sequencer-d29922" alt="Status: early, sequencer"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
 </p>
 
@@ -37,7 +37,7 @@ dedicated hardware.
 ## Status
 
 Early: a pad grid that plays a kit the way term-mpc does, opens and saves
-term-mpc projects, and shows a touch probe readout.
+term-mpc projects, and records and plays sequences.
 
 What the code does today:
 
@@ -55,15 +55,24 @@ What the code does today:
 - Opens and saves term-mpc projects (`--project DIR`): all eight banks,
   128 sequences, song and settings. term-mpc reads back what mpc-rs saves,
   and what mpc-rs does not use yet is kept as it was.
+- Sequences record and play as in term-mpc: tempo, bars, time signature,
+  swing, Rec Quantize, SEQ REC armed then PLAY, overdub, count-in,
+  metronome, ERASE held while playing, undo of a take, sequence select,
+  Note On lengths and automation playback. Timing comes from the audio
+  clock, less the output latency the device reports. `fixtures/sessions`
+  holds scripted term-mpc sessions (audio, recorded notes, transport) that
+  the tests replay; they match sample for sample.
 
 What has been checked: it builds and runs on a Linux touchscreen laptop
 (after updating Rust to 1.95). Two fingers on two pads at once work there;
 a third finger does not register yet, and the cause is not known. Sound
-feels immediate; latency has not been measured. Windows has not been built
-yet. The tests run without a window or an audio device.
+feels immediate; latency has not been measured. The sequencer and its
+transport bar have not been tried on a device yet. Windows has not been
+built. The tests run without a window or an audio device.
 
-What is not built yet: sequencer, song, sampling, effects, MIDI. Only bank A
-is on the grid.
+What is not built yet: song, sampling, chop slices (a sliced pad plays
+whole), effects, MIDI, Note Repeat and Time Correct controls (the engine
+has them), tap tempo. Only bank A is on the grid.
 
 The plan, in order:
 
@@ -122,6 +131,24 @@ relative paths are term-mpc's own folder, looked for above the project, then
 in the project's `samples/`. A sample that is not found is named on screen
 and its pads stay silent.
 
+The transport bar plays and records. Each control also has term-mpc's key:
+
+| Control | Keys |
+| --- | --- |
+| PLAY / STOP | `space` (`shift+space` continues) · `p` play from the start · `P` continue |
+| STOP | `.` (twice quickly: all sound off) |
+| REC (SEQ REC) | `F10` or `ctrl+r`; stopped it arms, playing it punches in or out · `shift+F10` Recall |
+| ERASE | hold `backspace` (or the button) and a pad: while playing, the pad's notes go as the playhead passes; armed, all of them |
+| UNDO / REDO | `ctrl+z` or `_` / `ctrl+y` or `+` |
+| SEQ − / + | `-` / `=`; while playing the next sequence starts at the end of this one |
+| BPM − / + | buttons only |
+| METRO | `T`: off, on, record only |
+| COUNT | `V` (shift + pad 4, as in term-mpc): count-in, one bar |
+| SAVE | `ctrl+s` |
+
+The banner above the bar shows the state: yellow while armed, orange
+during the count-in, red while recording.
+
 `--kit DIR` takes a folder with a term-mpc `project.json`, or a folder of
 `.wav` files on pads 1 to 16 in name order. It is not saved.
 
@@ -129,6 +156,10 @@ and its pads stay silent.
 fixtures from a term-mpc checkout. It runs term-mpc's code headless with
 Node (tested with 24 and 26). `just roundtrip ../term-mpc` saves every
 project fixture from mpc-rs and checks that term-mpc reads it back the same.
+`just crossrender ../term-mpc` records a take in mpc-rs, saves it, and
+checks that term-mpc renders the saved project the same. Session fixtures
+store audio as runs of zeros and samples (`[zeros u32][n u32][n stereo
+f32]`).
 
 ## The pads
 
@@ -140,12 +171,13 @@ a s d f          5  6  7  8
 z x c v          1  2  3  4
 ```
 
-Same layout as term-mpc. Keys play at a fixed velocity of 100.
+Same layout as term-mpc. Keys play at a fixed velocity of 100. With
+`shift`, `ctrl` or `cmd` held a key does not play a pad.
 
 ## Workspace
 
 | Crate | What it does |
 | --- | --- |
-| `mpc-core` | Samples, kits, the voice mixer and the term-mpc project file. No UI, no audio device, no threads. Renders offline for tests. |
+| `mpc-core` | Samples, kits, the voice mixer, the sequencer and the term-mpc project file. No UI, no audio device, no threads. Renders offline for tests. |
 | `mpc-audio` | Real-time output with cpal, fed from the UI through a lock-free queue. A null backend for tests. |
 | `mpc-app` | The egui pad window. The binary is `mpc-rs`. |
