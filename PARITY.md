@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 162 | 23 | 32 |
+| done | 163 | 23 | 33 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
-| approximated | 21 | 21 | 14 |
+| approximated | 20 | 21 | 13 |
 | missing | 8 | 5 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -78,7 +78,7 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | F40 | 40 | STOP | stop; double-press stops all audio | — | **done** | panel; mpc-app `transport` (main) | S23, S24 (tests `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take`, `double_stop_silences_everything`) |
 | FP1 | PAD 1 | — | — | FULL LEVEL | **done** | panel; mpc-core `mixer/hits` (main) | P56; tests `sixteen_levels_and_full_level_play_the_selected_pad`, `shift_is_held_or_latched_by_a_tap_and_shift_pad_runs_the_printed_function` |
 | FP2/3 | PAD 2 / 3 | — | — | HALF SEQ / DOUBLE SEQ | **done** | panel; mpc-core `seqtools` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` |
-| FP4 | PAD 4 | — | — | COUNT-IN | **approximated** | panel; mpc-app `transport` (main) | SHIFT+PAD 4 toggles the count-in and the transport shows 1234 (test `tap_tempo_metronome_count_in_and_hold_tap_encoder`); the count-in clicks even with the metronome Off (S27) |
+| FP4 | PAD 4 | — | — | COUNT-IN | **done** | panel; mpc-app `transport`; mpc-core `seq` (main) | SHIFT+PAD 4 toggles the count-in and the transport shows 1234 (test `tap_tempo_metronome_count_in_and_hold_tap_encoder`); it is heard only with the metronome On or Record (test `the_count_in_is_heard_only_when_the_metronome_is_on_or_record`) |
 | FP5 | PAD 5 | — | — | COMPRESSOR | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | opens the Compressor; B3 engages it (test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save`) |
 | FP6/7 | PAD 6 / 7 | — | — | HALF SPEED / DOUBLE SPEED | **done** | panel; mpc-core `seqtools` (main) | SHIFT+PAD 6 and 7 halve and double the speed |
 | FP8 | PAD 8 | — | — | MIDI CONFIG | **done** | panel `engine::midi_config` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` |
@@ -262,7 +262,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S24 | p.23 | Double STOP stops all audio | **done** | panel; mpc-app `transport` (main) | tests `stop_all_fades_every_voice`, `double_stop_silences_everything` | second STOP within 0.4 s |
 | S25 | p.23 | SHIFT+PLAY continues from the playhead | **done** | panel; mpc-app `transport` (main) | test `play_continue_and_undo_redo_of_a_take` | — |
 | S26 | p.40 | Metronome Off/On/Record (SHIFT+TAP TEMPO) | **done** | panel; mpc-app `transport`, `seq::click` (main) | session `metronome_three_four`; test `tap_tempo_metronome_count_in_and_hold_tap_encoder` | SHIFT+TAP TEMPO cycles Off / On / Record |
-| S27 | p.40 | Count-in (SHIFT+PAD 4) | **approximated** | panel SHIFT+PAD 4; mpc-core `seq` (main) | session `count_in_record_off`, `rec_count_in_metronome`; tests `count_in_then_recording_starts_on_the_downbeat`, `tap_tempo_metronome_count_in_and_hold_tap_encoder` | SHIFT+PAD 4 toggles it and the transport shows 1234; the count-in clicks even with the metronome Off, as in term-mpc. On the device it is heard only with the metronome On or Record (p.40) |
+| S27 | p.40 | Count-in (SHIFT+PAD 4) | **done** | panel SHIFT+PAD 4; mpc-core `seq` (main) | session `count_in_record_off`, `rec_count_in_metronome`; tests `count_in_then_recording_starts_on_the_downbeat`, `tap_tempo_metronome_count_in_and_hold_tap_encoder`, `the_count_in_is_heard_only_when_the_metronome_is_on_or_record` | SHIFT+PAD 4 toggles it and the transport shows 1234; the count-in is heard only with the metronome On or Record (`SeqConfig::count_in_always_clicks` keeps term-mpc's rule for its goldens) |
 | S28 | p.19 | TAP TEMPO | **done** | panel; mpc-app `transport` (main) | tests `tap_tempo_averages_the_taps_and_tempo_stays_in_range`, `tap_tempo_metronome_count_in_and_hold_tap_encoder` | — |
 | S29 | p.19 | Hold TAP TEMPO + ENCODER for BPM | **done** | panel; mpc-core `Seq::set_global_bpm` (main) | test `tap_tempo_metronome_count_in_and_hold_tap_encoder` | 1 BPM a detent, 0.1 with SHIFT |
 | S30 | p.18 | ERASE held + pad while playing erases as the playhead passes | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `erase_held`; test `erase_held_while_playing_removes_the_pad_as_the_playhead_passes` | touch, mouse and keys are true holds |
@@ -564,7 +564,7 @@ Sections run in order; each line names the rows it closes.
 
 ### 4. Device-vs-terminal upgrades on the screens
 
-1. Partly built: Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67) Not built: the count-in following the metronome; SEQ RECORD flashing.
+1. Partly built: Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67). Not built: SEQ RECORD flashing.
 2. Partly built: Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the sequence's Q. (E5 E12 E13 E19) Not built: a per-pad latch as the guide describes it; Flex Beat quantize to the sequence's Q.
 3. Partly built: Audio I/O: input and output pickers, single channels and pairs, digital input trim, output mute while monitoring the built-in mic, quit that saves; stream long samples from disk. (F1 F2 F3 F4 F5 F15-16 R1 R17 R20 R22 H5 H6 H11 H15) Built: single channels and pairs, quit that saves. Not built: input and output pickers in the app, digital input trim, output mute while monitoring, streaming samples from disk for playback.
 

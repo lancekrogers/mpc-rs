@@ -69,6 +69,7 @@ fn decode(bytes: &[u8], frames: usize) -> Vec<f32> {
 
 fn config_with(player: &Player, c: &Value) -> mpc_core::seq::SeqConfig {
     let mut cfg = player.seq().config().clone();
+    cfg.count_in_always_clicks = true;
     let f = |k: &str| c.get(k);
     if let Some(v) = f("bpm").and_then(Value::as_f64) {
         cfg.bpm = v;
@@ -281,6 +282,11 @@ type SessionResult = (
 fn run_session(doc: &Value, kit: Kit, project: &Project, frames: usize) -> SessionResult {
     let mut player = Player::new(kit, project, RATE);
     player.install_fx(project);
+    let cfg = mpc_core::seq::SeqConfig {
+        count_in_always_clicks: true,
+        ..player.seq().config().clone()
+    };
+    player.configure(cfg);
     let steps = doc["steps"].as_array().unwrap();
     let mut tempos = player.mixer().tempos().to_vec();
     for s in steps {

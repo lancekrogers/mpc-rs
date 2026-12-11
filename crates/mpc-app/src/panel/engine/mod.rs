@@ -31,6 +31,9 @@ mod view;
 #[path = "tests/browser_files.rs"]
 mod browser_file_tests;
 #[cfg(test)]
+#[path = "tests/guide_gaps.rs"]
+mod guide_gap_tests;
+#[cfg(test)]
 #[path = "tests/lists.rs"]
 mod list_tests;
 #[cfg(test)]

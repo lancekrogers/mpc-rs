@@ -45,6 +45,9 @@ pub struct SeqConfig {
     pub metronome: Metronome,
     pub metro_volume: f64,
     pub count_in: bool,
+    /// The count-in clicks whatever the metronome is (term-mpc); else only when the
+    /// metronome is On or Record, as on the device.
+    pub count_in_always_clicks: bool,
     /// Frames between what is rendered and what the player hears; live hits are stamped
     /// that much earlier.
     pub rec_offset: f64,
@@ -63,6 +66,7 @@ impl SeqConfig {
             metronome: p.metronome,
             metro_volume: p.metro_volume,
             count_in: p.count_in,
+            count_in_always_clicks: false,
             rec_offset: 0.0,
         }
     }
@@ -595,7 +599,7 @@ impl Seq {
     }
 
     fn click_on(&self) -> bool {
-        self.counting
+        (self.counting && (self.cfg.count_in_always_clicks || self.cfg.metronome != Metronome::Off))
             || self.cfg.metronome == Metronome::On
             || (self.cfg.metronome == Metronome::Record && self.recording)
     }
