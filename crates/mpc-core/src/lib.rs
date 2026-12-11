@@ -2,6 +2,7 @@
 
 pub mod chop;
 pub mod dsp;
+pub mod fx;
 pub mod kit;
 pub mod levels;
 pub mod midi;

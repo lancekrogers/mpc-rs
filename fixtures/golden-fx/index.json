@@ -1,0 +1,1298 @@
+{
+ "source": {
+  "project": "term-mpc",
+  "commit": "2681c51603aafe6643c7b30e1786fbe12a3865e7"
+ },
+ "sampleRate": 44100,
+ "block": 256,
+ "format": "raw little-endian f32, stereo interleaved",
+ "samples": "synthetic samples in samples/*.f32; kit samples are paths from the repository root",
+ "vsBare": "largest difference from the same render with no effects installed",
+ "cases": [
+  {
+   "name": "knob_delay_default",
+   "frames": 4096,
+   "peak": 0.945651,
+   "vsBare": 0.333533
+  },
+  {
+   "name": "knob_delay_max",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_delay_min",
+   "frames": 3072,
+   "peak": 0.996872,
+   "vsBare": 0.473122
+  },
+  {
+   "name": "knob_diff_delay_default",
+   "frames": 4096,
+   "peak": 0.945651,
+   "vsBare": 0.333533
+  },
+  {
+   "name": "knob_diff_delay_max",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_diff_delay_min",
+   "frames": 3072,
+   "peak": 0.996872,
+   "vsBare": 0.473122
+  },
+  {
+   "name": "knob_tape_delay_default",
+   "frames": 4096,
+   "peak": 0.970149,
+   "vsBare": 0.353898
+  },
+  {
+   "name": "knob_tape_delay_max",
+   "frames": 3072,
+   "peak": 0.996931,
+   "vsBare": 0.321456
+  },
+  {
+   "name": "knob_tape_delay_min",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_sample_delay_default",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 1.57794
+  },
+  {
+   "name": "knob_sample_delay_max",
+   "frames": 12288,
+   "peak": 1,
+   "vsBare": 1.47073
+  },
+  {
+   "name": "knob_sample_delay_min",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_reverb_small_default",
+   "frames": 4096,
+   "peak": 0.9676,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_reverb_small_max",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_reverb_small_min",
+   "frames": 3072,
+   "peak": 0.976615,
+   "vsBare": 0.401486
+  },
+  {
+   "name": "knob_reverb_medium_default",
+   "frames": 4096,
+   "peak": 0.967336,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_reverb_medium_max",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_reverb_medium_min",
+   "frames": 3072,
+   "peak": 0.976615,
+   "vsBare": 0.401486
+  },
+  {
+   "name": "knob_reverb_large_default",
+   "frames": 4096,
+   "peak": 0.967336,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_reverb_large_max",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_reverb_large_min",
+   "frames": 3072,
+   "peak": 0.976615,
+   "vsBare": 0.401486
+  },
+  {
+   "name": "knob_spring_reverb_default",
+   "frames": 4096,
+   "peak": 0.99692,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_spring_reverb_max",
+   "frames": 3072,
+   "peak": 0.945651,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_spring_reverb_min",
+   "frames": 3072,
+   "peak": 0.953612,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_hp_filter_default",
+   "frames": 4096,
+   "peak": 0.915421,
+   "vsBare": 1.18476
+  },
+  {
+   "name": "knob_hp_filter_max",
+   "frames": 3072,
+   "peak": 0.843598,
+   "vsBare": 1.43503
+  },
+  {
+   "name": "knob_hp_filter_min",
+   "frames": 3072,
+   "peak": 0.997005,
+   "vsBare": 0.391689
+  },
+  {
+   "name": "knob_lp_filter_default",
+   "frames": 4096,
+   "peak": 0.994205,
+   "vsBare": 0.672062
+  },
+  {
+   "name": "knob_lp_filter_max",
+   "frames": 3072,
+   "peak": 0.993599,
+   "vsBare": 0.611731
+  },
+  {
+   "name": "knob_lp_filter_min",
+   "frames": 3072,
+   "peak": 0.360963,
+   "vsBare": 1.26097
+  },
+  {
+   "name": "knob_bp_filter_default",
+   "frames": 4096,
+   "peak": 0.334457,
+   "vsBare": 1.06857
+  },
+  {
+   "name": "knob_bp_filter_max",
+   "frames": 3072,
+   "peak": 0.0565264,
+   "vsBare": 1.00068
+  },
+  {
+   "name": "knob_bp_filter_min",
+   "frames": 3072,
+   "peak": 0.999584,
+   "vsBare": 1.08889
+  },
+  {
+   "name": "knob_bus_compressor_default",
+   "frames": 4096,
+   "peak": 0.721118,
+   "vsBare": 0.771495
+  },
+  {
+   "name": "knob_bus_compressor_max",
+   "frames": 3072,
+   "peak": 0.999813,
+   "vsBare": 0.777098
+  },
+  {
+   "name": "knob_bus_compressor_min",
+   "frames": 3072,
+   "peak": 0.923096,
+   "vsBare": 0.498813
+  },
+  {
+   "name": "knob_limiter_default",
+   "frames": 4096,
+   "peak": 0.966051,
+   "vsBare": 0.0750509
+  },
+  {
+   "name": "knob_limiter_max",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0.806641
+  },
+  {
+   "name": "knob_limiter_min",
+   "frames": 3072,
+   "peak": 0.0630957,
+   "vsBare": 0.936904
+  },
+  {
+   "name": "knob_pumper_default",
+   "frames": 4096,
+   "peak": 0.979774,
+   "vsBare": 0.7
+  },
+  {
+   "name": "knob_pumper_max",
+   "frames": 3072,
+   "peak": 0.995262,
+   "vsBare": 1
+  },
+  {
+   "name": "knob_pumper_min",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_transient_default",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_transient_max",
+   "frames": 3072,
+   "peak": 0.999976,
+   "vsBare": 0.578378
+  },
+  {
+   "name": "knob_transient_min",
+   "frames": 3072,
+   "peak": 0.997998,
+   "vsBare": 0.936876
+  },
+  {
+   "name": "knob_noise_gate_default",
+   "frames": 8192,
+   "peak": 0.699493,
+   "vsBare": 0.48586
+  },
+  {
+   "name": "knob_noise_gate_max",
+   "frames": 8192,
+   "peak": 0.738384,
+   "vsBare": 0.028457
+  },
+  {
+   "name": "knob_noise_gate_min",
+   "frames": 3072,
+   "peak": 0.002511,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_amp_sim_default",
+   "frames": 4096,
+   "peak": 0.987924,
+   "vsBare": 1.04052
+  },
+  {
+   "name": "knob_amp_sim_max",
+   "frames": 3072,
+   "peak": 0.991956,
+   "vsBare": 1.48876
+  },
+  {
+   "name": "knob_amp_sim_min",
+   "frames": 3072,
+   "peak": 0.337335,
+   "vsBare": 0.84175
+  },
+  {
+   "name": "knob_tube_drive_default",
+   "frames": 4096,
+   "peak": 0.292316,
+   "vsBare": 0.799623
+  },
+  {
+   "name": "knob_tube_drive_max",
+   "frames": 3072,
+   "peak": 0.309001,
+   "vsBare": 0.876043
+  },
+  {
+   "name": "knob_tube_drive_min",
+   "frames": 3072,
+   "peak": 0.0368779,
+   "vsBare": 0.968377
+  },
+  {
+   "name": "knob_soft_clipper_default",
+   "frames": 4096,
+   "peak": 0.9729,
+   "vsBare": 0.328018
+  },
+  {
+   "name": "knob_soft_clipper_max",
+   "frames": 3072,
+   "peak": 0.98,
+   "vsBare": 0.969763
+  },
+  {
+   "name": "knob_soft_clipper_min",
+   "frames": 3072,
+   "peak": 0,
+   "vsBare": 1
+  },
+  {
+   "name": "knob_ensemble_default",
+   "frames": 4096,
+   "peak": 0.958787,
+   "vsBare": 0.788981
+  },
+  {
+   "name": "knob_ensemble_max",
+   "frames": 3072,
+   "peak": 0.983379,
+   "vsBare": 0.501113
+  },
+  {
+   "name": "knob_ensemble_min",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_multi_chorus_default",
+   "frames": 4096,
+   "peak": 0.9784,
+   "vsBare": 0.839384
+  },
+  {
+   "name": "knob_multi_chorus_max",
+   "frames": 3072,
+   "peak": 0.99385,
+   "vsBare": 0.5
+  },
+  {
+   "name": "knob_multi_chorus_min",
+   "frames": 3072,
+   "peak": 0.999969,
+   "vsBare": 0.520853
+  },
+  {
+   "name": "knob_phaser_default",
+   "frames": 4096,
+   "peak": 0.994489,
+   "vsBare": 1.01117
+  },
+  {
+   "name": "knob_phaser_max",
+   "frames": 3072,
+   "peak": 0.984596,
+   "vsBare": 1.02338
+  },
+  {
+   "name": "knob_phaser_min",
+   "frames": 3072,
+   "peak": 0.973071,
+   "vsBare": 0.977535
+  },
+  {
+   "name": "knob_flanger_default",
+   "frames": 4096,
+   "peak": 0.999538,
+   "vsBare": 0.500032
+  },
+  {
+   "name": "knob_flanger_max",
+   "frames": 3072,
+   "peak": 0.991945,
+   "vsBare": 0.521976
+  },
+  {
+   "name": "knob_flanger_min",
+   "frames": 3072,
+   "peak": 0.999969,
+   "vsBare": 0.297981
+  },
+  {
+   "name": "knob_auto_wah_default",
+   "frames": 4096,
+   "peak": 0.997599,
+   "vsBare": 0.968825
+  },
+  {
+   "name": "knob_auto_wah_max",
+   "frames": 3072,
+   "peak": 0.998375,
+   "vsBare": 1.68093
+  },
+  {
+   "name": "knob_auto_wah_min",
+   "frames": 3072,
+   "peak": 0.997524,
+   "vsBare": 1.24853
+  },
+  {
+   "name": "knob_auto_pan_default",
+   "frames": 4096,
+   "peak": 0.974281,
+   "vsBare": 0.193948
+  },
+  {
+   "name": "knob_auto_pan_max",
+   "frames": 3072,
+   "peak": 0.997363,
+   "vsBare": 0.913836
+  },
+  {
+   "name": "knob_auto_pan_min",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_vintage_emulator_default",
+   "frames": 4096,
+   "peak": 0.981554,
+   "vsBare": 0.917086
+  },
+  {
+   "name": "knob_vintage_emulator_max",
+   "frames": 3072,
+   "peak": 0.96189,
+   "vsBare": 1.29542
+  },
+  {
+   "name": "knob_vintage_emulator_min",
+   "frames": 3072,
+   "peak": 0.988329,
+   "vsBare": 0.560033
+  },
+  {
+   "name": "knob_vinyl_emulator_default",
+   "frames": 4096,
+   "peak": 0.984364,
+   "vsBare": 1.3333
+  },
+  {
+   "name": "knob_vinyl_emulator_max",
+   "frames": 3072,
+   "peak": 0.995109,
+   "vsBare": 1.49499
+  },
+  {
+   "name": "knob_vinyl_emulator_min",
+   "frames": 3072,
+   "peak": 0.994028,
+   "vsBare": 1.22615
+  },
+  {
+   "name": "knob_tape_emulator_default",
+   "frames": 4096,
+   "peak": 0.990205,
+   "vsBare": 1.25951
+  },
+  {
+   "name": "knob_tape_emulator_max",
+   "frames": 3072,
+   "peak": 0.98788,
+   "vsBare": 1.80513
+  },
+  {
+   "name": "knob_tape_emulator_min",
+   "frames": 3072,
+   "peak": 0.992322,
+   "vsBare": 1.05777
+  },
+  {
+   "name": "pad_half_speed_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.62723
+  },
+  {
+   "name": "pad_half_speed_max",
+   "frames": 4096,
+   "peak": 0.996279,
+   "vsBare": 1.01105
+  },
+  {
+   "name": "pad_chorus_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.772504
+  },
+  {
+   "name": "pad_chorus_max",
+   "frames": 4096,
+   "peak": 0.984605,
+   "vsBare": 0.47618
+  },
+  {
+   "name": "pad_flanger_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.706902
+  },
+  {
+   "name": "pad_flanger_max",
+   "frames": 4096,
+   "peak": 0.981829,
+   "vsBare": 0.626371
+  },
+  {
+   "name": "pad_phaser_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.591994
+  },
+  {
+   "name": "pad_phaser_max",
+   "frames": 4096,
+   "peak": 0.998975,
+   "vsBare": 0.73505
+  },
+  {
+   "name": "pad_comb_filter_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.732854
+  },
+  {
+   "name": "pad_comb_filter_max",
+   "frames": 4096,
+   "peak": 0.999626,
+   "vsBare": 0.566754
+  },
+  {
+   "name": "pad_lp_filter_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.41135
+  },
+  {
+   "name": "pad_lp_filter_max",
+   "frames": 4096,
+   "peak": 0.999054,
+   "vsBare": 1.30422
+  },
+  {
+   "name": "pad_hp_filter_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.63723
+  },
+  {
+   "name": "pad_hp_filter_max",
+   "frames": 4096,
+   "peak": 0.997333,
+   "vsBare": 1.66775
+  },
+  {
+   "name": "pad_bp_filter_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.0508
+  },
+  {
+   "name": "pad_bp_filter_max",
+   "frames": 4096,
+   "peak": 0.860768,
+   "vsBare": 1.03674
+  },
+  {
+   "name": "pad_ring_mod_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.84965
+  },
+  {
+   "name": "pad_ring_mod_max",
+   "frames": 4096,
+   "peak": 0.999849,
+   "vsBare": 1.93755
+  },
+  {
+   "name": "pad_lofi_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.917654
+  },
+  {
+   "name": "pad_lofi_max",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 0.68491
+  },
+  {
+   "name": "pad_color_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.45104
+  },
+  {
+   "name": "pad_color_max",
+   "frames": 4096,
+   "peak": 0.976996,
+   "vsBare": 0.567731
+  },
+  {
+   "name": "pad_granulator_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.73192
+  },
+  {
+   "name": "pad_granulator_max",
+   "frames": 4096,
+   "peak": 0.963689,
+   "vsBare": 0.53946
+  },
+  {
+   "name": "pad_beat_repeat_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.53883
+  },
+  {
+   "name": "pad_beat_repeat_max",
+   "frames": 4096,
+   "peak": 0.992093,
+   "vsBare": 0.970818
+  },
+  {
+   "name": "pad_rev_stepper_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.3264
+  },
+  {
+   "name": "pad_rev_stepper_max",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 1.13944
+  },
+  {
+   "name": "pad_delay_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.754552
+  },
+  {
+   "name": "pad_delay_max",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 0.694671
+  },
+  {
+   "name": "pad_reverb_default",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.175902
+  },
+  {
+   "name": "pad_reverb_max",
+   "frames": 12288,
+   "peak": 1,
+   "vsBare": 0.037571
+  },
+  {
+   "name": "pad_color_mode_1",
+   "frames": 3072,
+   "peak": 0.986064,
+   "vsBare": 1.49618
+  },
+  {
+   "name": "pad_color_mode_2",
+   "frames": 3072,
+   "peak": 0.990892,
+   "vsBare": 1.11672
+  },
+  {
+   "name": "pad_color_mode_3",
+   "frames": 3072,
+   "peak": 0.99474,
+   "vsBare": 1.46579
+  },
+  {
+   "name": "pad_color_mode_4",
+   "frames": 3072,
+   "peak": 0.984176,
+   "vsBare": 0.859123
+  },
+  {
+   "name": "pad_color_mode_5",
+   "frames": 3072,
+   "peak": 0.976996,
+   "vsBare": 1.06699
+  },
+  {
+   "name": "pad_pressure_moves",
+   "frames": 6144,
+   "peak": 0.996751,
+   "vsBare": 1.00415
+  },
+  {
+   "name": "pad_param_change",
+   "frames": 6144,
+   "peak": 0.982892,
+   "vsBare": 1.26617
+  },
+  {
+   "name": "pad_latch",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.72555
+  },
+  {
+   "name": "pad_five_at_once",
+   "frames": 6144,
+   "peak": 0.997262,
+   "vsBare": 1.41952
+  },
+  {
+   "name": "pad_zero_pressure",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "pad_delay_tail",
+   "frames": 8192,
+   "peak": 1,
+   "vsBare": 0.905438,
+   "tail": 0.738012
+  },
+  {
+   "name": "pad_delay_modes",
+   "frames": 6144,
+   "peak": 0.999969,
+   "vsBare": 0.923726,
+   "tail": 0.980409
+  },
+  {
+   "name": "pad_reverb_tail",
+   "frames": 12288,
+   "peak": 1,
+   "vsBare": 0.191982,
+   "tail": 0.136164
+  },
+  {
+   "name": "flex_chop_8ths",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 0.864333
+  },
+  {
+   "name": "flex_chop_shuffle",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 0.957698
+  },
+  {
+   "name": "flex_stutter_16th",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.64953
+  },
+  {
+   "name": "flex_stutter_build",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.57871
+  },
+  {
+   "name": "flex_baby_scratch",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.83055
+  },
+  {
+   "name": "flex_chirp_scratch",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.57499
+  },
+  {
+   "name": "flex_transform_scratch",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.74588
+  },
+  {
+   "name": "flex_tape_stop",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.82634
+  },
+  {
+   "name": "flex_spin_back",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.45234
+  },
+  {
+   "name": "flex_reverse_beats",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.88065
+  },
+  {
+   "name": "flex_reverse_bar",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.53101
+  },
+  {
+   "name": "flex_half_time",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 0.864333
+  },
+  {
+   "name": "flex_double_time",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 1.70306
+  },
+  {
+   "name": "flex_gate_16ths",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 0.974709
+  },
+  {
+   "name": "flex_gate_triplets",
+   "frames": 11264,
+   "peak": 1,
+   "vsBare": 0.946289
+  },
+  {
+   "name": "flex_loop_mix_half",
+   "frames": 9216,
+   "peak": 1,
+   "vsBare": 1.68971
+  },
+  {
+   "name": "flex_retrigger",
+   "frames": 8192,
+   "peak": 0.983162,
+   "vsBare": 1.56717
+  },
+  {
+   "name": "flex_quantize_playing",
+   "frames": 8192,
+   "peak": 1,
+   "vsBare": 1.64953
+  },
+  {
+   "name": "flex_mix_zero",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "comp_default_bypassed",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "comp_engaged_zero",
+   "frames": 4096,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "comp_amount",
+   "frames": 4096,
+   "peak": 0.984581,
+   "vsBare": 0.581762
+  },
+  {
+   "name": "comp_full",
+   "frames": 4096,
+   "peak": 0.903114,
+   "vsBare": 0.771779
+  },
+  {
+   "name": "comp_fast",
+   "frames": 4096,
+   "peak": 0.999854,
+   "vsBare": 0.632714
+  },
+  {
+   "name": "comp_color",
+   "frames": 4096,
+   "peak": 0.981325,
+   "vsBare": 1.73851
+  },
+  {
+   "name": "comp_switches",
+   "frames": 6144,
+   "peak": 0.989252,
+   "vsBare": 1.70082
+  },
+  {
+   "name": "knob_off_on_bypass",
+   "frames": 6144,
+   "peak": 0.989252,
+   "vsBare": 0.3
+  },
+  {
+   "name": "knob_pad_mask",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.246251
+  },
+  {
+   "name": "knob_unrouted",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_mix_zero",
+   "frames": 3072,
+   "peak": 1,
+   "vsBare": 0
+  },
+  {
+   "name": "knob_param_moves",
+   "frames": 6144,
+   "peak": 0.958605,
+   "vsBare": 0.425114
+  },
+  {
+   "name": "knob_filter_sweep",
+   "frames": 4096,
+   "peak": 0.994973,
+   "vsBare": 1.15135
+  },
+  {
+   "name": "knob_load_mid_render",
+   "frames": 4096,
+   "peak": 0.999661,
+   "vsBare": 0.307486
+  },
+  {
+   "name": "knob_delay_tail",
+   "frames": 9216,
+   "peak": 0.7,
+   "vsBare": 0.45848,
+   "tail": 0.168541
+  },
+  {
+   "name": "knob_reverb_freeze",
+   "frames": 9216,
+   "peak": 0.721231,
+   "vsBare": 1.13563,
+   "tail": 0.721231
+  },
+  {
+   "name": "knob_spring_tail",
+   "frames": 9216,
+   "peak": 0.7,
+   "vsBare": 0.3,
+   "tail": 0.173475
+  },
+  {
+   "name": "sync_pumper_playing",
+   "frames": 6144,
+   "peak": 0.99485,
+   "vsBare": 0.699979
+  },
+  {
+   "name": "sync_pad_phaser_playing",
+   "frames": 4096,
+   "peak": 0.977288,
+   "vsBare": 1.16039
+  },
+  {
+   "name": "chain_all",
+   "frames": 8192,
+   "peak": 0.987638,
+   "vsBare": 1.56129
+  },
+  {
+   "name": "chain_delay_into_comp",
+   "frames": 6144,
+   "peak": 0.937639,
+   "vsBare": 0.755972,
+   "tail": 0.725364
+  },
+  {
+   "name": "knob_delay_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_diff_delay_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_tape_delay_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_sample_delay_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.46839
+  },
+  {
+   "name": "knob_reverb_small_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.862673
+  },
+  {
+   "name": "knob_reverb_medium_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.862673
+  },
+  {
+   "name": "knob_reverb_large_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.862673
+  },
+  {
+   "name": "knob_spring_reverb_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_hp_filter_live",
+   "frames": 6144,
+   "peak": 0.983658,
+   "vsBare": 1.60322
+  },
+  {
+   "name": "knob_lp_filter_live",
+   "frames": 6144,
+   "peak": 0.999603,
+   "vsBare": 0.762607
+  },
+  {
+   "name": "knob_bp_filter_live",
+   "frames": 6144,
+   "peak": 0.944542,
+   "vsBare": 1.06857
+  },
+  {
+   "name": "knob_bus_compressor_live",
+   "frames": 6144,
+   "peak": 0.980133,
+   "vsBare": 0.764909
+  },
+  {
+   "name": "knob_limiter_live",
+   "frames": 6144,
+   "peak": 0.966051,
+   "vsBare": 0.889904
+  },
+  {
+   "name": "knob_pumper_live",
+   "frames": 6144,
+   "peak": 0.944542,
+   "vsBare": 0.7
+  },
+  {
+   "name": "knob_transient_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.652678
+  },
+  {
+   "name": "knob_noise_gate_live",
+   "frames": 6144,
+   "peak": 0.999998,
+   "vsBare": 0.0012179
+  },
+  {
+   "name": "knob_amp_sim_live",
+   "frames": 6144,
+   "peak": 0.993567,
+   "vsBare": 1.76376
+  },
+  {
+   "name": "knob_tube_drive_live",
+   "frames": 6144,
+   "peak": 0.944542,
+   "vsBare": 0.989179
+  },
+  {
+   "name": "knob_soft_clipper_live",
+   "frames": 6144,
+   "peak": 0.988308,
+   "vsBare": 0.708138
+  },
+  {
+   "name": "knob_ensemble_live",
+   "frames": 6144,
+   "peak": 0.989054,
+   "vsBare": 1.56775
+  },
+  {
+   "name": "knob_multi_chorus_live",
+   "frames": 6144,
+   "peak": 0.969321,
+   "vsBare": 1.00624
+  },
+  {
+   "name": "knob_phaser_live",
+   "frames": 6144,
+   "peak": 0.993442,
+   "vsBare": 1.4531
+  },
+  {
+   "name": "knob_flanger_live",
+   "frames": 6144,
+   "peak": 0.997539,
+   "vsBare": 0.534128
+  },
+  {
+   "name": "knob_auto_wah_live",
+   "frames": 6144,
+   "peak": 0.997599,
+   "vsBare": 0.925229
+  },
+  {
+   "name": "knob_auto_pan_live",
+   "frames": 6144,
+   "peak": 0.997914,
+   "vsBare": 0.316956
+  },
+  {
+   "name": "knob_vintage_emulator_live",
+   "frames": 6144,
+   "peak": 0.97926,
+   "vsBare": 0.90439
+  },
+  {
+   "name": "knob_vinyl_emulator_live",
+   "frames": 6144,
+   "peak": 0.984736,
+   "vsBare": 1.14396
+  },
+  {
+   "name": "knob_tape_emulator_live",
+   "frames": 6144,
+   "peak": 0.991918,
+   "vsBare": 1.49631
+  },
+  {
+   "name": "pad_half_speed_live",
+   "frames": 6144,
+   "peak": 0.999969,
+   "vsBare": 1.42389
+  },
+  {
+   "name": "pad_chorus_live",
+   "frames": 6144,
+   "peak": 0.999233,
+   "vsBare": 0.601249
+  },
+  {
+   "name": "pad_flanger_live",
+   "frames": 6144,
+   "peak": 0.999567,
+   "vsBare": 0.572019
+  },
+  {
+   "name": "pad_phaser_live",
+   "frames": 6144,
+   "peak": 0.997389,
+   "vsBare": 0.56222
+  },
+  {
+   "name": "pad_comb_filter_live",
+   "frames": 6144,
+   "peak": 0.997887,
+   "vsBare": 0.701771
+  },
+  {
+   "name": "pad_lp_filter_live",
+   "frames": 6144,
+   "peak": 0.99732,
+   "vsBare": 1.16322
+  },
+  {
+   "name": "pad_hp_filter_live",
+   "frames": 6144,
+   "peak": 0.995056,
+   "vsBare": 1.79585
+  },
+  {
+   "name": "pad_bp_filter_live",
+   "frames": 6144,
+   "peak": 0.995056,
+   "vsBare": 1.13072
+  },
+  {
+   "name": "pad_ring_mod_live",
+   "frames": 6144,
+   "peak": 0.995152,
+   "vsBare": 1.87972
+  },
+  {
+   "name": "pad_lofi_live",
+   "frames": 6144,
+   "peak": 0.99354,
+   "vsBare": 0.905926
+  },
+  {
+   "name": "pad_color_live",
+   "frames": 6144,
+   "peak": 0.994316,
+   "vsBare": 1.30352
+  },
+  {
+   "name": "pad_granulator_live",
+   "frames": 6144,
+   "peak": 0.999727,
+   "vsBare": 1.45916
+  },
+  {
+   "name": "pad_beat_repeat_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.31229
+  },
+  {
+   "name": "pad_rev_stepper_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.14312
+  },
+  {
+   "name": "pad_delay_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.563683
+  },
+  {
+   "name": "pad_reverb_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.0951128
+  }
+ ]
+}

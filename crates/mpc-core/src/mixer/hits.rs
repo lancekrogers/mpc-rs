@@ -145,6 +145,7 @@ impl Mixer {
         sequenced: bool,
     ) -> bool {
         if !self.start_pad(pad, velocity, slice, sequenced) {
+            self.route_fx(pad);
             return false;
         }
         let link = self.kit.pads[pad].pad_link as usize;
@@ -154,6 +155,7 @@ impl Mixer {
                 self.start_pad(target, velocity, None, sequenced);
             }
         }
+        self.route_fx(pad);
         true
     }
 }

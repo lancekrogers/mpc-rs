@@ -1,3 +1,4 @@
+use crate::fx::Fx;
 use crate::kit::{Kit, PAD_COUNT};
 use crate::pad::{PadParams, Warp, WarpMode};
 use crate::params::{db_to_gain, offset_seconds};
@@ -113,6 +114,7 @@ pub struct Mixer {
     bus_r: [f32; BLOCK],
     warps: Box<WarpSet>,
     hits: hits::Hits,
+    fx: Option<Box<Fx>>,
 }
 
 impl Mixer {
@@ -141,6 +143,7 @@ impl Mixer {
             bus_r: [0.0; BLOCK],
             warps: Box::default(),
             hits: hits::Hits::default(),
+            fx: None,
         };
         m.prepare_warps();
         m
@@ -221,6 +224,34 @@ impl Mixer {
         self.rate = rate.max(1);
         self.rates = Rates::new(self.rate as f64);
         self.limiter_release = limiter_release(self.rate);
+        if let Some(settings) = self.fx.as_ref().map(|fx| fx.settings()) {
+            self.install_fx().apply_settings(&settings);
+        }
+    }
+
+    /// Puts the effects behind the voices. Allocates their state; not for the audio callback.
+    pub fn install_fx(&mut self) -> &mut Fx {
+        self.fx.insert(Box::new(Fx::new(self.rate)))
+    }
+
+    pub fn fx(&self) -> Option<&Fx> {
+        self.fx.as_deref()
+    }
+
+    pub fn fx_mut(&mut self) -> Option<&mut Fx> {
+        self.fx.as_deref_mut()
+    }
+
+    /// Knob FX routing of a pad's sounding voices, after a hit or release on it.
+    pub(super) fn route_fx(&mut self, pad: usize) {
+        if let Some(fx) = self.fx.as_deref_mut() {
+            let on = fx.routes(pad);
+            for (slot, v) in self.voices.iter().enumerate() {
+                if v.active && v.pad == pad {
+                    fx.route[slot] = on;
+                }
+            }
+        }
     }
 
     /// Replaces a pad's parameters. Rebuilds its warp render, so not for the audio callback.
@@ -276,6 +307,7 @@ impl Mixer {
 
     /// Note On pads release; One Shot pads ignore it.
     pub fn release(&mut self, pad: usize) {
+        self.route_fx(pad);
         for v in &mut self.voices {
             let p = &self.kit.pads[v.params_pad];
             if v.active && v.pad == pad && p.note_on {
@@ -470,6 +502,9 @@ impl Mixer {
     /// Master stage for the span `[a, a + out.len())` of the block, then moves on.
     pub(crate) fn span_end(&mut self, a: usize, out_l: &mut [f32], out_r: &mut [f32]) {
         let b = a + out_l.len();
+        if let Some(fx) = self.fx.as_deref_mut() {
+            fx.process(&mut self.bus_l, &mut self.bus_r, a, b);
+        }
         self.master(a, out_l, out_r);
         self.block_pos = if b == BLOCK { 0 } else { b };
         if b == BLOCK {
@@ -490,6 +525,12 @@ impl Mixer {
         self.block_target = db_to_gain(self.kit_db) * self.main_volume * self.main_volume;
         self.block_g0 = self.gain_now;
         self.block_step = (self.block_target - self.block_g0) / BLOCK as f64;
+        if let Some(fx) = self.fx.as_deref_mut() {
+            fx.begin_block(self.bpm);
+            for (slot, v) in self.voices.iter().enumerate().filter(|(_, v)| v.active) {
+                fx.route[slot] = fx.routes(v.pad);
+            }
+        }
     }
 
     pub(crate) fn render_voices(&mut self, a: usize, b: usize) {
@@ -503,9 +544,10 @@ impl Mixer {
             bus_l,
             bus_r,
             rates,
+            fx,
             ..
         } = self;
-        for v in voices.iter_mut().filter(|v| v.active) {
+        for (slot, v) in voices.iter_mut().enumerate().filter(|(_, v)| v.active) {
             let (l, r) = match v.source {
                 Source::Sample => {
                     let s = &kit.samples[v.sample];
@@ -520,7 +562,11 @@ impl Mixer {
                 },
             };
             let p = &kit.pads[v.params_pad];
-            v.render(p, l, r, &mut bus_l[a..b], &mut bus_r[a..b], rates);
+            let (out_l, out_r) = match fx.as_deref_mut() {
+                Some(fx) if fx.route[slot] => (&mut fx.knob_l[..], &mut fx.knob_r[..]),
+                _ => (&mut bus_l[..], &mut bus_r[..]),
+            };
+            v.render(p, l, r, &mut out_l[a..b], &mut out_r[a..b], rates);
         }
     }
 

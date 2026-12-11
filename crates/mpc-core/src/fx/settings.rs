@@ -1,0 +1,237 @@
+//! Effect settings as term-mpc's project file holds them under `knobFx`, `padFx`, `flexBeat` and
+//! `compressor`. Field names follow the file (`type` is `kind`, `inBoost` is `in_boost`).
+//! Reading follows term-mpc's validation rule for rule; nothing here touches files.
+
+use serde_json::{Map, Value, json};
+
+use super::compressor::CompressorSettings;
+use super::flex_beat::FlexMode;
+use super::knob::{KNOB_PARAMS, knob_fx_defaults};
+use super::pad_fx::PAD_FX_SLOTS;
+use super::pad_specs::pad_fx_defaults;
+use crate::kit::PAD_COUNT;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnobFxSettings {
+    pub on: bool,
+    pub bypass: bool,
+    /// The effect name; the file's `type`. Kept as read even when unknown.
+    pub kind: String,
+    pub params: [f64; KNOB_PARAMS],
+    /// Pads (0..127) whose voices feed the Knob FX bus.
+    pub pads: [bool; PAD_COUNT],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PadFxSettings {
+    pub params: [[f64; 3]; PAD_FX_SLOTS],
+    pub latch: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlexBeatSettings {
+    pub mode: FlexMode,
+    pub quantize: bool,
+    pub mix: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FxSettings {
+    pub knob_fx: KnobFxSettings,
+    pub pad_fx: PadFxSettings,
+    pub flex_beat: FlexBeatSettings,
+    pub compressor: CompressorSettings,
+}
+
+impl Default for FxSettings {
+    /// A new project's effects.
+    fn default() -> Self {
+        Self {
+            knob_fx: KnobFxSettings {
+                on: false,
+                bypass: false,
+                kind: "Delay".into(),
+                params: knob_fx_defaults("Delay").unwrap_or([0.5; KNOB_PARAMS]),
+                pads: [false; PAD_COUNT],
+            },
+            pad_fx: PadFxSettings {
+                params: pad_fx_defaults(),
+                latch: false,
+            },
+            flex_beat: FlexBeatSettings {
+                mode: FlexMode::OneShot,
+                quantize: true,
+                mix: 1.0,
+            },
+            compressor: CompressorSettings::default(),
+        }
+    }
+}
+
+fn num(v: &Value, fallback: f64, lo: f64, hi: f64) -> f64 {
+    match v.as_f64() {
+        Some(x) if x.is_finite() => hi.min(lo.max(x)),
+        _ => fallback,
+    }
+}
+
+fn boolean(v: &Value, fallback: bool) -> bool {
+    v.as_bool().unwrap_or(fallback)
+}
+
+fn obj(v: &Value) -> Option<&Map<String, Value>> {
+    v.as_object()
+}
+
+const NULL: Value = Value::Null;
+
+fn field<'a>(o: Option<&'a Map<String, Value>>, key: &str) -> &'a Value {
+    o.and_then(|o| o.get(key)).unwrap_or(&NULL)
+}
+
+fn item(v: &Value, i: usize) -> &Value {
+    v.as_array().and_then(|a| a.get(i)).unwrap_or(&NULL)
+}
+
+impl FxSettings {
+    /// Reads the four effect keys of a project object; anything missing or malformed takes its
+    /// default, as term-mpc's `validProject` does.
+    pub fn from_project(project: &Value) -> Self {
+        let d = Self::default();
+        let k = obj(&project["knobFx"]);
+        let p = obj(&project["padFx"]);
+        let f = obj(&project["flexBeat"]);
+        let c = obj(&project["compressor"]);
+        let kind = match field(k, "type").as_str() {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => d.knob_fx.kind.clone(),
+        };
+        let kd = knob_fx_defaults(&kind).unwrap_or([0.5; KNOB_PARAMS]);
+        let kp = field(k, "params");
+        let kpads = field(k, "pads");
+        let pp = field(p, "params");
+        Self {
+            knob_fx: KnobFxSettings {
+                on: boolean(field(k, "on"), d.knob_fx.on),
+                bypass: boolean(field(k, "bypass"), d.knob_fx.bypass),
+                params: std::array::from_fn(|i| num(item(kp, i), kd[i], 0.0, 1.0)),
+                pads: std::array::from_fn(|i| boolean(item(kpads, i), false)),
+                kind,
+            },
+            pad_fx: PadFxSettings {
+                params: std::array::from_fn(|pad| {
+                    let row = item(pp, pad);
+                    std::array::from_fn(|i| num(item(row, i), d.pad_fx.params[pad][i], 0.0, 1.0))
+                }),
+                latch: boolean(field(p, "latch"), d.pad_fx.latch),
+            },
+            flex_beat: FlexBeatSettings {
+                mode: field(f, "mode")
+                    .as_str()
+                    .and_then(FlexMode::parse)
+                    .unwrap_or(d.flex_beat.mode),
+                quantize: boolean(field(f, "quantize"), d.flex_beat.quantize),
+                mix: num(field(f, "mix"), d.flex_beat.mix, 0.0, 1.0),
+            },
+            compressor: CompressorSettings {
+                bypass: boolean(field(c, "bypass"), d.compressor.bypass),
+                color: boolean(field(c, "color"), d.compressor.color),
+                attack: num(field(c, "attack"), d.compressor.attack, 0.0, 1.0),
+                release: num(field(c, "release"), d.compressor.release, 0.0, 1.0),
+                amount: num(field(c, "amount"), d.compressor.amount, 0.0, 1.0),
+                in_boost: num(field(c, "inBoost"), d.compressor.in_boost, 0.0, 1.0),
+            },
+        }
+    }
+
+    /// The four keys with their values in term-mpc's key order.
+    pub fn to_project(&self) -> [(&'static str, Value); 4] {
+        let k = &self.knob_fx;
+        let c = &self.compressor;
+        [
+            (
+                "knobFx",
+                json!({
+                    "on": k.on,
+                    "bypass": k.bypass,
+                    "type": k.kind,
+                    "params": k.params,
+                    "pads": k.pads.to_vec(),
+                }),
+            ),
+            (
+                "padFx",
+                json!({ "params": self.pad_fx.params, "latch": self.pad_fx.latch }),
+            ),
+            (
+                "flexBeat",
+                json!({
+                    "mode": self.flex_beat.mode.as_str(),
+                    "quantize": self.flex_beat.quantize,
+                    "mix": self.flex_beat.mix,
+                }),
+            ),
+            (
+                "compressor",
+                json!({
+                    "bypass": c.bypass,
+                    "color": c.color,
+                    "attack": c.attack,
+                    "release": c.release,
+                    "amount": c.amount,
+                    "inBoost": c.in_boost,
+                }),
+            ),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_fields_take_defaults_and_values_clamp() {
+        let raw = json!({
+            "knobFx": { "on": true, "type": "Pumper", "params": [2, -1, "x", null, 0.25], "pads": [true, 1] },
+            "padFx": { "params": [[0.1, 0.2, 0.3], "bad"], "latch": "yes" },
+            "flexBeat": { "mode": "loop", "mix": 7 },
+            "compressor": { "bypass": false, "inBoost": 0.5, "attack": "fast" },
+        });
+        let s = FxSettings::from_project(&raw);
+        let d = FxSettings::default();
+        let pumper = knob_fx_defaults("Pumper").unwrap();
+        assert!(s.knob_fx.on && !s.knob_fx.bypass);
+        assert_eq!(s.knob_fx.kind, "Pumper");
+        assert_eq!(&s.knob_fx.params[..2], &[1.0, 0.0]);
+        assert_eq!(s.knob_fx.params[2], pumper[2]);
+        assert_eq!(s.knob_fx.params[4], 0.25);
+        assert!(s.knob_fx.pads[0] && !s.knob_fx.pads[1]);
+        assert_eq!(s.pad_fx.params[0], [0.1, 0.2, 0.3]);
+        assert_eq!(s.pad_fx.params[1], d.pad_fx.params[1]);
+        assert!(!s.pad_fx.latch);
+        assert_eq!(s.flex_beat.mode, FlexMode::Loop);
+        assert_eq!(s.flex_beat.mix, 1.0);
+        assert!(!s.compressor.bypass);
+        assert_eq!(s.compressor.in_boost, 0.5);
+        assert_eq!(s.compressor.attack, 0.3);
+        assert_eq!(FxSettings::from_project(&json!({})), d);
+        let unknown = FxSettings::from_project(&json!({ "knobFx": { "type": "Nope" } }));
+        assert_eq!(unknown.knob_fx.params, [0.5; KNOB_PARAMS]);
+    }
+
+    #[test]
+    fn written_settings_read_back_equal() {
+        let mut s = FxSettings::default();
+        s.knob_fx.kind = "Reverb Large".into();
+        s.knob_fx.pads[3] = true;
+        s.pad_fx.params[15][1] = 0.9;
+        s.flex_beat.quantize = false;
+        s.compressor.color = true;
+        let mut project = Map::new();
+        for (k, v) in s.to_project() {
+            project.insert(k.into(), v);
+        }
+        assert_eq!(FxSettings::from_project(&Value::Object(project)), s);
+    }
+}
