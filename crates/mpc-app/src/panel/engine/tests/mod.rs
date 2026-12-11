@@ -1,6 +1,9 @@
 //! The engine model driven by panel actions over the null audio backend.
 
 mod pads;
+mod project;
+mod seq;
+mod song;
 mod transport;
 
 use std::path::PathBuf;
@@ -23,7 +26,6 @@ pub struct Rig {
     next_touch: u64,
 }
 
-#[allow(dead_code)]
 pub fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("mpc-rs-engine-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -64,7 +66,6 @@ impl Rig {
     }
 
     /// A new project folder from the bundled kit.
-    #[allow(dead_code)]
     pub fn project(dir: &std::path::Path, fx: bool) -> Rig {
         let (mut s, kit) = Session::open(dir).unwrap();
         s.project.bpm = 120.0;
@@ -152,6 +153,25 @@ impl Rig {
         }
         self.audio.extend_from_slice(&out);
         out
+    }
+
+    /// SHIFT held while pad `pad` (0-based, bank A) is pressed: its printed function.
+    pub fn shift_pad(&mut self, pad: usize) {
+        self.press("shift");
+        self.hit(pad, 100);
+        self.release("shift");
+    }
+
+    /// Ticks until the background export is written.
+    pub fn finish_export(&mut self) {
+        for _ in 0..2000 {
+            if self.m.ui.song.export.is_none() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            self.m.tick(self.now);
+        }
+        panic!("export did not finish");
     }
 
     pub fn view(&self) -> PanelView {

@@ -7,6 +7,7 @@ mod controls;
 mod fx;
 mod holds;
 mod menus;
+mod name;
 mod pads;
 mod params;
 mod project;
@@ -21,7 +22,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use mpc_audio::{Command, Controller, Transport};
 use mpc_core::fx::FxCommand;
@@ -45,6 +46,8 @@ use screen::ScreenId;
 const FLASH: f64 = 0.15;
 /// Seconds a changed project waits before it is saved by itself.
 const AUTOSAVE_AFTER: f64 = 2.0;
+/// Commands sent per tick from the backlog a project switch leaves.
+const BACKLOG_PER_TICK: usize = 24;
 /// Seconds a meter peak is held.
 const PEAK_HOLD: f64 = 1.5;
 
@@ -89,8 +92,9 @@ pub struct EngineModel {
     meter: MeterHold,
     count_in_from: Option<u64>,
     dirty_since: Option<f64>,
-    autosave_note: bool,
     ui: screen::UiState,
+    /// Commands waiting for room in the engine's queue.
+    backlog: VecDeque<Command>,
     pub quit: bool,
 }
 
@@ -121,8 +125,8 @@ impl EngineModel {
             meter: MeterHold::default(),
             count_in_from: None,
             dirty_since: None,
-            autosave_note: false,
             ui: screen::UiState::default(),
+            backlog: VecDeque::new(),
             quit: false,
         };
         if m.controller().is_none() {
@@ -296,6 +300,51 @@ impl EngineModel {
         if let Some(ctl) = self.audio.controller_mut() {
             ctl.collect_trash();
         }
+        let n = self.backlog.len().min(BACKLOG_PER_TICK);
+        let batch: Vec<Command> = self.backlog.drain(..n).collect();
+        self.send(batch);
+    }
+
+    /// Puts another project in place of the open one: what changed is saved first, the
+    /// transport stops and the engine is brought in step over the next ticks.
+    fn replace_session(&mut self, session: Session, kit: Kit) {
+        self.closing();
+        self.send([Command::Stop, Command::StopAll]);
+        let old = std::mem::replace(&mut self.session, session);
+        self.kit = kit;
+        self.deck = Deck::default();
+        self.sel = 0;
+        self.bank = 0;
+        self.copy = None;
+        self.flush();
+        let p = &self.session.project;
+        let mut cmds = vec![
+            Command::Select(0),
+            Command::Configure(Box::new(mpc_core::seq::SeqConfig {
+                rec_offset: self.rec_offset() as f64,
+                ..mpc_core::seq::SeqConfig::of(p)
+            })),
+            Command::Song(p.song.clone()),
+            Command::MainVolume(p.main_volume),
+            Command::KitVolume(p.kit_volume_db),
+        ];
+        for i in 0..SEQUENCE_COUNT {
+            let had = old
+                .project
+                .sequences
+                .get(i)
+                .is_some_and(|q| !mpc_core::song::is_empty_sequence(q));
+            let has = !mpc_core::song::is_empty_sequence(&self.session.project.sequences[i]);
+            if had
+                || has
+                || old.project.sequences.get(i).map(|q| q.bars)
+                    != Some(self.session.project.sequences[i].bars)
+            {
+                cmds.push(self.deck.sequence_command(i, &self.session));
+            }
+        }
+        self.backlog.extend(cmds);
+        fx::sync_all(self);
     }
 
     fn update_meters(&mut self) {
@@ -348,9 +397,6 @@ impl EngineModel {
         }
         self.dirty_since = None;
         if self.session.dir.is_none() {
-            if !self.autosave_note {
-                self.autosave_note = true;
-            }
             return;
         }
         let keep = self.session.message.clone();
@@ -416,6 +462,7 @@ impl PanelModel for EngineModel {
 
     fn tick(&mut self, now: f64) -> bool {
         self.now = now;
+        let exporting = song::poll(self);
         self.sync_engine();
         self.update_meters();
         self.update_count_in();
@@ -426,6 +473,8 @@ impl PanelModel for EngineModel {
         let t = self.t();
         let flashing = self.flash.iter().any(|&f| now - f < FLASH);
         flashing
+            || exporting
+            || !self.backlog.is_empty()
             || t.playing
             || t.armed
             || self.meter.level.0 > 0.001

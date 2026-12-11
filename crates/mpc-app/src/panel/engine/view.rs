@@ -184,7 +184,7 @@ fn lights(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, Light> {
         }
         ScreenId::Seq | ScreenId::StepEdit | ScreenId::TimeCorrect => Some("seq"),
         ScreenId::PadFx | ScreenId::FlexBeat => Some("padfx"),
-        ScreenId::KnobFx | ScreenId::FxSelect => Some("knobfx"),
+        ScreenId::FxSelect => Some("knobfx"),
         ScreenId::Record | ScreenId::Resample => Some("samplerecord"),
         _ => None,
     };

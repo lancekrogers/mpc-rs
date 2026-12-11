@@ -14,7 +14,6 @@ pub enum ScreenId {
     TimeCorrect,
     PadFx,
     FlexBeat,
-    KnobFx,
     FxSelect,
     Compressor,
     Song,
@@ -25,6 +24,7 @@ pub enum ScreenId {
     MidiConfig,
     InputConfig,
     Browser,
+    Name,
 }
 
 impl ScreenId {
@@ -40,6 +40,7 @@ impl ScreenId {
                 | ScreenId::Browser
                 | ScreenId::Project
                 | ScreenId::TimeCorrect
+                | ScreenId::Name
         )
     }
 
@@ -52,7 +53,6 @@ impl ScreenId {
             ScreenId::TimeCorrect => "timecorrect",
             ScreenId::PadFx => "padfx",
             ScreenId::FlexBeat => "flexbeat",
-            ScreenId::KnobFx => "knobfx",
             ScreenId::FxSelect => "fxselect",
             ScreenId::Compressor => "compressor",
             ScreenId::Song => "song",
@@ -63,6 +63,7 @@ impl ScreenId {
             ScreenId::MidiConfig => "midiconfig",
             ScreenId::InputConfig => "inputconfig",
             ScreenId::Browser => "browser",
+            ScreenId::Name => "name",
         }
     }
 }
@@ -125,6 +126,7 @@ pub struct UiState {
     pub project: super::project::ProjectUi,
     pub record: super::record::RecordUi,
     pub menus: super::menus::MenuUi,
+    pub name: super::name::NameUi,
 }
 
 #[allow(unused_variables)]
@@ -185,7 +187,6 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::TimeCorrect => &super::seq::TIME_CORRECT,
         ScreenId::PadFx => &super::fx::PAD_FX,
         ScreenId::FlexBeat => &super::fx::FLEX_BEAT,
-        ScreenId::KnobFx => &super::fx::KNOB_FX,
         ScreenId::FxSelect => &super::fx::FX_SELECT,
         ScreenId::Compressor => &super::fx::COMPRESSOR,
         ScreenId::Song => &super::song::SONG,
@@ -196,11 +197,16 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::MidiConfig => &super::menus::MIDI_CONFIG,
         ScreenId::InputConfig => &super::record::INPUT_CONFIG,
         ScreenId::Browser => &super::menus::BROWSER,
+        ScreenId::Name => &super::name::NAME,
     }
 }
 
 /// The knob K`k` on this screen for the SHIFT state; SHIFT falls back to the plain knob.
 pub fn knob_for(m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
+    if super::fx::knob_fx_on(m) {
+        return super::fx::knob_fx_knob(m, k, shift)
+            .or_else(|| super::fx::knob_fx_knob(m, k, false));
+    }
     let s = get(m.screen);
     if shift && let Some(knob) = s.knob(m, k, true) {
         return Some(knob);
@@ -210,6 +216,10 @@ pub fn knob_for(m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
 
 /// Turns K`k`, using SHIFT's knob when there is one.
 pub fn turn_knob(m: &mut EngineModel, k: usize, dir: i32, shift: bool) -> bool {
+    if super::fx::knob_fx_on(m) {
+        let shift = shift && super::fx::knob_fx_knob(m, k, true).is_some();
+        return super::fx::knob_fx_turn(m, k, dir, shift);
+    }
     let s = get(m.screen);
     let use_shift = shift && s.knob(m, k, true).is_some();
     if s.knob(m, k, use_shift).is_none() {

@@ -107,6 +107,50 @@ impl Session {
         Ok((session, kit))
     }
 
+    /// An empty project in `dir`, written on first save.
+    pub fn blank(dir: &Path) -> (Session, Kit) {
+        let name = dir
+            .file_name()
+            .map_or("Untitled".into(), |n| n.to_string_lossy().into_owned());
+        let project = Project::new(&name);
+        let kit = Kit::from_project(&project, |_| Err(std::io::ErrorKind::NotFound.into()));
+        let session = Session {
+            fx: FxSettings::of_project(&project),
+            project,
+            dir: Some(dir.to_path_buf()),
+            copies: Vec::new(),
+            dirty: true,
+            message: format!("new project {name}"),
+        };
+        (session, kit)
+    }
+
+    /// Saves into a new folder `dir`, taking the samples the project keeps beside it along.
+    pub fn save_as(&mut self, dir: &Path) -> Result<(), String> {
+        if dir.join(project::PROJECT_FILE).exists() {
+            return Err(format!("{} already holds a project", dir.display()));
+        }
+        if let Some(old) = self.dir.clone() {
+            for e in &self.project.library {
+                let rel = e.path();
+                if !rel.starts_with("./") {
+                    continue;
+                }
+                let from = old.join(rel.trim_start_matches("./"));
+                let to = dir.join(rel.trim_start_matches("./"));
+                if from.is_file() && !to.exists() {
+                    let bytes = std::fs::read(&from).map_err(|e| e.to_string())?;
+                    project::write_atomic(&to, &bytes).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        self.project.name = dir
+            .file_name()
+            .map_or("Untitled".into(), |n| n.to_string_lossy().into_owned());
+        self.dir = Some(dir.to_path_buf());
+        self.save()
+    }
+
     /// Saves into the project folder; the result is also left in `message`.
     pub fn save(&mut self) -> Result<(), String> {
         let result = self.try_save();

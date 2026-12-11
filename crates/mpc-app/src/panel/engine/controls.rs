@@ -82,6 +82,8 @@ impl EngineModel {
             .control(c, true, now, &t, &mut self.session, &self.kit, off);
         if matches!(c, Control::Undo | Control::Redo) {
             self.kit_from_project();
+            let song = self.session.project.song.clone();
+            self.send([Command::Song(song)]);
         }
         self.send(cmds);
         self.transport_note(c, &t);
@@ -248,13 +250,25 @@ impl EngineModel {
 
     fn press_plain(&mut self, id: ControlId) {
         match id {
+            "sample" | "seq"
+                if self
+                    .holds
+                    .is_down(if id == "seq" { "sample" } else { "seq" }) =>
+            {
+                self.set_screen(ScreenId::Seq);
+                self.ui.seq.sample_seq = true;
+                self.say("SAMPLE/SEQ: pads play samples under the Sequence display");
+            }
             "sample" => {
                 if self.screen != ScreenId::Sample {
                     self.set_screen(ScreenId::Sample);
                 }
-                self.say("SAMPLE — hold it and press a pad to select without playing");
+                self.say("SAMPLE: hold it and press a pad to select without playing");
             }
-            "seq" => self.set_screen(ScreenId::Seq),
+            "seq" => {
+                self.ui.seq.sample_seq = false;
+                self.set_screen(ScreenId::Seq);
+            }
             "padfx" => self.set_screen(ScreenId::PadFx),
             "knobfx" => super::fx::knob_fx_button(self),
             "chop" => {
@@ -288,6 +302,9 @@ impl EngineModel {
             "16levels" => self.toggle_sixteen(),
             "samplerecord" => super::record::sample_record_button(self),
             "seqrecord" => self.transport(Control::Record),
+            "play" if self.screen == ScreenId::Song && !self.t().playing => {
+                super::song::play(self, false)
+            }
             "play" => self.transport(Control::Play),
             "playstop" => self.transport(Control::PlayStop),
             "stop" => {
@@ -394,6 +411,9 @@ impl EngineModel {
             "samplerecord" => self
                 .say("RECALL of the input is not in this app yet: SAMPLE REC records from now on"),
             "seqrecord" => self.transport(Control::Recall),
+            "play" if self.screen == ScreenId::Song && !self.t().playing => {
+                super::song::play(self, true)
+            }
             "play" => self.transport(Control::Continue),
             "erase" => self.start_copy(),
             "noterepeat" => {
@@ -631,7 +651,12 @@ impl EngineModel {
                 let i = usize::from(k.as_bytes()[1] - b'1');
                 let shift = self.shift();
                 let s = screen::get(self.screen);
-                if !s.set_knob(self, i, value as f64, shift) {
+                let done = if super::fx::knob_fx_on(self) {
+                    super::fx::knob_fx_set(self, i, value as f64, shift)
+                } else {
+                    s.set_knob(self, i, value as f64, shift)
+                };
+                if !done {
                     self.say(format!("K{} turns in steps here", i + 1));
                 }
             }
