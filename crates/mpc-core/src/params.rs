@@ -7,7 +7,8 @@ pub const VOLUME_MAX_DB: f64 = 6.0;
 
 /// JavaScript `Math.round`: halves round up.
 pub fn js_round(x: f64) -> f64 {
-    (x + 0.5).floor()
+    let f = x.floor();
+    if x - f >= 0.5 { f + 1.0 } else { f }
 }
 
 fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
@@ -87,6 +88,8 @@ mod tests {
         assert_eq!(clamp_volume_db(-80.0), f64::NEG_INFINITY);
         assert_eq!(clamp_volume_db(9.0), 6.0);
         assert_eq!(js_round(-2.5), -2.0);
+        assert_eq!(js_round(2.5), 3.0);
+        assert_eq!(js_round(0.49999999999999994), 0.0);
         let (l, r) = pan_gains(0.0);
         assert!((l - 1.0).abs() < 1e-12 && (r - 1.0).abs() < 1e-12);
     }

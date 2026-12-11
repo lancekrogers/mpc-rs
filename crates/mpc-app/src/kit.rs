@@ -1,8 +1,6 @@
 use std::io;
 
-use mpc_core::{Kit, KitError};
-
-const PROJECT: &str = include_str!("../../../kits/basic/project.json");
+pub const BUNDLED_PROJECT: &str = include_str!("../../../kits/basic/project.json");
 
 const FILES: [(&str, &[u8]); 5] = [
     (
@@ -27,20 +25,28 @@ const FILES: [(&str, &[u8]); 5] = [
     ),
 ];
 
-/// The bundled kit, embedded in the binary.
-pub fn bundled() -> Result<Kit, KitError> {
-    Kit::from_project_json(PROJECT, |path| {
-        FILES
-            .iter()
-            .find(|(name, _)| *name == path)
-            .map(|(_, bytes)| bytes.to_vec())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, path.to_string()))
-    })
+/// One of the bundled kit's samples by its library path. term-mpc ships the same files under
+/// the same paths, so this also stands in for them when a project names them.
+pub fn bundled_file(path: &str) -> io::Result<Vec<u8>> {
+    bundled_bytes(path).map(<[u8]>::to_vec)
+}
+
+pub fn bundled_bytes(path: &str) -> io::Result<&'static [u8]> {
+    FILES
+        .iter()
+        .find(|(name, _)| *name == path)
+        .map(|(_, bytes)| *bytes)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, path.to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mpc_core::{Kit, KitError};
+
+    fn bundled() -> Result<Kit, KitError> {
+        Kit::from_project_json(BUNDLED_PROJECT, bundled_file)
+    }
     use mpc_core::{Event, Mixer, render_offline};
     use serde_json::Value;
     use std::path::Path;
@@ -49,7 +55,7 @@ mod tests {
     fn the_bundled_kit_fills_all_sixteen_pads() {
         let kit = bundled().unwrap();
         assert_eq!(kit.samples.len(), 5);
-        assert!(kit.pads.iter().all(|p| p.sample.is_some()));
+        assert!(kit.pads[..16].iter().all(|p| p.sample.is_some()));
         let names: Vec<_> = (0..4).map(|i| kit.sample_name(i).unwrap()).collect();
         assert_eq!(names, ["kick", "snare", "hihat", "clap"]);
         assert!(kit.pads[7].reverse);

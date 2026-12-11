@@ -12,7 +12,7 @@ publish = false
 mpc-core = { path = "crates/mpc-core" }
 mpc-audio = { path = "crates/mpc-audio" }
 hound = "3.5"
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 cpal = "0.18"
 rtrb = "0.4"
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }

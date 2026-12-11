@@ -1,9 +1,11 @@
-use egui::{Align2, Color32, FontId, Rect, Stroke, StrokeKind, Ui};
+use egui::{Align2, Color32, Event, FontId, Key, Rect, Stroke, StrokeKind, Ui};
 use mpc_audio::{Controller, Output, Status};
 use mpc_core::{Kit, PADS};
 
+use crate::buttons::{self, Buttons, Press};
 use crate::input::{LastPress, PadAction, Probe};
 use crate::layout::{KEY_LABELS, pad_rects, split_probe};
+use crate::session::Session;
 
 const FLASH_SECONDS: f64 = 0.15;
 const BG: Color32 = Color32::from_rgb(24, 24, 27);
@@ -24,6 +26,10 @@ pub enum Audio {
 
 pub struct PadApp {
     kit_name: String,
+    session: Session,
+    missing: Option<String>,
+    buttons: Buttons,
+    bar: Vec<Rect>,
     pad_names: [String; PADS],
     probe: Probe,
     audio: Audio,
@@ -37,10 +43,14 @@ pub struct PadApp {
 }
 
 impl PadApp {
-    pub fn new(kit: &Kit, audio: Audio, show_probe: bool) -> Self {
+    pub fn new(kit: &Kit, session: Session, audio: Audio, show_probe: bool) -> Self {
         let pad_names = std::array::from_fn(|i| kit.sample_name(i).unwrap_or("").to_string());
         Self {
             kit_name: kit.name.clone(),
+            missing: Session::missing_note(kit),
+            session,
+            buttons: Buttons::default(),
+            bar: Vec::new(),
             pad_names,
             probe: Probe::default(),
             audio,
@@ -68,7 +78,10 @@ impl PadApp {
         let area = ui.max_rect();
         let base = (area.height() / 40.0).clamp(12.0, 22.0);
         let rows = if self.show_probe { PROBE_ROWS } else { 1 };
-        let (probe_area, pad_area) = split_probe(area, rows as f32 * base * 1.35 + 12.0);
+        let (probe_area, rest) = split_probe(area, rows as f32 * base * 1.35 + 12.0);
+        let (bar_area, pad_area) = split_probe(rest, (area.height() / 14.0).clamp(36.0, 64.0));
+        let bar_area = bar_area.shrink2(egui::vec2(8.0, 4.0));
+        self.bar = buttons::row(bar_area, 6, 6.0);
         self.rects = pad_rects(
             pad_area.shrink(8.0),
             (pad_area.width().min(pad_area.height()) / 60.0).max(4.0),
@@ -76,6 +89,14 @@ impl PadApp {
 
         let events = ui.input(|i| i.events.clone());
         let now = ui.input(|i| i.time);
+        for press in self.buttons.handle(&events, &self.bar[..1]) {
+            if press == Press::Down(0) {
+                let _ = self.session.save();
+            }
+        }
+        if events.iter().any(is_save_key) {
+            let _ = self.session.save();
+        }
         let hits = self.probe.handle(&events, &self.rects);
         let actions = self.probe.take_actions();
         if let Audio::Running { controller, .. } = &mut self.audio {
@@ -122,6 +143,29 @@ impl PadApp {
             let color = if i == 0 { TEXT } else { DIM };
             painter.text(pos, Align2::LEFT_TOP, text, font.clone(), color);
         }
+
+        let bar_font = FontId::proportional((bar_area.height() * 0.4).clamp(10.0, 22.0));
+        let save = self.bar[0];
+        painter.rect_filled(save, 6.0, PAD);
+        painter.text(
+            save.center(),
+            Align2::CENTER_CENTER,
+            "SAVE",
+            bar_font.clone(),
+            TEXT,
+        );
+        let mut note = self.session.message.clone();
+        if let Some(m) = &self.missing {
+            note = format!("{note}  ·  {m}");
+        }
+        let note_rect = Rect::from_min_max(self.bar[1].left_top(), bar_area.right_bottom());
+        painter.with_clip_rect(note_rect).text(
+            note_rect.left_center() + egui::vec2(4.0, 0.0),
+            Align2::LEFT_CENTER,
+            note,
+            bar_font,
+            DIM,
+        );
 
         let label = FontId::proportional((self.rects[0].height() / 6.0).clamp(10.0, 28.0));
         let small = FontId::proportional((self.rects[0].height() / 9.0).clamp(8.0, 18.0));
@@ -175,6 +219,12 @@ impl eframe::App for PadApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
+}
+
+/// `ctrl+s` as in term-mpc (also cmd+s on macOS).
+fn is_save_key(e: &Event) -> bool {
+    matches!(e, Event::Key { key: Key::S, pressed: true, repeat: false, modifiers, .. }
+        if modifiers.ctrl || modifiers.command)
 }
 
 fn describe(p: &LastPress) -> String {
@@ -279,11 +329,8 @@ mod tests {
     };
 
     fn app() -> PadApp {
-        PadApp::new(
-            &crate::kit::bundled().unwrap(),
-            Audio::Failed("test".into()),
-            true,
-        )
+        let (session, kit) = Session::bundled().unwrap();
+        PadApp::new(&kit, session, Audio::Failed("test".into()), true)
     }
 
     fn raw(events: Vec<Event>) -> RawInput {
@@ -372,7 +419,8 @@ mod tests {
         for size in [vec2(900.0, 700.0), vec2(960.0, 600.0), vec2(640.0, 400.0)] {
             let ctx = egui::Context::default();
             let long = "x".repeat(300);
-            let mut app = PadApp::new(&crate::kit::bundled().unwrap(), Audio::Failed(long), true);
+            let (session, kit) = Session::bundled().unwrap();
+            let mut app = PadApp::new(&kit, session, Audio::Failed(long), true);
             app.probe.touch_starts = 1_234_567;
             app.probe.mouse_presses = 1_234_567;
             app.probe.key_presses = 1_234_567;
@@ -391,5 +439,35 @@ mod tests {
                 "{size:?}: {widest} > {avail}"
             );
         }
+    }
+
+    #[test]
+    fn the_save_button_and_ctrl_s_save_without_playing_a_pad() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        frame(&ctx, &mut app, vec![]);
+        assert!(app.session.message.starts_with("bundled kit"));
+        let save = app.bar[0].center();
+        frame(&ctx, &mut app, vec![touch(1, TouchPhase::Start, save)]);
+        assert!(
+            app.session.message.starts_with("not saved"),
+            "{}",
+            app.session.message
+        );
+        app.session.message.clear();
+        let ctrl_s = Event::Key {
+            key: egui::Key::S,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        };
+        frame(
+            &ctx,
+            &mut app,
+            vec![touch(1, TouchPhase::End, save), ctrl_s],
+        );
+        assert!(app.session.message.starts_with("not saved"));
+        assert!(app.played.is_empty(), "{:?}", app.played);
     }
 }

@@ -1,4 +1,4 @@
-use crate::kit::{Kit, PADS};
+use crate::kit::{Kit, PAD_COUNT, PADS};
 use crate::pad::{PadParams, Warp, WarpMode};
 use crate::params::{db_to_gain, offset_seconds};
 use crate::stretch::time_stretch;
@@ -39,7 +39,7 @@ pub struct Mixer {
     block_target: f64,
     bus_l: [f32; BLOCK],
     bus_r: [f32; BLOCK],
-    warps: [Option<Warped>; PADS],
+    warps: Vec<Option<Warped>>,
 }
 
 impl Mixer {
@@ -64,7 +64,7 @@ impl Mixer {
             block_target: 1.0,
             bus_l: [0.0; BLOCK],
             bus_r: [0.0; BLOCK],
-            warps: std::array::from_fn(|_| None),
+            warps: (0..PAD_COUNT).map(|_| None).collect(),
         };
         m.prepare_warps();
         m
@@ -89,7 +89,7 @@ impl Mixer {
 
     /// Replaces a pad's parameters. Rebuilds its warp render, so not for the audio callback.
     pub fn set_pad(&mut self, pad: usize, params: PadParams) {
-        if pad >= PADS {
+        if pad >= PAD_COUNT {
             return;
         }
         let mute = params.mute;
@@ -120,8 +120,8 @@ impl Mixer {
         self.voices.iter().filter(|v| v.sounding()).count()
     }
 
-    pub fn pads_sounding(&self) -> [bool; PADS] {
-        let mut out = [false; PADS];
+    pub fn pads_sounding(&self) -> [bool; PAD_COUNT] {
+        let mut out = [false; PAD_COUNT];
         for v in self.voices.iter().filter(|v| v.sounding()) {
             out[v.pad] = true;
         }
@@ -295,7 +295,7 @@ impl Mixer {
     }
 
     fn prepare_warps(&mut self) {
-        for pad in 0..PADS {
+        for pad in 0..PAD_COUNT {
             self.prepare_warp(pad);
         }
     }

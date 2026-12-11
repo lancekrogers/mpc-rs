@@ -1,0 +1,206 @@
+{
+ "zzz": [
+  1,
+  "x",
+  {
+   "deep": null
+  }
+ ],
+ "library": [
+  {
+   "path": "samples/kick.wav",
+   "id": "kick",
+   "note": "an unknown key in a library entry"
+  },
+  {
+   "id": "",
+   "path": "x.wav"
+  },
+  {
+   "id": "snare"
+  },
+  "not an entry",
+  {
+   "id": "hat",
+   "path": "samples/hihat.wav",
+   "hash": 123
+  }
+ ],
+ "version": 3,
+ "name": "a name that is longer than sixty-four characters and ends in an emoji 🥁🥁",
+ "futureFeature": {
+  "a": 1,
+  "b": [
+   true,
+   false
+  ]
+ },
+ "pads": [
+  {
+   "sample": "kick",
+   "volumeDb": -80,
+   "pan": -900,
+   "semi": 2.5,
+   "fine": -2.5,
+   "warp": 300,
+   "start": 0.9,
+   "end": 0.1,
+   "mystery": "keep me",
+   "chop": {
+    "points": [
+     0.5,
+     0.5,
+     -1,
+     2,
+     "x",
+     0.25
+    ],
+    "type": "bogus",
+    "extraChop": true,
+    "threshold": 101
+   }
+  },
+  "garbage",
+  {
+   "sample": "nope"
+  },
+  {
+   "sample": "",
+   "volumeDb": null
+  },
+  {
+   "sample": "hat",
+   "volumeDb": "-inf",
+   "cutoff": -5,
+   "filterType": "notch",
+   "warp": "seq",
+   "beats": 0
+  },
+  {
+   "sample": "hat",
+   "warp": 49.5,
+   "poly": "stereo",
+   "ampDecayFrom": "middle",
+   "velSens": 127.5
+  }
+ ],
+ "sequences": [
+  {
+   "seqNote": "keep",
+   "bars": 1,
+   "bpm": 9999,
+   "events": [
+    {
+     "tick": 999999,
+     "pad": 1
+    },
+    {
+     "tick": 900,
+     "pad": 300,
+     "vel": 0
+    },
+    {
+     "tick": 2000.6,
+     "pad": 2,
+     "dur": 0.4,
+     "slice": 20,
+     "color": "red"
+    },
+    {
+     "pad": 1
+    },
+    null,
+    {
+     "tick": 10,
+     "pad": 0,
+     "slice": -3
+    },
+    {
+     "tick": 900,
+     "pad": 4,
+     "vel": 64.5
+    },
+    {
+     "tick": -5,
+     "pad": -1
+    }
+   ],
+   "automation": [
+    {
+     "tick": 0,
+     "pad": 0,
+     "param": "bogus",
+     "value": 1
+    },
+    {
+     "tick": -5,
+     "pad": 3,
+     "param": "cutoff",
+     "value": 64.5,
+     "why": "x"
+    },
+    {
+     "tick": 100,
+     "pad": 3,
+     "param": "pan",
+     "value": "x"
+    },
+    {
+     "tick": 99999999,
+     "pad": 200,
+     "param": "volume",
+     "value": -12.25
+    }
+   ]
+  },
+  "junk",
+  {
+   "bars": 3000,
+   "events": "x",
+   "bpm": 0
+  },
+  {
+   "bars": 0.4
+  }
+ ],
+ "song": [
+  1,
+  -1,
+  500,
+  "a",
+  2.5,
+  127,
+  128
+ ],
+ "bpm": "fast",
+ "timeSig": [
+  0,
+  3
+ ],
+ "q": "1/5",
+ "swing": 99,
+ "rtSwing": 10,
+ "metronome": "loud",
+ "metroVolume": 2,
+ "countIn": "yes",
+ "kitVolumeDb": -100,
+ "mainVolume": -1,
+ "knobFx": {
+  "on": "x",
+  "params": [
+   2,
+   -1
+  ],
+  "type": "Nope"
+ },
+ "fader": "nonsense",
+ "app": {
+  "introSeen": true,
+  "nested": {
+   "keep": [
+    1,
+    2.5
+   ]
+  }
+ }
+}

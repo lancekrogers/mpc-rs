@@ -152,7 +152,7 @@ impl Probe {
                     repeat: false,
                     modifiers,
                     ..
-                } if !modifiers.command && !modifiers.alt => {
+                } if !modifiers.command && !modifiers.ctrl && !modifiers.alt => {
                     if let Some(pad) = key_pad(*key) {
                         self.key_presses += 1;
                         self.record(LastPress {

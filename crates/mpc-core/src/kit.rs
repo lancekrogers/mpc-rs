@@ -3,22 +3,27 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::Value;
-
-use crate::pad::{PadParams, volume};
+use crate::pad::PadParams;
+use crate::project::{self, Project, ProjectError};
 use crate::wav::{Sample, WavError, read_wav};
 
+/// Pads in a bank, and on the grid.
 pub const PADS: usize = 16;
+pub const BANKS: usize = 8;
+pub const PAD_COUNT: usize = PADS * BANKS;
 
 #[derive(Debug, Clone)]
 pub struct Kit {
     pub name: String,
     pub samples: Vec<Arc<Sample>>,
     pub sample_names: Vec<String>,
-    pub pads: [PadParams; PADS],
+    /// All eight banks.
+    pub pads: Vec<PadParams>,
     pub bpm: f64,
     /// Kit volume in dB.
     pub volume_db: f64,
+    /// Library samples that could not be loaded: (id, reason). Their pads stay silent.
+    pub missing: Vec<(String, String)>,
 }
 
 impl Default for Kit {
@@ -27,9 +32,10 @@ impl Default for Kit {
             name: String::new(),
             samples: Vec::new(),
             sample_names: Vec::new(),
-            pads: Default::default(),
+            pads: vec![PadParams::default(); PAD_COUNT],
             bpm: 120.0,
             volume_db: 0.0,
+            missing: Vec::new(),
         }
     }
 }
@@ -37,7 +43,7 @@ impl Default for Kit {
 #[derive(Debug)]
 pub enum KitError {
     Io(PathBuf, std::io::Error),
-    Json(serde_json::Error),
+    Project(ProjectError),
     Wav(String, WavError),
     Empty(PathBuf),
 }
@@ -46,7 +52,7 @@ impl fmt::Display for KitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             KitError::Io(p, e) => write!(f, "{}: {e}", p.display()),
-            KitError::Json(e) => write!(f, "project.json: {e}"),
+            KitError::Project(e) => write!(f, "{e}"),
             KitError::Wav(name, e) => write!(f, "{name}: {e}"),
             KitError::Empty(p) => write!(f, "{}: no project.json and no .wav files", p.display()),
         }
@@ -61,51 +67,59 @@ impl Kit {
         self.sample_names.get(idx).map(String::as_str)
     }
 
-    /// Reads bank A of a term-mpc project. `load` receives each library path as written in the file.
+    /// Reads a term-mpc project. `load` receives each library path as written in the file.
     pub fn from_project_json(
         json: &str,
-        mut load: impl FnMut(&str) -> std::io::Result<Vec<u8>>,
+        load: impl FnMut(&str) -> std::io::Result<Vec<u8>>,
     ) -> Result<Kit, KitError> {
-        let doc: Value = serde_json::from_str(json).map_err(KitError::Json)?;
+        let p = Project::from_json(json).map_err(KitError::Project)?;
+        Ok(Kit::from_project(&p, load))
+    }
+
+    /// The project's pads with their samples. A sample that cannot be read is listed in
+    /// `missing` and its pads stay silent.
+    pub fn from_project(
+        p: &Project,
+        mut load: impl FnMut(&str) -> std::io::Result<Vec<u8>>,
+    ) -> Kit {
         let mut kit = Kit {
-            name: doc["name"].as_str().unwrap_or("").to_string(),
+            name: p.name.clone(),
+            bpm: p.bpm,
+            volume_db: p.kit_volume_db,
             ..Kit::default()
         };
-        if let Some(bpm) = doc["bpm"].as_f64().filter(|b| b.is_finite()) {
-            kit.bpm = bpm.clamp(30.0, 300.0);
-        }
-        kit.volume_db = volume(doc.get("kitVolumeDb"), 0.0);
-        let library = doc["library"].as_array().cloned().unwrap_or_default();
-        let mut ids: Vec<String> = Vec::new();
-        let empty = Vec::new();
-        let pads = doc["pads"].as_array().unwrap_or(&empty);
-        for (i, pad) in pads.iter().take(PADS).enumerate() {
-            let mut p = PadParams::from_json(pad);
-            if let Some(id) = pad["sample"].as_str() {
-                let idx = match ids.iter().position(|x| x == id) {
-                    Some(idx) => idx,
+        let mut tried: Vec<(String, Option<usize>)> = Vec::new();
+        for (i, pad) in p.pads.iter().enumerate().take(PAD_COUNT) {
+            let mut params = pad.params.clone();
+            params.sample = None;
+            if let Some(id) = &pad.sample {
+                let idx = match tried.iter().find(|(t, _)| t == id) {
+                    Some((_, idx)) => *idx,
                     None => {
-                        let path = library
-                            .iter()
-                            .find(|e| e["id"].as_str() == Some(id))
-                            .and_then(|e| e["path"].as_str())
-                            .map(str::to_string)
-                            .unwrap_or_else(|| format!("{id}.wav"));
-                        let bytes =
-                            load(&path).map_err(|e| KitError::Io(PathBuf::from(&path), e))?;
-                        let sample = read_wav(Cursor::new(bytes))
-                            .map_err(|e| KitError::Wav(path.clone(), e))?;
-                        kit.samples.push(Arc::new(sample));
-                        kit.sample_names.push(id.to_string());
-                        ids.push(id.to_string());
-                        ids.len() - 1
+                        let path = p.library_path(id).unwrap_or_default().to_string();
+                        let loaded = load(&path)
+                            .map_err(|e| e.to_string())
+                            .and_then(|b| read_wav(Cursor::new(b)).map_err(|e| e.to_string()));
+                        let idx = match loaded {
+                            Ok(sample) => {
+                                kit.samples.push(Arc::new(sample));
+                                kit.sample_names.push(id.clone());
+                                Some(kit.samples.len() - 1)
+                            }
+                            Err(e) => {
+                                kit.missing.push((id.clone(), format!("{path}: {e}")));
+                                None
+                            }
+                        };
+                        tried.push((id.clone(), idx));
+                        idx
                     }
                 };
-                p.sample = Some(idx);
+                params.sample = idx;
             }
-            kit.pads[i] = p;
+            kit.pads[i] = params;
         }
-        Ok(kit)
+        kit
     }
 
     /// WAVs in name order on pads 1-16.
@@ -133,11 +147,9 @@ impl Kit {
 
     /// A folder holding a term-mpc `project.json`, or else a folder of `.wav` files.
     pub fn load_dir(dir: &Path) -> Result<Kit, KitError> {
-        let project = dir.join("project.json");
-        if project.is_file() {
-            let json =
-                std::fs::read_to_string(&project).map_err(|e| KitError::Io(project.clone(), e))?;
-            return Kit::from_project_json(&json, |p| read_library_file(dir, p));
+        if dir.join(project::PROJECT_FILE).is_file() {
+            let p = project::load(dir).map_err(KitError::Project)?;
+            return Ok(Kit::from_project(&p, |path| read_library_file(dir, path)));
         }
         let entries = std::fs::read_dir(dir).map_err(|e| KitError::Io(dir.to_path_buf(), e))?;
         let mut files = Vec::new();
@@ -162,20 +174,10 @@ impl Kit {
     }
 }
 
-/// Tries the path as given (relative to the kit folder), then its file name in `samples/` and in the folder.
-fn read_library_file(dir: &Path, path: &str) -> std::io::Result<Vec<u8>> {
-    let given = Path::new(path);
-    let mut candidates = vec![if given.is_absolute() {
-        given.to_path_buf()
-    } else {
-        dir.join(given)
-    }];
-    if let Some(base) = given.file_name() {
-        candidates.push(dir.join("samples").join(base));
-        candidates.push(dir.join(base));
-    }
+/// Reads a library file from the first place it is found (see `project::library_candidates`).
+pub fn read_library_file(dir: &Path, path: &str) -> std::io::Result<Vec<u8>> {
     let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "not found");
-    for c in candidates {
+    for c in project::library_candidates(dir, path) {
         match std::fs::read(&c) {
             Ok(b) => return Ok(b),
             Err(e) => last = e,
@@ -236,11 +238,28 @@ mod tests {
     }
 
     #[test]
-    fn missing_library_file_is_an_error() {
-        let json = r#"{"pads":[{"sample":"x"}],"library":[]}"#;
-        let err =
-            Kit::from_project_json(json, |_| Err(std::io::ErrorKind::NotFound.into())).unwrap_err();
-        assert!(err.to_string().contains("x.wav"), "{err}");
+    fn a_missing_sample_leaves_its_pads_silent_and_is_named() {
+        let json = r#"{"version":3,"pads":[{"sample":"x"},{"sample":"x"},{"sample":"gone"}],
+            "library":[{"id":"x","path":"samples/x.wav"}]}"#;
+        let mut asked = 0;
+        let kit = Kit::from_project_json(json, |_| {
+            asked += 1;
+            Err(std::io::ErrorKind::NotFound.into())
+        })
+        .unwrap();
+        assert_eq!(asked, 1);
+        assert_eq!(kit.pads[0].sample, None);
+        assert_eq!(
+            kit.pads[2].sample, None,
+            "an id not in the library is no sample"
+        );
+        assert_eq!(kit.missing.len(), 1);
+        assert!(
+            kit.missing[0].1.contains("samples/x.wav"),
+            "{:?}",
+            kit.missing
+        );
+        assert!(Kit::from_project_json("[1]", |_| Ok(Vec::new())).is_err());
     }
 
     #[test]
