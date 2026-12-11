@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use mpc_core::recall::RecallRing;
 use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, Recorder, Take};
+use mpc_core::record_source::InputChannels;
 use mpc_core::resample::StreamResampler;
 
 use crate::input::{CaptureError, InputFeed, InputHost, InputShared, InputSpec, resolve};
@@ -74,6 +75,8 @@ pub struct CaptureStatus {
     pub listening: bool,
     /// Seconds Recall would give now.
     pub recall_seconds: f64,
+    /// The input's channels a take records.
+    pub channels: InputChannels,
 }
 
 impl CaptureStatus {
@@ -108,6 +111,7 @@ pub struct Capture {
     stream: Option<Stream>,
     listening: bool,
     recall: Option<RecallRing>,
+    channels: InputChannels,
 }
 
 impl Capture {
@@ -130,6 +134,7 @@ impl Capture {
             stream: None,
             listening: false,
             recall: None,
+            channels: InputChannels::default(),
         }
     }
 
@@ -329,6 +334,7 @@ impl Capture {
             disk_dropped: self.stream.as_ref().map_or(0, |s| s.dropped()),
             listening: self.listening,
             recall_seconds: self.recall.as_ref().map_or(0.0, |r| r.seconds()),
+            channels: self.channels,
         }
     }
 
@@ -489,6 +495,37 @@ impl Capture {
         self.stream.as_ref().is_some_and(|s| s.writing())
     }
 
+    /// Which channels of the input a take records: a stereo pair or one channel on both
+    /// sides. A change reopens the input and empties Recall; refused while an input take
+    /// runs.
+    pub fn set_channels(&mut self, channels: InputChannels) -> Result<(), CaptureError> {
+        if channels == self.channels {
+            return Ok(());
+        }
+        if self.busy() && self.source == Source::Input {
+            return Err(CaptureError::Busy);
+        }
+        let reopen = self.input.is_some();
+        self.close_input();
+        self.channels = channels;
+        if self.source == Source::Input {
+            self.recall = None;
+        }
+        if reopen || (self.listening && self.source == Source::Input) {
+            if self.listening {
+                self.listen()?;
+            } else {
+                self.open_input()?;
+            }
+        }
+        self.sync_flags();
+        Ok(())
+    }
+
+    pub fn channels(&self) -> InputChannels {
+        self.channels
+    }
+
     /// Keeps the last `limits::RECALL_SECONDS` of the source for Recall, opening the input
     /// if needed; off frees the ring and closes the input unless a take or monitoring
     /// still needs it. Nothing else opens an input for Recall.
@@ -584,10 +621,16 @@ impl Capture {
         let name = self.selected.clone().ok_or(CaptureError::NoInputSelected)?;
         let shared = Arc::new(InputShared::default());
         let mut rx_slot = None;
+        let mut bad_pick = None;
+        let chosen = self.channels;
         let mut make = |channels: usize| {
             let (tx, rx) = rtrb::RingBuffer::new(192_000 * RING_SECONDS * 2);
             rx_slot = Some(rx);
-            InputFeed::new(tx, channels, shared.clone())
+            let pick = chosen.pick(channels).unwrap_or_else(|e| {
+                bad_pick = Some(e);
+                [0, 0]
+            });
+            InputFeed::with_channels(tx, channels, pick, shared.clone())
         };
         let opened = match self.host.open(&name, &mut make) {
             Ok(o) => o,
@@ -596,6 +639,12 @@ impl Capture {
                 return Err(e);
             }
         };
+        if let Some(why) = bad_pick {
+            drop(opened);
+            let e = CaptureError::Open(name, why);
+            self.error = Some(e.to_string());
+            return Err(e);
+        }
         let rx = rx_slot.ok_or_else(|| CaptureError::Open(name.clone(), "no feed".into()))?;
         self.error = None;
         if !self.busy() && self.recorder.rate() != opened.rate {

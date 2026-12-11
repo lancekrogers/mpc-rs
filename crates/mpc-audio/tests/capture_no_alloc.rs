@@ -139,3 +139,16 @@ fn the_output_tap_does_not_allocate_while_listening_for_recall() {
         "the tap fed the ring while idle"
     );
 }
+
+#[test]
+fn a_feed_reading_chosen_channels_does_not_allocate() {
+    let (tx, _rx) = rtrb::RingBuffer::new(4_096);
+    let mut feed = InputFeed::with_channels(tx, 4, [3, 1], Arc::new(InputShared::default()));
+    let data = tone(512, 4);
+    let n = counted(|| {
+        for _ in 0..20 {
+            feed.write(&data);
+        }
+    });
+    assert_eq!(n, 0, "allocations in the input callback");
+}
