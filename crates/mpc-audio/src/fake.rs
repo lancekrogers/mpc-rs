@@ -4,17 +4,19 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cpal::{ErrorKind, FromSample, Sample};
 
-use crate::input::{CaptureError, InputFeed, InputHost, OpenedInput};
+use crate::input::{CaptureError, InputDevice, InputFeed, InputHost, OpenedInput};
 
 #[derive(Default)]
 struct State {
-    devices: Vec<String>,
+    devices: Vec<InputDevice>,
     default: Option<String>,
     rate: u32,
     channels: u16,
     feed: Option<InputFeed>,
     opened: Vec<String>,
     generation: u64,
+    /// Ids that open but never call back.
+    silent: Vec<String>,
 }
 
 /// Lists the given names; `open` succeeds for a listed name and hands the feed to the
@@ -51,7 +53,7 @@ impl FakeInputs {
         channels: u16,
     ) -> (FakeInputs, FakeControl) {
         let state = Arc::new(Mutex::new(State {
-            devices: devices.iter().map(|d| d.to_string()).collect(),
+            devices: devices.iter().map(|d| InputDevice::named(d)).collect(),
             default: default.map(str::to_string),
             rate,
             channels,
@@ -62,7 +64,7 @@ impl FakeInputs {
 }
 
 impl InputHost for FakeInputs {
-    fn devices(&self) -> Result<Vec<String>, CaptureError> {
+    fn devices(&self) -> Result<Vec<InputDevice>, CaptureError> {
         Ok(lock(&self.0).devices.clone())
     }
 
@@ -76,14 +78,29 @@ impl InputHost for FakeInputs {
         make_feed: &mut dyn FnMut(usize) -> InputFeed,
     ) -> Result<OpenedInput, CaptureError> {
         let mut s = lock(&self.0);
-        if !s.devices.iter().any(|d| d == name) {
+        let Some(label) = s
+            .devices
+            .iter()
+            .find(|d| d.id == name)
+            .map(|d| d.label.clone())
+        else {
             return Err(CaptureError::NotListed(name.to_string()));
+        };
+        if s.silent.iter().any(|d| d == name) {
+            s.opened.push(name.to_string());
+            let never_fed = make_feed(s.channels as usize);
+            return Ok(OpenedInput {
+                name: label,
+                rate: s.rate,
+                channels: s.channels,
+                stream: Box::new(never_fed),
+            });
         }
         s.feed = Some(make_feed(s.channels as usize));
         s.opened.push(name.to_string());
         s.generation += 1;
         Ok(OpenedInput {
-            name: name.to_string(),
+            name: label,
             rate: s.rate,
             channels: s.channels,
             stream: Box::new(FakeStream {
@@ -96,7 +113,23 @@ impl InputHost for FakeInputs {
 
 impl FakeControl {
     pub fn set_devices(&self, devices: &[&str]) {
-        lock(&self.0).devices = devices.iter().map(|d| d.to_string()).collect();
+        lock(&self.0).devices = devices.iter().map(|d| InputDevice::named(d)).collect();
+    }
+
+    /// Devices with ids apart from their labels: `(id, label)`.
+    pub fn set_listing(&self, devices: &[(&str, &str)]) {
+        lock(&self.0).devices = devices
+            .iter()
+            .map(|(id, label)| InputDevice {
+                id: id.to_string(),
+                label: label.to_string(),
+            })
+            .collect();
+    }
+
+    /// The device `id` opens but its callback never runs.
+    pub fn set_silent(&self, id: &str) {
+        lock(&self.0).silent.push(id.to_string());
     }
 
     pub fn set_format(&self, rate: u32, channels: u16) {
@@ -138,8 +171,72 @@ impl FakeControl {
         lock(&self.0).feed.is_some()
     }
 
-    /// Every name opened so far, in order.
+    /// Every id opened so far, in order.
     pub fn opened(&self) -> Vec<String> {
         lock(&self.0).opened.clone()
     }
+}
+
+/// The listing of a Linux laptop with one analog codec behind PipeWire, as cpal 0.18
+/// gives it: ALSA hints, then hw/plughw for each card by number. For tests.
+pub fn alsa_laptop_listing() -> Vec<(String, String)> {
+    [
+        (
+            "null",
+            "Discard all samples (playback) or generate zero samples (capture)",
+        ),
+        (
+            "lavrate",
+            "Rate Converter Plugin Using Libav/FFmpeg Library",
+        ),
+        (
+            "samplerate",
+            "Rate Converter Plugin Using Samplerate Library",
+        ),
+        ("speexrate", "Rate Converter Plugin Using Speex Resampler"),
+        ("jack", "JACK Audio Connection Kit"),
+        ("oss", "Open Sound System"),
+        ("pipewire", "PipeWire Sound Server"),
+        ("pulse", "PulseAudio Sound Server"),
+        (
+            "speex",
+            "Plugin using Speex DSP (resample, agc, denoise, echo, dereverb)",
+        ),
+        ("upmix", "Plugin for channel upmix (4,6,8)"),
+        (
+            "vdownmix",
+            "Plugin for channel downmix (stereo) with a simple spacialization",
+        ),
+        (
+            "default",
+            "Default ALSA Output (currently PipeWire Media Server)",
+        ),
+        (
+            "usbstream:CARD=Generic",
+            "HD-Audio Generic\nUSB Stream Output",
+        ),
+        (
+            "sysdefault:CARD=Generic_1",
+            "HD-Audio Generic, ALC245 Analog\nDefault Audio Device",
+        ),
+        (
+            "front:CARD=Generic_1,DEV=0",
+            "HD-Audio Generic, ALC245 Analog\nFront output / input",
+        ),
+        (
+            "usbstream:CARD=Generic_1",
+            "HD-Audio Generic\nUSB Stream Output",
+        ),
+        (
+            "hw:CARD=1,DEV=0",
+            "HD-Audio Generic, ALC245 Analog\nDirect hardware device without any conversions",
+        ),
+        (
+            "plughw:CARD=1,DEV=0",
+            "HD-Audio Generic, ALC245 Analog\nHardware device with all software conversions",
+        ),
+    ]
+    .into_iter()
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .collect()
 }

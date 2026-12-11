@@ -9,7 +9,9 @@ use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, R
 use mpc_core::record_source::InputChannels;
 use mpc_core::resample::StreamResampler;
 
-use crate::input::{CaptureError, InputFeed, InputHost, InputShared, InputSpec, resolve};
+use crate::input::{
+    CaptureError, InputDevice, InputFeed, InputHost, InputShared, InputSpec, resolve,
+};
 use crate::take_writer::{Stream, WrittenTake};
 use crate::tap::{CaptureTap, OutputTap, TapShared};
 
@@ -55,6 +57,8 @@ pub struct CaptureStatus {
     pub input: Option<String>,
     /// The input device is open: (rate, channels).
     pub open: Option<(u32, u16)>,
+    /// Callbacks the open input has made.
+    pub callbacks: u64,
     pub target_pad: usize,
     pub recorded_frames: usize,
     pub limit_frames: usize,
@@ -95,7 +99,7 @@ impl CaptureStatus {
 /// drains the rings the callbacks fill. Call `pump` often (`spawn_pump` does).
 pub struct Capture {
     host: Box<dyn InputHost>,
-    selected: Option<String>,
+    selected: Option<InputDevice>,
     input: Option<OpenInput>,
     source: Source,
     recorder: Recorder,
@@ -138,7 +142,7 @@ impl Capture {
         }
     }
 
-    pub fn devices(&self) -> Result<Vec<String>, CaptureError> {
+    pub fn devices(&self) -> Result<Vec<InputDevice>, CaptureError> {
         self.host.devices()
     }
 
@@ -146,13 +150,14 @@ impl Capture {
         self.host.default_device()
     }
 
-    /// Resolves `spec` against a fresh listing and keeps the device by name. Nothing is
-    /// opened until a take, an arm or monitoring needs it.
+    /// Resolves `spec` against a fresh listing and keeps the device by id; returns its
+    /// label. Nothing is opened until a take, an arm or monitoring needs it.
     pub fn select(&mut self, spec: &InputSpec) -> Result<String, CaptureError> {
         let devices = self.host.devices()?;
         let default = self.host.default_device();
-        let name = resolve(spec, &devices, default.as_deref())?;
-        if self.selected.as_deref() != Some(&name) {
+        let device = resolve(spec, &devices, default.as_deref())?;
+        let name = device.label.clone();
+        if self.selected.as_ref().map(|d| &d.id) != Some(&device.id) {
             if self.busy() && self.source == Source::Input {
                 return Err(CaptureError::Busy);
             }
@@ -161,7 +166,7 @@ impl Capture {
                 self.recall = None;
             }
         }
-        self.selected = Some(name.clone());
+        self.selected = Some(device);
         if self.listening && self.source == Source::Input {
             self.listen()?;
             self.sync_flags();
@@ -169,8 +174,13 @@ impl Capture {
         Ok(name)
     }
 
+    /// The chosen input's label.
     pub fn selected(&self) -> Option<&str> {
-        self.selected.as_deref()
+        self.selected.as_ref().map(|d| d.label.as_str())
+    }
+
+    pub fn selected_device(&self) -> Option<&InputDevice> {
+        self.selected.as_ref()
     }
 
     pub fn source(&self) -> Source {
@@ -317,8 +327,9 @@ impl Capture {
         CaptureStatus {
             state: self.recorder.state(),
             source: self.source,
-            input: self.selected.clone(),
+            input: self.selected.as_ref().map(|d| d.label.clone()),
             open: input.map(|i| (i.rate, i.channels)),
+            callbacks: input.map_or(0, |i| i.shared.callbacks()),
             target_pad: self.target_pad,
             recorded_frames: self.recorder.recorded_frames(),
             limit_frames: self.recorder.limit_frames(),
@@ -618,7 +629,8 @@ impl Capture {
         if self.input.is_some() {
             return Ok(());
         }
-        let name = self.selected.clone().ok_or(CaptureError::NoInputSelected)?;
+        let device = self.selected.clone().ok_or(CaptureError::NoInputSelected)?;
+        let name = device.label.clone();
         let shared = Arc::new(InputShared::default());
         let mut rx_slot = None;
         let mut bad_pick = None;
@@ -632,7 +644,7 @@ impl Capture {
             });
             InputFeed::with_channels(tx, channels, pick, shared.clone())
         };
-        let opened = match self.host.open(&name, &mut make) {
+        let opened = match self.host.open(&device.id, &mut make) {
             Ok(o) => o,
             Err(e) => {
                 self.error = Some(e.to_string());

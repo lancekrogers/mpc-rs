@@ -5,11 +5,20 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, Sample, SampleFormat, SizedSample, StreamConfig};
 
-/// Which input to use: the system default, a device name, or a position in the listing.
+pub use crate::input_list::InputDevice;
+
+/// Which input to use: the system default, an id or label, a saved id with its label, or a
+/// position in the listing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputSpec {
     Default,
+    /// An id, else a label.
     Name(String),
+    /// A saved id; its label is tried when the id is no longer listed.
+    Id {
+        id: String,
+        label: Option<String>,
+    },
     Index(usize),
 }
 
@@ -38,6 +47,16 @@ impl InputSpec {
         match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(n) => Some(InputSpec::Name(n.to_string())),
             None => index.map(InputSpec::Index),
+        }
+    }
+
+    /// A saved id, with the label saved beside it for files whose id is gone.
+    pub fn saved_id(id: Option<&str>, label: Option<&str>) -> Option<InputSpec> {
+        let clean = |s: Option<&str>| s.map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+        match (clean(id), clean(label)) {
+            (Some(id), label) => Some(InputSpec::Id { id, label }),
+            (None, Some(label)) => Some(InputSpec::Name(label)),
+            (None, None) => None,
         }
     }
 }
@@ -77,26 +96,28 @@ impl fmt::Display for CaptureError {
 
 impl std::error::Error for CaptureError {}
 
-/// The device name `spec` picks from `devices` (listing order). Never another device: a
-/// name not listed, a missing default or an index past the end is an error.
+/// The device `spec` picks from `devices` (listing order). Never another device: a name
+/// not listed, a missing default or an index past the end is an error. An id wins over an
+/// equal label.
 pub fn resolve(
     spec: &InputSpec,
-    devices: &[String],
+    devices: &[InputDevice],
     default: Option<&str>,
-) -> Result<String, CaptureError> {
+) -> Result<InputDevice, CaptureError> {
+    let by_id = |id: &str| devices.iter().find(|d| d.id == id);
+    let by_label = |l: &str| devices.iter().find(|d| d.label == l);
     match spec {
-        InputSpec::Name(n) => devices
-            .iter()
-            .find(|d| *d == n)
+        InputSpec::Name(n) => by_id(n)
+            .or_else(|| by_label(n))
             .cloned()
             .ok_or_else(|| CaptureError::NotListed(n.clone())),
+        InputSpec::Id { id, label } => by_id(id)
+            .or_else(|| label.as_deref().and_then(by_label))
+            .cloned()
+            .ok_or_else(|| CaptureError::NotListed(label.clone().unwrap_or_else(|| id.clone()))),
         InputSpec::Default => {
             let n = default.ok_or(CaptureError::NoDefault)?;
-            devices
-                .iter()
-                .find(|d| *d == n)
-                .cloned()
-                .ok_or(CaptureError::NoDefault)
+            by_id(n).cloned().ok_or(CaptureError::NoDefault)
         }
         InputSpec::Index(i) => devices.get(*i).cloned().ok_or(CaptureError::NoIndex {
             index: *i,
@@ -225,7 +246,7 @@ impl InputFeed {
     }
 }
 
-/// An open input: dropping `stream` closes the device.
+/// An open input: dropping `stream` closes the device. `name` is its label.
 pub struct OpenedInput {
     pub name: String,
     pub rate: u32,
@@ -235,14 +256,15 @@ pub struct OpenedInput {
 
 /// Where inputs come from: cpal, or a fake source in tests.
 pub trait InputHost: Send {
-    /// Input device names in listing order.
-    fn devices(&self) -> Result<Vec<String>, CaptureError>;
+    /// Inputs that can capture, in listing order, every label different.
+    fn devices(&self) -> Result<Vec<InputDevice>, CaptureError>;
+    /// The id of the system's default input.
     fn default_device(&self) -> Option<String>;
-    /// Opens the device listed under exactly `name`, at its default rate and channels,
+    /// Opens the device listed under exactly `id`, at its default rate and channels,
     /// feeding `make_feed(channels)` from its callback.
     fn open(
         &self,
-        name: &str,
+        id: &str,
         make_feed: &mut dyn FnMut(usize) -> InputFeed,
     ) -> Result<OpenedInput, CaptureError>;
 }
@@ -257,33 +279,79 @@ fn device_name(d: &cpal::Device) -> String {
         .unwrap_or_else(|_| "unknown".into())
 }
 
+fn device_id(d: &cpal::Device) -> String {
+    d.id()
+        .map(|i| i.to_string())
+        .unwrap_or_else(|_| device_name(d))
+}
+
+fn listing() -> Result<Vec<(cpal::Device, InputDevice)>, CaptureError> {
+    let host = cpal::default_host();
+    let all: Vec<cpal::Device> = host
+        .input_devices()
+        .map_err(|e| CaptureError::Host(e.to_string()))?
+        .collect();
+    #[cfg(target_os = "linux")]
+    if host.id() == cpal::HostId::Alsa {
+        let raw: Vec<(String, String)> = all
+            .iter()
+            .map(|d| {
+                let pcm = d.id().map(|i| i.id().to_string()).unwrap_or_default();
+                (pcm, device_name(d))
+            })
+            .collect();
+        let keep = crate::input_list::alsa_inputs(&raw, "alsa:", crate::input_list::jack_running());
+        let mut out: Vec<(cpal::Device, InputDevice)> = keep
+            .into_iter()
+            .filter_map(|k| {
+                let d = all.iter().find(|d| device_id(d) == k.id)?.clone();
+                Some((d, k))
+            })
+            .collect();
+        let mut labels: Vec<InputDevice> = out.iter().map(|(_, k)| k.clone()).collect();
+        crate::input_list::disambiguate(&mut labels);
+        for ((_, k), l) in out.iter_mut().zip(labels) {
+            *k = l;
+        }
+        return Ok(out);
+    }
+    let mut labels: Vec<InputDevice> = all
+        .iter()
+        .map(|d| InputDevice {
+            id: device_id(d),
+            label: device_name(d),
+        })
+        .collect();
+    crate::input_list::disambiguate(&mut labels);
+    Ok(all.into_iter().zip(labels).collect())
+}
+
 impl InputHost for CpalInputs {
-    fn devices(&self) -> Result<Vec<String>, CaptureError> {
-        let host = cpal::default_host();
-        let devices = host
-            .input_devices()
-            .map_err(|e| CaptureError::Host(e.to_string()))?;
-        Ok(devices.map(|d| device_name(&d)).collect())
+    fn devices(&self) -> Result<Vec<InputDevice>, CaptureError> {
+        Ok(listing()?.into_iter().map(|(_, k)| k).collect())
     }
 
     fn default_device(&self) -> Option<String> {
-        cpal::default_host()
-            .default_input_device()
-            .map(|d| device_name(&d))
+        let d = cpal::default_host().default_input_device()?;
+        let id = device_id(&d);
+        #[cfg(target_os = "linux")]
+        if id.ends_with(":null") {
+            return None;
+        }
+        Some(id)
     }
 
     fn open(
         &self,
-        name: &str,
+        id: &str,
         make_feed: &mut dyn FnMut(usize) -> InputFeed,
     ) -> Result<OpenedInput, CaptureError> {
-        let fail = |e: String| CaptureError::Open(name.to_string(), e);
-        let host = cpal::default_host();
-        let device = host
-            .input_devices()
-            .map_err(|e| CaptureError::Host(e.to_string()))?
-            .find(|d| device_name(d) == name)
-            .ok_or_else(|| CaptureError::NotListed(name.to_string()))?;
+        let (device, listed) = listing()?
+            .into_iter()
+            .find(|(_, k)| k.id == id)
+            .ok_or_else(|| CaptureError::NotListed(id.to_string()))?;
+        let name = listed.label;
+        let fail = |e: String| CaptureError::Open(name.clone(), e);
         let supported = device
             .default_input_config()
             .map_err(|e| fail(e.to_string()))?;
@@ -301,7 +369,7 @@ impl InputHost for CpalInputs {
         .map_err(fail)?;
         stream.play().map_err(|e| fail(e.to_string()))?;
         Ok(OpenedInput {
-            name: name.to_string(),
+            name,
             rate: config.sample_rate,
             channels: config.channels,
             stream: Box::new(stream),
@@ -333,8 +401,12 @@ where
 mod tests {
     use super::*;
 
-    fn names(n: &[&str]) -> Vec<String> {
-        n.iter().map(|s| s.to_string()).collect()
+    fn names(n: &[&str]) -> Vec<InputDevice> {
+        n.iter().map(|s| InputDevice::named(s)).collect()
+    }
+
+    fn label(r: Result<InputDevice, CaptureError>) -> Result<String, CaptureError> {
+        r.map(|d| d.label)
     }
 
     #[test]
@@ -355,35 +427,65 @@ mod tests {
         let now = names(&["Line In", "USB Mic"]);
         let saved = InputSpec::saved(Some("Interface"), Some(1)).unwrap();
         assert_eq!(
-            resolve(&saved, &now, Some("Line In")),
+            label(resolve(&saved, &now, Some("Line In"))),
             Err(CaptureError::NotListed("Interface".into()))
         );
         let saved = InputSpec::saved(Some("USB Mic"), Some(0)).unwrap();
-        assert_eq!(resolve(&saved, &now, None).unwrap(), "USB Mic");
+        assert_eq!(label(resolve(&saved, &now, None)).unwrap(), "USB Mic");
         let saved = InputSpec::saved(Some(" "), Some(0)).unwrap();
-        assert_eq!(resolve(&saved, &now, None).unwrap(), "Line In");
+        assert_eq!(label(resolve(&saved, &now, None)).unwrap(), "Line In");
         assert_eq!(InputSpec::saved(None, None), None);
     }
 
     #[test]
     fn default_and_index_resolve_only_to_listed_devices() {
-        let now = names(&["A", "B", "B"]);
-        assert_eq!(resolve(&InputSpec::Default, &now, Some("B")).unwrap(), "B");
+        let now = names(&["A", "B", "C"]);
         assert_eq!(
-            resolve(&InputSpec::Default, &now, Some("Gone")),
+            label(resolve(&InputSpec::Default, &now, Some("B"))).unwrap(),
+            "B"
+        );
+        assert_eq!(
+            label(resolve(&InputSpec::Default, &now, Some("Gone"))),
             Err(CaptureError::NoDefault)
         );
         assert_eq!(
-            resolve(&InputSpec::Default, &now, None),
+            label(resolve(&InputSpec::Default, &now, None)),
             Err(CaptureError::NoDefault)
         );
-        assert_eq!(resolve(&InputSpec::Index(2), &now, None).unwrap(), "B");
         assert_eq!(
-            resolve(&InputSpec::Index(3), &now, None),
+            label(resolve(&InputSpec::Index(2), &now, None)).unwrap(),
+            "C"
+        );
+        assert_eq!(
+            label(resolve(&InputSpec::Index(3), &now, None)),
             Err(CaptureError::NoIndex {
                 index: 3,
                 listed: 3
             })
+        );
+    }
+
+    #[test]
+    fn an_id_picks_its_device_among_equal_labels_and_the_label_is_the_fallback() {
+        let now = vec![
+            InputDevice {
+                id: "alsa:hw:CARD=1,DEV=0".into(),
+                label: "Codec [alsa:hw:CARD=1,DEV=0]".into(),
+            },
+            InputDevice {
+                id: "alsa:hw:CARD=2,DEV=0".into(),
+                label: "Codec [alsa:hw:CARD=2,DEV=0]".into(),
+            },
+        ];
+        let spec = InputSpec::saved_id(Some("alsa:hw:CARD=2,DEV=0"), Some("x")).unwrap();
+        assert_eq!(resolve(&spec, &now, None).unwrap().id, now[1].id);
+        let gone = InputSpec::saved_id(Some("alsa:gone"), Some("Codec [alsa:hw:CARD=1,DEV=0]"));
+        assert_eq!(resolve(&gone.unwrap(), &now, None).unwrap().id, now[0].id);
+        let by_name = InputSpec::Name("alsa:hw:CARD=2,DEV=0".into());
+        assert_eq!(resolve(&by_name, &now, None).unwrap().id, now[1].id);
+        assert_eq!(
+            InputSpec::saved_id(None, Some("Line")),
+            Some(InputSpec::Name("Line".into()))
         );
     }
 

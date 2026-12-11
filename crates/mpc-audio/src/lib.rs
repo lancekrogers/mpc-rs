@@ -4,6 +4,7 @@ mod capture;
 mod engine;
 pub mod fake;
 mod input;
+mod input_list;
 pub mod midi;
 mod midi_out;
 mod midi_tee;
@@ -22,6 +23,7 @@ pub use engine::{
 pub use input::{
     CaptureError, CpalInputs, InputFeed, InputHost, InputShared, InputSpec, OpenedInput, resolve,
 };
+pub use input_list::{InputDevice, SYSTEM_DEFAULT, alsa_inputs, disambiguate, jack_running};
 pub use midi_out::{MidiOut, MidiSink, OutStats, PadNotes};
 #[cfg(unix)]
 pub use midi_tee::VirtualSource;

@@ -25,7 +25,10 @@ use crate::session::Session;
 /// term-mpc's `record.source` value for its own output.
 const RESAMPLE_SOURCE: &str = "resample";
 
-/// `--input list`: one line per input, `[index] name`, the default marked.
+/// The app setting that keeps the chosen input's id; its label goes in `record.source`.
+pub const INPUT_ID_KEY: &str = "inputId";
+
+/// `--input list`: one line per input, `[index] label  id`, the default marked.
 pub fn list_inputs(host: &dyn InputHost) -> Result<String, CaptureError> {
     let devices = host.devices()?;
     let default = host.default_device();
@@ -33,19 +36,24 @@ pub fn list_inputs(host: &dyn InputHost) -> Result<String, CaptureError> {
         return Ok("no input devices\n".into());
     }
     let mut out = String::new();
-    for (i, name) in devices.iter().enumerate() {
-        let mark = if Some(name) == default.as_ref() {
+    for (i, d) in devices.iter().enumerate() {
+        let mark = if Some(&d.id) == default.as_ref() {
             "  (default)"
         } else {
             ""
         };
-        out.push_str(&format!("[{i}] {name}{mark}\n"));
+        let id = if d.id == d.label {
+            String::new()
+        } else {
+            format!("  id {}", d.id)
+        };
+        out.push_str(&format!("[{i}] {}{id}{mark}\n", d.label));
     }
     Ok(out)
 }
 
-/// The input to use: `--input`, else the project's `record.source`, else term-mpc's saved
-/// `inputName`. A saved `inputIndex` is not used: it counts term-mpc's own device listing.
+/// The input to use: `--input`, else the saved `inputId` (falling back to its label), else the
+/// project's `record.source`, else term-mpc's saved `inputName`. A saved `inputIndex` is not used: it counts term-mpc's own device listing.
 pub fn chosen_input(flag: Option<&str>, project: &Project) -> (Option<InputSpec>, Source) {
     if let Some(spec) = flag.and_then(InputSpec::parse) {
         return (Some(spec), Source::Input);
@@ -59,13 +67,15 @@ pub fn chosen_input(flag: Option<&str>, project: &Project) -> (Option<InputSpec>
     if source == RESAMPLE_SOURCE {
         return (None, Source::Resample);
     }
-    let name = project
-        .app
-        .as_ref()
-        .and_then(|a| a.get("inputName"))
-        .and_then(|v| v.as_str());
-    let saved = Some(source).filter(|s| !s.is_empty()).or(name);
-    (InputSpec::saved(saved, None), Source::Input)
+    let app = |k: &str| {
+        project
+            .app
+            .as_ref()
+            .and_then(|a| a.get(k))
+            .and_then(|v| v.as_str())
+    };
+    let saved = Some(source).filter(|s| !s.is_empty()).or(app("inputName"));
+    (InputSpec::saved_id(app(INPUT_ID_KEY), saved), Source::Input)
 }
 
 /// Sampling as the UI drives it. The drain thread starts with the first arm, start or
@@ -198,6 +208,14 @@ impl Sampling {
 
     pub fn set_channels(&mut self, channels: InputChannels) -> Result<(), CaptureError> {
         self.lock().set_channels(channels)
+    }
+
+    pub fn devices(&self) -> Result<Vec<mpc_audio::InputDevice>, CaptureError> {
+        self.lock().devices()
+    }
+
+    pub fn selected_device(&self) -> Option<mpc_audio::InputDevice> {
+        self.lock().selected_device().cloned()
     }
 
     pub fn selected(&self) -> Option<String> {
