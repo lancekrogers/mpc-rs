@@ -82,11 +82,18 @@ impl Player {
 
     /// A live pad hit: recorded if recording, and played now.
     pub fn hit(&mut self, pad: usize, vel: u8) {
+        self.hit_slice(pad, vel, None);
+    }
+
+    /// A live hit of one slice of a pad (`None`: the whole pad), recorded with its slice and
+    /// with the velocity Full Level and 16 Levels give it.
+    pub fn hit_slice(&mut self, pad: usize, vel: u8, slice: Option<u8>) {
         if vel == 0 {
             return;
         }
-        self.seq.pad_down(pad, vel, None, host!(self));
-        self.mixer.trigger(pad, vel);
+        let rec = self.mixer.recorded_velocity(pad, vel);
+        self.seq.pad_down(pad, rec, slice, host!(self));
+        self.mixer.play(pad, vel, slice.map(usize::from), false);
     }
 
     pub fn release(&mut self, pad: usize) {
@@ -194,8 +201,9 @@ impl Player {
                 self.mixer.render_voices(a + pos, a + o);
                 pos = pos.max(o);
                 match t {
-                    Trig::Down { pad, vel, .. } => {
-                        self.mixer.trigger(pad as usize, vel);
+                    Trig::Down { pad, vel, slice } => {
+                        self.mixer
+                            .play(pad as usize, vel, slice.map(usize::from), true);
                     }
                     Trig::Up { pad } => self.mixer.release(pad as usize),
                     Trig::Param { pad, param, value } => {

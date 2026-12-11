@@ -1,0 +1,45 @@
+{
+ "name": "sixteen_link",
+ "frames": 5120,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": true,
+  "type": "tune",
+  "pad": 0
+ },
+ "samples": {
+  "noise": "samples/noise.f32",
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps",
+   "padLink": 3
+  },
+  "1": {
+   "sample": "noise",
+   "padLink": 6
+  }
+ },
+ "slices": {
+  "0": [
+   0
+  ],
+  "1": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 1,
+   "vel": 90
+  },
+  {
+   "frame": 2500,
+   "pad": 0,
+   "vel": 90
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 //! One playing sample voice: position, envelopes, filter and gain. Preallocated and reused.
 
 use crate::dsp::{PadFilter, hermite, smooth_coef};
-use crate::pad::{DecayFrom, PadParams};
+use crate::pad::{DecayFrom, FilterType, PadParams};
 use crate::params::{db_to_gain, env_seconds, js_round, pan_gains, velocity_gain};
 
 const FILTER_STEP: u64 = 16;
@@ -47,6 +47,9 @@ pub(crate) struct Start {
     pub inc: f64,
     pub velocity: f64,
     pub delay: f64,
+    pub params_pad: usize,
+    pub cutoff: f64,
+    pub filter_type: Option<FilterType>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -56,6 +59,10 @@ pub(crate) struct Voice {
     pub age: u64,
     pub sample: usize,
     pub source: Source,
+    /// The pad whose parameters the voice follows (another pad under 16 Levels).
+    pub params_pad: usize,
+    cutoff_override: f64,
+    type_override: Option<FilterType>,
     pos: f64,
     inc: f64,
     dir: f64,
@@ -99,6 +106,9 @@ impl Default for Voice {
             age: 0,
             sample: 0,
             source: Source::Sample,
+            params_pad: 0,
+            cutoff_override: -1.0,
+            type_override: None,
             pos: 0.0,
             inc: 1.0,
             dir: 1.0,
@@ -155,6 +165,9 @@ impl Voice {
             age,
             sample: s.sample,
             source: s.source,
+            params_pad: s.params_pad,
+            cutoff_override: s.cutoff,
+            type_override: s.filter_type,
             pos: if s.reverse {
                 seg_end - 1.0
             } else {
@@ -183,7 +196,8 @@ impl Voice {
             filter: self.filter,
             ..Voice::default()
         };
-        self.filter.set_type(p.filter_type);
+        self.filter
+            .set_type(self.type_override.unwrap_or(p.filter_type));
         self.filter.reset();
         self.refresh(p);
         self.gl = self.tgt_l;
@@ -199,7 +213,8 @@ impl Voice {
         let (l, r) = pan_gains(p.pan);
         self.tgt_l = g * l;
         self.tgt_r = g * r;
-        self.filter.set_type(p.filter_type);
+        self.filter
+            .set_type(self.type_override.unwrap_or(p.filter_type));
     }
 
     /// Note On: the pad was let go.
@@ -233,7 +248,12 @@ impl Voice {
     }
 
     fn cutoff_target(&self, p: &PadParams) -> f64 {
-        (p.cutoff + p.fenv_depth * self.f_level).min(127.0)
+        let base = if self.cutoff_override >= 0.0 {
+            self.cutoff_override
+        } else {
+            p.cutoff
+        };
+        (base + p.fenv_depth * self.f_level).min(127.0)
     }
 
     /// Output frames left before the segment end in the playing direction.

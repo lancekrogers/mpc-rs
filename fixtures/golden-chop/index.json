@@ -1,0 +1,193 @@
+{
+ "source": {
+  "project": "term-mpc",
+  "commit": "2681c51603aafe6643c7b30e1786fbe12a3865e7"
+ },
+ "sampleRate": 44100,
+ "block": 256,
+ "format": "raw little-endian f32; stereo interleaved, except the mono samples listed",
+ "mono": [
+  "clicks30",
+  "clicks8",
+  "clicksFade",
+  "clicksMany",
+  "ramps",
+  "silence",
+  "swell"
+ ],
+ "data": [
+  "data/chop.json",
+  "data/edits.json",
+  "wav/encoded.wav"
+ ],
+ "cases": [
+  {
+   "name": "slice_regions4_each",
+   "frames": 6144,
+   "peak": 0.4,
+   "vsPlain": 0.751853
+  },
+  {
+   "name": "slice_window_tune_volume",
+   "frames": 4096,
+   "peak": 0.100662,
+   "vsPlain": 0.138933
+  },
+  {
+   "name": "slice_past_list_plays_whole",
+   "frames": 5120,
+   "peak": 0.4,
+   "vsPlain": 0
+  },
+  {
+   "name": "slice_reverse",
+   "frames": 3072,
+   "peak": 0.4,
+   "vsPlain": 0.574638
+  },
+  {
+   "name": "slice_loop_note_on",
+   "frames": 6144,
+   "peak": 0.299999,
+   "vsPlain": 0.574318
+  },
+  {
+   "name": "slice_loop_point_inside",
+   "frames": 6144,
+   "peak": 0.299999,
+   "vsPlain": 0.574318
+  },
+  {
+   "name": "slice_loop_inside_stretch",
+   "frames": 6144,
+   "peak": 0.315183,
+   "vsPlain": 0.686583
+  },
+  {
+   "name": "slice_warp_stretch",
+   "frames": 6144,
+   "peak": 0.397059,
+   "vsPlain": 0.667684
+  },
+  {
+   "name": "slice_warp_pitch",
+   "frames": 5120,
+   "peak": 0.3,
+   "vsPlain": 0.4
+  },
+  {
+   "name": "slice_warp_seq",
+   "frames": 6144,
+   "peak": 0.323623,
+   "vsPlain": 0.604626
+  },
+  {
+   "name": "slice_filter_env_mono",
+   "frames": 4096,
+   "peak": 0.0563002,
+   "vsPlain": 0.496522
+  },
+  {
+   "name": "slice_live_and_offset",
+   "frames": 4096,
+   "peak": 0.4,
+   "vsPlain": 0.492776
+  },
+  {
+   "name": "sixteen_velocity",
+   "frames": 8192,
+   "peak": 0.247309,
+   "vsPlain": 0.988015
+  },
+  {
+   "name": "sixteen_velocity_live",
+   "frames": 8192,
+   "peak": 0.249815,
+   "vsPlain": 0.282131
+  },
+  {
+   "name": "sixteen_tune",
+   "frames": 10240,
+   "peak": 0.277817,
+   "vsPlain": 0.982692
+  },
+  {
+   "name": "sixteen_filter_off",
+   "frames": 8192,
+   "peak": 0.333669,
+   "vsPlain": 0.987065
+  },
+  {
+   "name": "sixteen_filter_typed_env",
+   "frames": 8192,
+   "peak": 0.481638,
+   "vsPlain": 1.03898
+  },
+  {
+   "name": "sixteen_slices_from_source",
+   "frames": 6144,
+   "peak": 0.4,
+   "vsPlain": 0.691702
+  },
+  {
+   "name": "sixteen_note_on_release",
+   "frames": 8192,
+   "peak": 0.0773884,
+   "vsPlain": 0.347639
+  },
+  {
+   "name": "sixteen_own_mute",
+   "frames": 4096,
+   "peak": 0.02976,
+   "vsPlain": 0.02976
+  },
+  {
+   "name": "sixteen_link",
+   "frames": 5120,
+   "peak": 0.438931,
+   "vsPlain": 0.484372
+  },
+  {
+   "name": "sixteen_mute_group",
+   "frames": 4096,
+   "peak": 0.3,
+   "vsPlain": 0.748924
+  },
+  {
+   "name": "sixteen_warp_stretch",
+   "frames": 8192,
+   "peak": 0.394873,
+   "vsPlain": 0.394873
+  },
+  {
+   "name": "sixteen_loop_toggle",
+   "frames": 6144,
+   "peak": 0.0605179,
+   "vsPlain": 0.0605179
+  },
+  {
+   "name": "full_level_live",
+   "frames": 4096,
+   "peak": 0.514621,
+   "vsPlain": 0.473494
+  },
+  {
+   "name": "full_level_sequenced",
+   "frames": 4096,
+   "peak": 0.0768079,
+   "vsPlain": 0
+  },
+  {
+   "name": "full_level_sixteen_velocity",
+   "frames": 8192,
+   "peak": 0.5725,
+   "vsPlain": 0.5725
+  },
+  {
+   "name": "full_level_link_live",
+   "frames": 4096,
+   "peak": 0.498117,
+   "vsPlain": 0.491168
+  }
+ ]
+}

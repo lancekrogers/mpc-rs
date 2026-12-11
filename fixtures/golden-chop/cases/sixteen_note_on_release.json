@@ -1,0 +1,59 @@
+{
+ "name": "sixteen_note_on_release",
+ "frames": 8192,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": true,
+  "type": "velocity",
+  "pad": 0
+ },
+ "samples": {
+  "noise": "samples/noise.f32",
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps",
+   "noteOn": true,
+   "loop": true,
+   "ampDecay": 20
+  },
+  "7": {
+   "sample": "noise",
+   "noteOn": false
+  }
+ },
+ "slices": {
+  "0": [
+   0
+  ],
+  "7": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 7,
+   "vel": 127,
+   "live": true
+  },
+  {
+   "frame": 2048,
+   "pad": 7,
+   "up": true,
+   "live": true
+  },
+  {
+   "frame": 3000,
+   "pad": 9,
+   "vel": 127
+  },
+  {
+   "frame": 4500,
+   "pad": 9,
+   "up": true
+  }
+ ]
+}

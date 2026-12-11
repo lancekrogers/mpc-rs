@@ -1,0 +1,38 @@
+{
+ "name": "full_level_live",
+ "frames": 4096,
+ "bpm": 120,
+ "fullLevel": true,
+ "sixteenLevels": {
+  "on": false,
+  "type": "velocity",
+  "pad": 0
+ },
+ "samples": {
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps"
+  }
+ },
+ "slices": {
+  "0": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 10,
+   "live": true
+  },
+  {
+   "frame": 1536,
+   "pad": 0,
+   "vel": 64,
+   "live": true
+  }
+ ]
+}

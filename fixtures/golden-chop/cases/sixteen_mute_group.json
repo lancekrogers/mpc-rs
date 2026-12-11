@@ -1,0 +1,49 @@
+{
+ "name": "sixteen_mute_group",
+ "frames": 4096,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": true,
+  "type": "tune",
+  "pad": 0
+ },
+ "samples": {
+  "noise": "samples/noise.f32",
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps",
+   "muteGroup": 2
+  },
+  "1": {
+   "sample": "noise"
+  }
+ },
+ "slices": {
+  "0": [
+   0
+  ],
+  "1": [
+   0
+  ]
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 750,
+   "pad": 1,
+   "vel": 127
+  },
+  {
+   "frame": 1500,
+   "pad": 5,
+   "vel": 127
+  }
+ ]
+}

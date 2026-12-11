@@ -1,0 +1,57 @@
+{
+ "name": "slice_window_tune_volume",
+ "frames": 4096,
+ "bpm": 120,
+ "fullLevel": false,
+ "sixteenLevels": {
+  "on": false,
+  "type": "velocity",
+  "pad": 0
+ },
+ "samples": {
+  "steps": "samples/steps.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "steps",
+   "start": 0.25,
+   "end": 0.9,
+   "semi": 7,
+   "fine": -15,
+   "volumeDb": -6,
+   "chop": {
+    "on": true,
+    "type": "manual",
+    "threshold": 50,
+    "points": [
+     0,
+     0.3,
+     0.55,
+     0.8
+    ]
+   }
+  }
+ },
+ "slices": {
+  "0": [
+   0,
+   0.3,
+   0.55,
+   0.8
+  ]
+ },
+ "events": [
+  {
+   "frame": 2,
+   "pad": 0,
+   "vel": 100,
+   "slice": 1
+  },
+  {
+   "frame": 1500,
+   "pad": 0,
+   "vel": 90,
+   "slice": 3
+  }
+ ]
+}
