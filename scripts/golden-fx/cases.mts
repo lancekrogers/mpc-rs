@@ -59,7 +59,6 @@ const MIX: Record<string, number> = {
   "Bus Compressor": 5, "Soft Clipper": 2, Ensemble: 2, "Multi-Chorus": 2, Phaser: 2, Flanger: 2, "Auto-Wah": 2, "Auto-Pan": 2,
 };
 
-/** Transient's defaults (Attack and Sustain 0 %) also leave the signal as it was. */
 /** Soft Clipper's Post Lvl at 0 is -inf dB: silence. Every parameter at 0 otherwise leaves the signal exactly as it was. */
 const IDENTITY_AT_MIN = ["Sample Delay", "Pumper", "Noise Gate", "Ensemble", "Auto-Pan"];
 
@@ -73,6 +72,7 @@ function knobCases(defaults: (name: string) => number[]): FxCase[] {
     const events = (n: number) => (gate ? [hit(0, 4, 9), hit(5000, 2)] : beat(n));
     const pads = gate ? { ...KIT, 4: { sample: "sine", loop: true } } : KIT;
     const n0 = gate ? 8192 : 4096;
+    // Transient's defaults (Attack and Sustain 0 %) leave the signal as it was.
     out.push({ name: `knob_${slug(name)}_default`, frames: n0, bpm: 600, pads, events: events(n0), fx: knobOn(name), same: name === "Transient" });
     const d = defaults(name);
     const max = d.map((v, i) => (i === MIX[name] ? v : 1));
@@ -450,6 +450,68 @@ function chainCases(): FxCase[] {
   ];
 }
 
-export function fxCases(knobDefaults: (name: string) => number[]): FxCase[] {
-  return [...knobCases(knobDefaults), ...padCases(), ...flexCases(), ...compCases(), ...busCases(), ...syncedCases(), ...chainCases()];
+/** Which parameter slots an effect has (null slots are left alone). */
+export type Slots = (effect: string | number) => boolean[];
+
+/** Each effect running while every parameter moves, through bypass and off/on, into its tail. */
+function liveCases(slots: Slots): FxCase[] {
+  const out: FxCase[] = [];
+  const moves = (frame: number, value: number, has: boolean[], cmd: (index: number) => Record<string, unknown>) =>
+    has.flatMap((h, index) => (h ? [{ frame, cmd: { ...cmd(index), value: index % 2 ? 1 - value : value } }] : []));
+  for (const name of KNOB_NAMES) {
+    const has = slots(name);
+    const param = (index: number) => ({ type: "knobFx.param", index });
+    out.push({
+      name: `knob_${slug(name)}_live`,
+      frames: 6144,
+      bpm: 600,
+      playing: true,
+      pads: KIT,
+      events: beat(3584, 256),
+      fx: knobOn(name),
+      commands: [
+        ...moves(768, 0.8, has, param),
+        knobCmd(1536, { type: "bypass", bypass: true }),
+        knobCmd(2048, { type: "bypass", bypass: false }),
+        knobCmd(2560, { type: "on", on: false }),
+        knobCmd(3072, { type: "on", on: true }),
+        ...moves(3328, 0.3, has, param),
+      ],
+    });
+  }
+  PAD_FX_NAMES.forEach((name, pad) => {
+    const has = slots(pad);
+    const param = (index: number) => ({ type: "padFx.param", pad, index });
+    out.push({
+      name: `pad_${slug(name)}_live`,
+      frames: 6144,
+      bpm: 600,
+      playing: true,
+      pads: KIT,
+      events: beat(4352, 256),
+      commands: [
+        down(0, pad, 0.8),
+        ...moves(1024, 0.85, has, param),
+        { frame: 1792, cmd: { type: "padFx.pressure", pad, pressure: 0.4 } },
+        upFx(2560, pad),
+        down(3072, pad),
+        ...moves(3584, 0.2, has, param),
+        upFx(4096, pad),
+      ],
+    });
+  });
+  return out;
+}
+
+export function fxCases(knobDefaults: (name: string) => number[], slots: Slots): FxCase[] {
+  return [
+    ...knobCases(knobDefaults),
+    ...padCases(),
+    ...flexCases(),
+    ...compCases(),
+    ...busCases(),
+    ...syncedCases(),
+    ...chainCases(),
+    ...liveCases(slots),
+  ];
 }

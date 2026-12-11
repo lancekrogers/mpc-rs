@@ -1029,6 +1029,270 @@
    "peak": 0.937639,
    "vsBare": 0.755972,
    "tail": 0.725364
+  },
+  {
+   "name": "knob_delay_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_diff_delay_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_tape_delay_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_sample_delay_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.46839
+  },
+  {
+   "name": "knob_reverb_small_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.862673
+  },
+  {
+   "name": "knob_reverb_medium_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.862673
+  },
+  {
+   "name": "knob_reverb_large_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.862673
+  },
+  {
+   "name": "knob_spring_reverb_live",
+   "frames": 6144,
+   "peak": 0.984151,
+   "vsBare": 0.723817
+  },
+  {
+   "name": "knob_hp_filter_live",
+   "frames": 6144,
+   "peak": 0.983658,
+   "vsBare": 1.60322
+  },
+  {
+   "name": "knob_lp_filter_live",
+   "frames": 6144,
+   "peak": 0.999603,
+   "vsBare": 0.762607
+  },
+  {
+   "name": "knob_bp_filter_live",
+   "frames": 6144,
+   "peak": 0.944542,
+   "vsBare": 1.06857
+  },
+  {
+   "name": "knob_bus_compressor_live",
+   "frames": 6144,
+   "peak": 0.980133,
+   "vsBare": 0.764909
+  },
+  {
+   "name": "knob_limiter_live",
+   "frames": 6144,
+   "peak": 0.966051,
+   "vsBare": 0.889904
+  },
+  {
+   "name": "knob_pumper_live",
+   "frames": 6144,
+   "peak": 0.944542,
+   "vsBare": 0.7
+  },
+  {
+   "name": "knob_transient_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.652678
+  },
+  {
+   "name": "knob_noise_gate_live",
+   "frames": 6144,
+   "peak": 0.999998,
+   "vsBare": 0.0012179
+  },
+  {
+   "name": "knob_amp_sim_live",
+   "frames": 6144,
+   "peak": 0.993567,
+   "vsBare": 1.76376
+  },
+  {
+   "name": "knob_tube_drive_live",
+   "frames": 6144,
+   "peak": 0.944542,
+   "vsBare": 0.989179
+  },
+  {
+   "name": "knob_soft_clipper_live",
+   "frames": 6144,
+   "peak": 0.988308,
+   "vsBare": 0.708138
+  },
+  {
+   "name": "knob_ensemble_live",
+   "frames": 6144,
+   "peak": 0.989054,
+   "vsBare": 1.56775
+  },
+  {
+   "name": "knob_multi_chorus_live",
+   "frames": 6144,
+   "peak": 0.969321,
+   "vsBare": 1.00624
+  },
+  {
+   "name": "knob_phaser_live",
+   "frames": 6144,
+   "peak": 0.993442,
+   "vsBare": 1.4531
+  },
+  {
+   "name": "knob_flanger_live",
+   "frames": 6144,
+   "peak": 0.997539,
+   "vsBare": 0.534128
+  },
+  {
+   "name": "knob_auto_wah_live",
+   "frames": 6144,
+   "peak": 0.997599,
+   "vsBare": 0.925229
+  },
+  {
+   "name": "knob_auto_pan_live",
+   "frames": 6144,
+   "peak": 0.997914,
+   "vsBare": 0.316956
+  },
+  {
+   "name": "knob_vintage_emulator_live",
+   "frames": 6144,
+   "peak": 0.97926,
+   "vsBare": 0.90439
+  },
+  {
+   "name": "knob_vinyl_emulator_live",
+   "frames": 6144,
+   "peak": 0.984736,
+   "vsBare": 1.14396
+  },
+  {
+   "name": "knob_tape_emulator_live",
+   "frames": 6144,
+   "peak": 0.991918,
+   "vsBare": 1.49631
+  },
+  {
+   "name": "pad_half_speed_live",
+   "frames": 6144,
+   "peak": 0.999969,
+   "vsBare": 1.42389
+  },
+  {
+   "name": "pad_chorus_live",
+   "frames": 6144,
+   "peak": 0.999233,
+   "vsBare": 0.601249
+  },
+  {
+   "name": "pad_flanger_live",
+   "frames": 6144,
+   "peak": 0.999567,
+   "vsBare": 0.572019
+  },
+  {
+   "name": "pad_phaser_live",
+   "frames": 6144,
+   "peak": 0.997389,
+   "vsBare": 0.56222
+  },
+  {
+   "name": "pad_comb_filter_live",
+   "frames": 6144,
+   "peak": 0.997887,
+   "vsBare": 0.701771
+  },
+  {
+   "name": "pad_lp_filter_live",
+   "frames": 6144,
+   "peak": 0.99732,
+   "vsBare": 1.16322
+  },
+  {
+   "name": "pad_hp_filter_live",
+   "frames": 6144,
+   "peak": 0.995056,
+   "vsBare": 1.79585
+  },
+  {
+   "name": "pad_bp_filter_live",
+   "frames": 6144,
+   "peak": 0.995056,
+   "vsBare": 1.13072
+  },
+  {
+   "name": "pad_ring_mod_live",
+   "frames": 6144,
+   "peak": 0.995152,
+   "vsBare": 1.87972
+  },
+  {
+   "name": "pad_lofi_live",
+   "frames": 6144,
+   "peak": 0.99354,
+   "vsBare": 0.905926
+  },
+  {
+   "name": "pad_color_live",
+   "frames": 6144,
+   "peak": 0.994316,
+   "vsBare": 1.30352
+  },
+  {
+   "name": "pad_granulator_live",
+   "frames": 6144,
+   "peak": 0.999727,
+   "vsBare": 1.45916
+  },
+  {
+   "name": "pad_beat_repeat_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.31229
+  },
+  {
+   "name": "pad_rev_stepper_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 1.14312
+  },
+  {
+   "name": "pad_delay_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.563683
+  },
+  {
+   "name": "pad_reverb_live",
+   "frames": 6144,
+   "peak": 1,
+   "vsBare": 0.0951128
   }
  ]
 }

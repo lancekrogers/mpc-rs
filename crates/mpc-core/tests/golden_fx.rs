@@ -471,3 +471,44 @@ fn parameter_tables_match_term_mpc() {
     assert_eq!(flex_pads().to_vec(), theirs);
     assert!(errors.is_empty(), "\n{}", errors.join("\n"));
 }
+
+fn same_json(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_json(p, q))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| same_json(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
+/// The settings a project stores read back and write out exactly as term-mpc wrote them.
+#[test]
+fn settings_write_back_as_term_mpc_wrote_them() {
+    let (dir, _, names) = index("fixtures/golden-fx");
+    let mut failures = Vec::new();
+    for name in &names {
+        let doc: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join(format!("cases/{name}.json"))).unwrap(),
+        )
+        .unwrap();
+        let fx = &doc["fx"];
+        assert!(fx.is_object(), "{name}: no fx settings");
+        let written = Value::Object(
+            FxSettings::from_project(fx)
+                .to_project()
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
+        );
+        if !same_json(&written, fx) {
+            failures.push(format!("{name}: wrote {written}\nterm-mpc {fx}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}

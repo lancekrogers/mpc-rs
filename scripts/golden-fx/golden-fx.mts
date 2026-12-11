@@ -145,7 +145,13 @@ const tables = {
   flexPads: fxIndex.FLEX_PADS,
 };
 
-const cases = fxCases((name) => knobDefaults(name));
+const cases = fxCases(
+  (name) => knobDefaults(name),
+  (fx) => {
+    const spec = typeof fx === "number" ? fxIndex.PAD_FX[fx] : fxIndex.KNOB_FX.find((k: any) => k.name === fx);
+    return spec.params.map((p: unknown) => p != null);
+  },
+);
 const names = new Set<string>();
 mkdirSync(join(out, "cases"), { recursive: true });
 mkdirSync(join(out, "samples"), { recursive: true });
