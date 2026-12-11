@@ -24,6 +24,7 @@ pub enum ScreenId {
     InputConfig,
     Browser,
     Name,
+    Settings,
 }
 
 impl ScreenId {
@@ -40,6 +41,7 @@ impl ScreenId {
                 | ScreenId::Project
                 | ScreenId::TimeCorrect
                 | ScreenId::Name
+                | ScreenId::Settings
         )
     }
 }
@@ -106,6 +108,7 @@ pub struct UiState {
     pub takeover: super::takeover::TakeoverUi,
     pub midi_config: super::midi_config::MidiConfigUi,
     pub midi_in: super::midi_in::MidiInUi,
+    pub settings: super::settings::SettingsUi,
 }
 
 #[allow(unused_variables)]
@@ -152,6 +155,12 @@ pub trait Screen: Sync {
     fn leave(&self, m: &mut EngineModel) {}
 }
 
+/// A list row step from -/+ (or the arrow keys, which act as -/+): + moves up the list and
+/// − down, as the guide's -/+ do (p.17); the encoder turns clockwise down the list.
+pub fn list_step(dir: i32) -> i32 {
+    -dir
+}
+
 pub fn get(id: ScreenId) -> &'static dyn Screen {
     match id {
         ScreenId::Sample => &super::sample::SAMPLE,
@@ -172,6 +181,7 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::InputConfig => &super::record::INPUT_CONFIG,
         ScreenId::Browser => &super::menus::BROWSER,
         ScreenId::Name => &super::name::NAME,
+        ScreenId::Settings => &super::settings::SETTINGS,
     }
 }
 

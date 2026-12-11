@@ -289,6 +289,9 @@ pub fn demo() -> Vec<(&'static str, Screen)> {
                 clip: false,
             }),
             threshold_db: -40.0,
+            input: "IN: Built-in Microphone".into(),
+            notice: None,
+            footnote: None,
             params: rec_params.clone(),
             ..RecordScreen::default()
         }),
@@ -313,6 +316,9 @@ pub fn demo() -> Vec<(&'static str, Screen)> {
                 clip: true,
             }),
             threshold_db: -40.0,
+            input: "IN: Built-in Microphone".into(),
+            notice: None,
+            footnote: None,
             params: rec_params,
             ..RecordScreen::default()
         }),

@@ -106,6 +106,27 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
                 .collect();
             (rows, Some(super::midi_config::selected(m)), None, true)
         }
+        ScreenId::Settings => {
+            let icon = if m.ui.settings.picking.is_some() {
+                Icon::Input
+            } else {
+                Icon::None
+            };
+            let rows = super::settings::rows(m)
+                .into_iter()
+                .map(|(label, value)| Row::new(icon, label, value))
+                .collect();
+            let footer = Footer {
+                dim: "input ".into(),
+                bright: super::settings::input_label(m),
+            };
+            (
+                rows,
+                Some(super::settings::highlight(m)),
+                Some(footer),
+                false,
+            )
+        }
         ScreenId::FxSelect => {
             let rows = knob_fx_names()
                 .into_iter()

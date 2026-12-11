@@ -34,8 +34,13 @@ pub struct RecordUi {
     pub guide: usize,
     /// Recall's ring is on (a sampling screen is open).
     pub listening: bool,
-    /// The input chosen at launch, which the Rear sources go back to after Mic.
+    /// The id of the input chosen at launch or in Settings, which the Rear sources go back
+    /// to after Mic.
     pub chosen: Option<String>,
+    /// When the input was seen open, for the no-audio check.
+    pub opened_at: Option<f64>,
+    /// The last take that could not start, in plain words.
+    pub notice: Option<String>,
 }
 
 impl Default for RecordUi {
@@ -51,6 +56,8 @@ impl Default for RecordUi {
             guide: 1,
             listening: false,
             chosen: None,
+            opened_at: None,
+            notice: None,
         }
     }
 }
@@ -94,7 +101,17 @@ pub fn tick(m: &mut EngineModel) {
         return;
     }
     follow_listening(m);
-    let open = matches!(m.screen, ScreenId::Record | ScreenId::InputConfig);
+    let is_open = m
+        .sampling
+        .as_ref()
+        .is_some_and(|s| s.status().open.is_some());
+    m.ui.record.opened_at = match (is_open, m.ui.record.opened_at) {
+        (true, None) => Some(m.now),
+        (true, at) => at,
+        (false, _) => None,
+    };
+    let open =
+        matches!(m.screen, ScreenId::Record | ScreenId::InputConfig) || super::settings::testing(m);
     if (open || busy(m))
         && let Some(s) = m.sampling.as_mut()
     {
@@ -108,13 +125,13 @@ pub fn tick(m: &mut EngineModel) {
     }
 }
 
-/// Recall's ring is on exactly while a sampling screen is open.
+/// Recall's ring is on exactly while a sampling screen is open, or Settings tests the input.
 pub fn follow_listening(m: &mut EngineModel) {
     let want = m.sampling.is_some()
-        && matches!(
+        && (matches!(
             m.screen,
             ScreenId::Record | ScreenId::InputConfig | ScreenId::Resample
-        );
+        ) || super::settings::testing(m));
     if want != m.ui.record.listening {
         m.ui.record.listening = want;
         if let Some(Err(e)) = m.sampling.as_mut().map(|s| s.set_listening(want)) {
@@ -178,16 +195,7 @@ fn choose_source(m: &mut EngineModel, at: usize) {
     m.ui.record.guide = at;
     m.ui.record.source = source;
     if let Some(ch) = channels {
-        let record = m
-            .session
-            .project
-            .rest
-            .entry("record")
-            .or_insert_with(|| serde_json::json!({}));
-        if let Some(o) = record.as_object_mut() {
-            o.insert("channels".into(), ch.key().into());
-        }
-        m.session.dirty = true;
+        keep_channels(m, ch);
     }
     apply_monitor(m);
     let input = m
@@ -208,6 +216,20 @@ fn choose_source(m: &mut EngineModel, at: usize) {
             channels.map(|c| c.key()).unwrap_or_default()
         ),
     });
+}
+
+/// Keeps the input channels in the project as `record.channels`.
+pub fn keep_channels(m: &mut EngineModel, ch: InputChannels) {
+    let record = m
+        .session
+        .project
+        .rest
+        .entry("record")
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(o) = record.as_object_mut() {
+        o.insert("channels".into(), ch.key().into());
+    }
+    m.session.dirty = true;
 }
 
 /// The channels a project asked for, put on the input when sampling starts.
@@ -272,17 +294,35 @@ fn monitor_button(m: &mut EngineModel) {
     if no_input(m) {
         return;
     }
-    m.ui.record.monitor = match m.ui.record.monitor {
+    let next = match m.ui.record.monitor {
         Monitor::Off => Monitor::Auto,
         Monitor::Auto => Monitor::On,
         Monitor::On => Monitor::Off,
     };
+    set_monitor(m, next);
+}
+
+fn set_monitor(m: &mut EngineModel, mode: Monitor) {
+    m.ui.record.monitor = mode;
     apply_monitor(m);
     let name = monitor_name(m.ui.record.monitor);
     m.say(format!("monitor {name}"));
 }
 
-fn monitor_name(mon: Monitor) -> &'static str {
+/// Settings' Monitor row: -/+ walk Off, Auto, On without wrapping.
+pub fn monitor_step(m: &mut EngineModel, dir: i32) {
+    if no_input(m) {
+        return;
+    }
+    let all = [Monitor::Off, Monitor::Auto, Monitor::On];
+    let i = all
+        .iter()
+        .position(|&x| x == m.ui.record.monitor)
+        .unwrap_or(0) as i32;
+    set_monitor(m, all[(i + dir).clamp(0, 2) as usize]);
+}
+
+pub fn monitor_name(mon: Monitor) -> &'static str {
     match mon {
         Monitor::Off => "OFF",
         Monitor::Auto => "AUTO",
@@ -347,7 +387,7 @@ pub fn attach(m: &mut EngineModel) {
     let Some(s) = m.sampling.as_mut() else {
         return;
     };
-    m.ui.record.chosen = s.selected();
+    m.ui.record.chosen = s.selected_device().map(|d| d.id);
     if let Err(e) = s.set_take_dir(samples.as_deref()) {
         m.say(format!("long takes stay in memory: {e}"));
     }
@@ -374,6 +414,63 @@ pub fn stop_take(m: &mut EngineModel) {
         apply_monitor(m);
     }
     m.say("take stopped");
+}
+
+/// Seconds an open input may stay silent (no callbacks) before the screen says so.
+pub const NO_AUDIO_AFTER: f64 = 1.0;
+
+/// The input line of the Sample Record screen.
+pub fn input_line(m: &EngineModel) -> String {
+    match m.ui.record.source {
+        Source::Resample => "IN: RESAMPLE (the app's own output)".into(),
+        Source::Input => format!(
+            "IN: {} - change in SETTINGS",
+            super::settings::input_label(m)
+        ),
+    }
+}
+
+/// Why nothing records, in plain words with the input's label: no input, an open error, an
+/// input that opened but sends nothing, or the last take that could not start.
+pub fn notice(m: &EngineModel) -> Option<String> {
+    let Some(s) = m.sampling.as_ref() else {
+        return Some("Sampling is off: no input device could be used.".into());
+    };
+    if m.ui.record.source == Source::Resample {
+        return m.ui.record.notice.clone();
+    }
+    let st = s.status();
+    let Some(label) = st.input.clone() else {
+        return Some("No input chosen. Pick one in SETTINGS.".into());
+    };
+    if let Some(e) = &st.error {
+        return Some(format!(
+            "Input {label} failed: {e}. Pick another in SETTINGS."
+        ));
+    }
+    let silent = st.open.is_some()
+        && st.callbacks == 0
+        && m.ui
+            .record
+            .opened_at
+            .is_some_and(|t| m.now - t >= NO_AUDIO_AFTER);
+    if silent {
+        return Some(format!(
+            "Input {label} opened but sends no audio. Pick another in SETTINGS."
+        ));
+    }
+    m.ui.record.notice.clone()
+}
+
+/// Said under the prompt when a take will not be kept.
+pub fn footnote(m: &EngineModel) -> Option<String> {
+    if m.session.read_only {
+        Some("read-only: takes are not saved".into())
+    } else if m.session.writable_dir().is_none() {
+        Some("no project folder: takes stay in memory and are not saved".into())
+    } else {
+        None
+    }
 }
 
 pub struct RecordScreen;
@@ -431,6 +528,7 @@ impl Screen for RecordScreen {
         });
         match result {
             Some(Ok(())) => {
+                m.ui.record.notice = None;
                 apply_monitor(m);
                 m.say(format!(
                     "{} {}: tap it again or STOP to stop",
@@ -438,7 +536,11 @@ impl Screen for RecordScreen {
                     m.pad_label(pad)
                 ));
             }
-            Some(Err(e)) => m.say(format!("not recording: {e}")),
+            Some(Err(e)) => {
+                let label = super::settings::input_label(m);
+                m.ui.record.notice = Some(format!("No take: {label} could not start ({e})."));
+                m.say(format!("not recording: {e}"));
+            }
             None => {}
         }
         PadUse::Used
@@ -481,16 +583,16 @@ impl Screen for InputScreen {
                 format!("MON {}", monitor_name(m.ui.record.monitor)),
                 m.ui.record.monitor != Monitor::Off,
             )),
-            2 => Some(Button::new("CLOSE", false)),
-            _ => None,
+            1 => Some(Button::new("SETTINGS", false)),
+            _ => Some(Button::new("CLOSE", false)),
         }
     }
 
     fn press(&self, m: &mut EngineModel, b: usize, _shift: bool) {
-        if b == 0 {
-            monitor_button(m);
-        } else {
-            m.close_menu();
+        match b {
+            0 => monitor_button(m),
+            1 => m.set_screen(ScreenId::Settings),
+            _ => m.close_menu(),
         }
     }
 }

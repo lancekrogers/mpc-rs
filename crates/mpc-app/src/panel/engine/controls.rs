@@ -359,6 +359,7 @@ impl EngineModel {
             }
             "save" => self.save_now(),
             "back" => self.go_back(),
+            "inputpick" => self.set_screen(ScreenId::Settings),
             other => {
                 let label = by_id(other).map_or(other, |b| b.label);
                 self.say(format!("{label} is not in this app"));

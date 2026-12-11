@@ -77,6 +77,11 @@ struct Design {
 
 const BTN_H: f32 = 8.0;
 
+/// App controls the panel draws although the shared binding table marks them off-panel:
+/// the input picker opens Settings.
+#[cfg(test)]
+pub const PANEL_EXTRAS: [&str; 1] = ["inputpick"];
+
 fn r(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
     [x, y, w, h]
 }
@@ -117,7 +122,7 @@ fn landscape() -> Design {
     let mut d = Design {
         size: [160.0, 149.0],
         controls: Vec::new(),
-        wordmark: r(L, 2.0, SW, 4.5),
+        wordmark: r(L, 2.0, 19.0, 4.5),
         bank: r(18.0, 7.0, 16.0, 14.0),
         transport: r(L, 23.0, SW, 23.0),
         display: r(C, 8.5, CW, 37.5),
@@ -135,6 +140,8 @@ fn landscape() -> Design {
         let at = r(C + i as f32 * (bw + 2.0), 2.0, bw, 5.0);
         d.controls.push((id, Kind::Button, at));
     }
+    d.controls
+        .push(("inputpick", Kind::Button, r(L + 20.0, 2.0, SW - 20.0, 4.5)));
     d.controls
         .push(("mainvolume", Kind::Dial, r(L, 7.0, 14.0, 14.0)));
     row(&mut d, &["sample", "seq"], L, 52.0, SW, 1.5);
@@ -179,6 +186,8 @@ fn portrait() -> Design {
         let at = r(2.0 + i as f32 * (bw + 2.0), 13.5, bw, 5.0);
         d.controls.push((id, Kind::Button, at));
     }
+    d.controls
+        .push(("inputpick", Kind::Button, r(2.0, 7.5, 22.0, 5.0)));
     let dw = (W - 4.0 * 1.5) / 5.0;
     let dials = [
         ("mainvolume", Kind::Dial),
@@ -362,7 +371,8 @@ pub(crate) mod tests {
             let l = Layout::new(screen(w, h));
             for b in BINDINGS.iter() {
                 let n = l.controls.iter().filter(|c| c.id == b.id).count();
-                assert_eq!(n, usize::from(b.panel), "{} at {w}x{h}", b.id);
+                let on = b.panel || PANEL_EXTRAS.contains(&b.id);
+                assert_eq!(n, usize::from(on), "{} at {w}x{h}", b.id);
             }
         }
     }

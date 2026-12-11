@@ -182,6 +182,31 @@ pub fn draw_record(c: &Ctx, s: &RecordScreen) {
             c.t.dim
         },
     );
+    let line = (c.m.font * 0.8).min(l.centre.height() * 0.2);
+    let mut centre = l.centre;
+    if !s.input.is_empty() {
+        let r = Rect::from_min_size(centre.min, vec2(centre.width(), line * 1.3));
+        c.label(r, Align2::CENTER_CENTER, &s.input, line, c.t.dim);
+        centre.min.y = r.bottom();
+    }
+    if let Some(note) = &s.footnote {
+        let r = Rect::from_min_max(
+            pos2(centre.left(), centre.bottom() - line * 1.3),
+            centre.max,
+        );
+        c.label(r, Align2::CENTER_CENTER, note, line, c.t.amber);
+        centre.max.y = r.top();
+    }
+    let l = RecordLayout { centre, ..l };
+    if let Some(note) = &s.notice {
+        c.wrapped(l.centre.shrink2(vec2(c.m.pad, 0.0)), note, line, c.t.red);
+        meter(c, l.meters[0], &s.left, Some(s.threshold_db), false);
+        if let Some(r) = &s.right {
+            meter(c, l.meters[1], r, Some(s.threshold_db), false);
+        }
+        common::params(c, l.params, &s.params);
+        return;
+    }
     match (s.state, &s.take) {
         (RecState::Recording, Some(take)) => {
             let time_h = c.m.row * 1.4;

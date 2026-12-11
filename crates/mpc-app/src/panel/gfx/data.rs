@@ -251,6 +251,12 @@ pub struct RecordScreen {
     pub right: Option<Level>,
     /// dBFS, -96..0.
     pub threshold_db: f32,
+    /// The input in use and where to change it.
+    pub input: String,
+    /// Why nothing can record, in plain words; drawn in place of the prompt.
+    pub notice: Option<String>,
+    /// Said when takes are not kept (no project folder).
+    pub footnote: Option<String>,
     pub params: Params,
 }
 

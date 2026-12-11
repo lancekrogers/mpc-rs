@@ -245,6 +245,9 @@ fn record(m: &EngineModel, shift: bool) -> RecordScreen {
         left: level,
         right: (!mono).then_some(level),
         threshold_db: r.threshold_db as f32,
+        input: super::record::input_line(m),
+        notice: super::record::notice(m),
+        footnote: super::record::footnote(m),
         params: params(m, shift, None),
     }
 }

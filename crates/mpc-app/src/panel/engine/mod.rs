@@ -19,11 +19,18 @@ mod record;
 mod sample;
 mod screen;
 mod seq;
+mod settings;
 mod song;
 mod stepedit;
 mod takeover;
 mod view;
 
+#[cfg(test)]
+#[path = "tests/lists.rs"]
+mod list_tests;
+#[cfg(test)]
+#[path = "tests/settings_input.rs"]
+mod settings_input_tests;
 #[cfg(test)]
 mod tests;
 

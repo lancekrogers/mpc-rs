@@ -12,6 +12,14 @@ use super::model::{Light, PanelView, Tone};
 use super::palette::{self as pal, tone};
 use super::table::{Group, by_id, pad_binding};
 
+/// The word printed on a cap where the panel names a control differently from the table.
+pub fn cap_label(id: &str, label: &'static str) -> &'static str {
+    match id {
+        "inputpick" => "SETTINGS",
+        _ => label,
+    }
+}
+
 pub(super) fn button(painter: &Painter, c: &Placed, light: Light, held: bool, shift: bool, u: f32) {
     let Some(b) = by_id(c.id) else { return };
     let cap = pal::cap_for(c.id, light);
@@ -37,22 +45,23 @@ pub(super) fn button(painter: &Painter, c: &Placed, light: Light, held: bool, sh
         inner.min.x = strip.max.x + u * 0.6;
     }
     let key = primary_key(b);
+    let label = cap_label(c.id, b.label);
     let size = (inner.height() * 0.7).min(u * 3.4);
     let label_font = fit_or_min(
         painter,
-        b.label,
+        label,
         FontFamily::Proportional,
         size,
         inner.width(),
     );
     let label_w = painter
-        .layout_no_wrap(b.label.to_string(), label_font.clone(), cap.text)
+        .layout_no_wrap(label.to_string(), label_font.clone(), cap.text)
         .size()
         .x;
     painter.text(
         inner.left_center(),
         Align2::LEFT_CENTER,
-        b.label,
+        label,
         label_font,
         cap.text,
     );

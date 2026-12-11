@@ -97,7 +97,7 @@ fn modes(m: &EngineModel) -> TakeoverModes {
     m.ui.takeover.panel.modes
 }
 
-fn cycle(mode: TakeoverMode, dir: i32) -> TakeoverMode {
+pub(super) fn cycle(mode: TakeoverMode, dir: i32) -> TakeoverMode {
     let all = TakeoverMode::ALL;
     let i = all.iter().position(|&x| x == mode).unwrap_or(0) as i32;
     all[(i + dir).clamp(0, all.len() as i32 - 1) as usize]
@@ -189,11 +189,19 @@ impl Screen for MidiConfigScreen {
     }
 
     fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
-        (b == 0).then(|| Button::new("BACK", false))
+        match b {
+            0 => Some(Button::new("BACK", false)),
+            2 => Some(Button::new("SETTINGS", false)),
+            _ => None,
+        }
     }
 
-    fn press(&self, m: &mut EngineModel, _b: usize, _shift: bool) {
-        m.close_menu();
+    fn press(&self, m: &mut EngineModel, b: usize, _shift: bool) {
+        if b == 2 {
+            m.set_screen(super::screen::ScreenId::Settings);
+        } else {
+            m.close_menu();
+        }
     }
 
     fn encoder(&self, _m: &EngineModel) -> Option<&'static str> {

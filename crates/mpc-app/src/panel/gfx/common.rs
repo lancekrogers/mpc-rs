@@ -76,6 +76,29 @@ impl<'a> Ctx<'a> {
         );
     }
 
+    /// `s` broken at spaces into lines that fit `r`, centred; lines past the bottom are cut.
+    pub fn wrapped(&self, r: Rect, s: &str, size: f32, c: Color32) {
+        let mut lines: Vec<String> = Vec::new();
+        for word in s.split_whitespace() {
+            match lines.last_mut() {
+                Some(l) if self.width_of(&format!("{l} {word}"), size) <= r.width() => {
+                    l.push(' ');
+                    l.push_str(word);
+                }
+                _ => lines.push(word.to_string()),
+            }
+        }
+        let h = size * 1.25;
+        let fit = ((r.height() / h).floor() as usize).max(1);
+        lines.truncate(fit);
+        let top = r.center().y - h * lines.len() as f32 / 2.0;
+        for (i, l) in lines.iter().enumerate() {
+            let lr =
+                Rect::from_min_size(pos2(r.left(), top + h * i as f32), egui::vec2(r.width(), h));
+            self.label(lr, Align2::CENTER_CENTER, l, size, c);
+        }
+    }
+
     pub fn fill(&self, r: Rect, c: Color32) {
         self.p.rect_filled(r, 0.0, c);
     }
