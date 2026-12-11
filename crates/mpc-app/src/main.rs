@@ -1,5 +1,6 @@
 mod app;
 mod buttons;
+mod capture;
 mod input;
 mod kit;
 mod layout;
@@ -12,12 +13,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use app::{Audio, PadApp};
-use mpc_audio::{OutputOptions, start_output};
+use mpc_audio::{CpalInputs, OutputOptions, start_output_tapped};
+use mpc_core::record::RecConfig;
 use session::Session;
 
 const USAGE: &str =
     "usage: mpc-rs [--project <dir> | --kit <dir>] [--probe] [--buffer <frames>] [--fullscreen]
               [--touch window|direct|auto] [--touch-device <path>]
+              [--input <name|default|index> | --input list]
 
   --project <dir>    open a term-mpc project folder and save into it (created on first save)
   --kit <dir>        play a folder with a term-mpc project.json, or a folder of WAVs (not saved)
@@ -26,7 +29,10 @@ const USAGE: &str =
   --fullscreen       start fullscreen
   --touch <mode>     window: touches from the window only; direct: also read the touchscreen
                      itself (Linux, needs the input group); auto (default): direct when possible
-  --touch-device <p> the touchscreen to read, e.g. /dev/input/event9 (default: found by itself)";
+  --touch-device <p> the touchscreen to read, e.g. /dev/input/event9 (default: found by itself)
+  --input <device>   input to sample from: a name from --input list, default, or an index;
+                     it is opened only when sampling starts, and a missing one is never replaced
+  --input list       list the input devices and exit";
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -36,6 +42,7 @@ struct Args {
     buffer: Option<u32>,
     fullscreen: bool,
     touch: touch::Options,
+    input: Option<String>,
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -46,6 +53,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         buffer: Some(256),
         fullscreen: false,
         touch: touch::Options::default(),
+        input: None,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -60,6 +68,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--touch-device" => {
                 out.touch.device = Some(it.next().ok_or("--touch-device needs a path")?.into())
             }
+            "--input" => out.input = Some(it.next().ok_or("--input needs a device or list")?),
             "--buffer" => {
                 let v = it.next().ok_or("--buffer needs a frame count")?;
                 let n: u32 = v
@@ -102,6 +111,18 @@ fn main() -> ExitCode {
             };
         }
     };
+    if args.input.as_deref() == Some("list") {
+        return match capture::list_inputs(&CpalInputs) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(1)
+            }
+        };
+    }
     let opened = match (&args.project, &args.kit) {
         (Some(dir), _) => Session::open(dir).map_err(|e| format!("project: {e}")),
         (None, Some(dir)) => Session::kit_folder(dir).map_err(|e| format!("kit: {e}")),
@@ -117,12 +138,22 @@ fn main() -> ExitCode {
     for (id, why) in &kit.missing {
         eprintln!("sample {id}: {why}");
     }
-    let mut audio = match start_output(
+    let mut sampling = capture::Sampling::new(Box::new(CpalInputs), RecConfig::default());
+    let (spec, source) = capture::chosen_input(args.input.as_deref(), &session.project);
+    let _ = sampling.set_source(source);
+    if let Some(spec) = spec {
+        match sampling.select(&spec) {
+            Ok(name) => eprintln!("input: {name} (opened when sampling starts)"),
+            Err(e) => eprintln!("input: {e}; nothing opened"),
+        }
+    }
+    let mut audio = match start_output_tapped(
         kit.clone(),
         &session.project,
         &OutputOptions {
             buffer_frames: args.buffer,
         },
+        &mut sampling.tap_maker(),
     ) {
         Ok((controller, output)) => Audio::Running {
             controller,
@@ -172,6 +203,7 @@ mod tests {
                 buffer: Some(128),
                 fullscreen: true,
                 touch: touch::Options::default(),
+                input: None,
             }
         );
         assert_eq!(parse("").unwrap().buffer, Some(256));
@@ -202,5 +234,11 @@ mod tests {
                 .contains("window, direct or auto")
         );
         assert!(parse("--touch").is_err() && parse("--touch-device").is_err());
+        assert!(parse("--input").is_err());
+        assert_eq!(
+            parse("--input list").unwrap().input.as_deref(),
+            Some("list")
+        );
+        assert_eq!(parse("--input :2").unwrap().input.as_deref(), Some(":2"));
     }
 }

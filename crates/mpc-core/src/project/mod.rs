@@ -16,6 +16,7 @@ use crate::kit::PAD_COUNT;
 use crate::pad::PadParams;
 use crate::timing::{Division, ticks_per_bar};
 
+pub use migrate::library_id;
 pub use write::js_number;
 
 pub type Map = serde_json::Map<String, Value>;
