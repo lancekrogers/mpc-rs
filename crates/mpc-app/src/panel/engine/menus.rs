@@ -95,8 +95,9 @@ pub fn fader_look(m: &EngineModel) -> DialLook {
         } else {
             "OFF".into()
         },
-        value: k.meter,
+        value: super::takeover::fader_position(m, k.meter),
         active: m.ui.menus.fader_on,
+        led: m.ui.menus.fader_on.then(|| super::takeover::fader_light(m)),
     }
 }
 
@@ -142,23 +143,6 @@ impl Screen for FaderScreen {
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
         self.turn_encoder(m, dir, false);
         true
-    }
-}
-
-pub struct MidiScreen;
-pub static MIDI_CONFIG: MidiScreen = MidiScreen;
-
-impl Screen for MidiScreen {
-    fn title(&self, _m: &EngineModel) -> String {
-        "MIDI CONFIG".into()
-    }
-
-    fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
-        (b == 0).then(|| Button::new("BACK", false))
-    }
-
-    fn press(&self, m: &mut EngineModel, _b: usize, _shift: bool) {
-        m.close_menu();
     }
 }
 

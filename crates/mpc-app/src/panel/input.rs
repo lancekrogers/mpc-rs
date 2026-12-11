@@ -14,10 +14,12 @@ use super::keys::{KeyIndex, Variant, base_key, spec_of};
 use super::layout::{Kind, Layout, Target};
 use super::model::{Contact, ControlId, Light, PanelAction, PanelView};
 use super::table::{Group, pad_binding};
-use crate::layout::{KEY_VELOCITY, velocity_at};
+use crate::expressive::{PadExpression, key_key, mouse_key, touch_key};
+use crate::layout::KEY_VELOCITY;
+use mpc_core::expression::ContactKey;
 
-/// Points of drag per knob step.
-const DIAL_STEP: f32 = 4.0;
+/// Points of drag that turn a knob through its whole 270 degrees.
+const DIAL_TRAVEL: f32 = 220.0;
 /// Points of drag per encoder detent.
 const ENCODER_STEP: f32 = 14.0;
 /// An encoder touch that moves less than this is a push.
@@ -41,6 +43,8 @@ struct Drag {
     acc: f32,
     travel: f32,
     shift: bool,
+    /// A knob's absolute position, 0..1.
+    at: f32,
 }
 
 #[derive(Debug)]
@@ -53,6 +57,10 @@ pub struct PanelInput {
     key_grabs: BTreeMap<Key, Grab>,
     wheel: BTreeMap<ControlId, f32>,
     out: Vec<PanelAction>,
+    /// Velocity at each press and pressure while held, from touch, mouse and keys.
+    pub expr: PadExpression,
+    /// Which expression contact each touch is.
+    touch_keys: BTreeMap<u64, ContactKey>,
 }
 
 impl Default for PanelInput {
@@ -66,6 +74,8 @@ impl Default for PanelInput {
             key_grabs: BTreeMap::new(),
             wheel: BTreeMap::new(),
             out: Vec::new(),
+            expr: PadExpression::default(),
+            touch_keys: BTreeMap::new(),
         }
     }
 }
@@ -91,6 +101,11 @@ impl PanelInput {
             .chain(self.key_grabs.values())
     }
 
+    /// Once a frame, before `handle`: the clock the pressure readings are timed by.
+    pub fn tick(&mut self, now: f64) {
+        self.expr.tick(now);
+    }
+
     pub fn handle(
         &mut self,
         events: &[Event],
@@ -100,23 +115,37 @@ impl PanelInput {
         let mut touched = false;
         for event in events {
             match event {
-                Event::Touch { id, phase, pos, .. } => {
+                Event::Touch {
+                    device_id,
+                    id,
+                    phase,
+                    pos,
+                    force,
+                } => {
                     touched = true;
                     let contact = Contact::Touch(id.0);
+                    let force = force.map(f64::from);
                     match phase {
                         TouchPhase::Start => {
                             if let Some(old) = self.touches.remove(&id.0) {
                                 self.release(old, contact);
                             }
-                            let g = self.start(*pos, contact, layout, view);
+                            self.touch_keys.insert(id.0, touch_key(device_id.0, id.0));
+                            let g = self.start(*pos, contact, force, layout, view);
                             self.touches.insert(id.0, g);
                         }
-                        TouchPhase::Move => {
-                            if let Some(Grab::Drag(d)) = self.touches.get(&id.0).copied() {
+                        TouchPhase::Move => match self.touches.get(&id.0).copied() {
+                            Some(Grab::Drag(d)) => {
                                 let d = self.drag(d, *pos, layout, view);
                                 self.touches.insert(id.0, Grab::Drag(d));
                             }
-                        }
+                            Some(Grab::Pad(_)) => {
+                                if let Some(key) = self.touch_keys.get(&id.0) {
+                                    self.expr.moved(*key, *pos, force, None);
+                                }
+                            }
+                            _ => {}
+                        },
                         TouchPhase::End | TouchPhase::Cancel => {
                             if let Some(g) = self.touches.remove(&id.0) {
                                 self.release(g, contact);
@@ -126,8 +155,12 @@ impl PanelInput {
                 }
                 Event::PointerMoved(pos) => {
                     self.hover = Some(*pos);
-                    if let Some(Grab::Drag(d)) = self.mouse {
-                        self.mouse = Some(Grab::Drag(self.drag(d, *pos, layout, view)));
+                    match self.mouse {
+                        Some(Grab::Drag(d)) => {
+                            self.mouse = Some(Grab::Drag(self.drag(d, *pos, layout, view)));
+                        }
+                        Some(Grab::Pad(_)) => self.expr.moved(mouse_key(), *pos, None, None),
+                        _ => {}
                     }
                 }
                 Event::PointerButton {
@@ -141,7 +174,7 @@ impl PanelInput {
                             continue;
                         }
                         self.hover = Some(*pos);
-                        self.mouse = Some(self.start(*pos, Contact::Mouse, layout, view));
+                        self.mouse = Some(self.start(*pos, Contact::Mouse, None, layout, view));
                     } else if let Some(g) = self.mouse.take() {
                         self.release(g, Contact::Mouse);
                     }
@@ -188,7 +221,44 @@ impl PanelInput {
                 _ => {}
             }
         }
+        for u in self.expr.take_pressure() {
+            self.out.push(PanelAction::Pressure {
+                pad: u.pad,
+                pressure: u.pressure as f32,
+            });
+        }
         std::mem::take(&mut self.out)
+    }
+
+    fn key_of(&self, contact: Contact) -> ContactKey {
+        match contact {
+            Contact::Touch(id) => self
+                .touch_keys
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| touch_key(0, id)),
+            Contact::Mouse => mouse_key(),
+            Contact::Key(k) => key_key(k),
+        }
+    }
+
+    fn pad_down(
+        &mut self,
+        pad: usize,
+        hit: mpc_core::expression::Hit,
+        contact: Contact,
+        shift: bool,
+    ) {
+        self.out.push(PanelAction::Pressure {
+            pad,
+            pressure: hit.pressure as f32,
+        });
+        self.out.push(PanelAction::PadDown {
+            pad,
+            velocity: hit.velocity,
+            contact,
+            shift,
+        });
     }
 
     /// Lets go of everything held: focus lost, or the panel is closing.
@@ -228,7 +298,14 @@ impl PanelInput {
         Grab::Button(id)
     }
 
-    fn start(&mut self, pos: Pos2, contact: Contact, layout: &Layout, view: &PanelView) -> Grab {
+    fn start(
+        &mut self,
+        pos: Pos2,
+        contact: Contact,
+        force: Option<f64>,
+        layout: &Layout,
+        view: &PanelView,
+    ) -> Grab {
         let Some((target, placed)) = layout.target(pos) else {
             return Grab::Nothing;
         };
@@ -237,12 +314,9 @@ impl PanelInput {
         }
         match (target, placed.kind) {
             (Target::Pad(pad), _) => {
-                self.out.push(PanelAction::PadDown {
-                    pad,
-                    velocity: velocity_at(placed.rect, pos),
-                    contact,
-                    shift: view.shift,
-                });
+                let key = self.key_of(contact);
+                let hit = self.expr.down(key, pad, placed.rect, pos, force, None);
+                self.pad_down(pad, hit, contact, view.shift);
                 Grab::Pad(pad)
             }
             (Target::Control(id), Kind::Button) => self.press_button(id, contact, view.shift),
@@ -254,6 +328,7 @@ impl PanelInput {
                     acc: 0.0,
                     travel: 0.0,
                     shift: view.shift,
+                    at: view.dial(id).value.clamp(0.0, 1.0),
                 };
                 if kind == Kind::Fader {
                     self.set_fader(id, pos, layout);
@@ -289,8 +364,11 @@ impl PanelInput {
                 self.emit_steps(d.id, &mut d.acc, view.shift);
             }
             _ => {
-                d.acc += -delta.y / DIAL_STEP;
-                self.emit_steps(d.id, &mut d.acc, view.shift);
+                d.at = (d.at - delta.y / DIAL_TRAVEL).clamp(0.0, 1.0);
+                self.out.push(PanelAction::Set {
+                    control: d.id,
+                    value: d.at,
+                });
             }
         }
         d
@@ -321,7 +399,14 @@ impl PanelInput {
     fn release(&mut self, g: Grab, contact: Contact) {
         match g {
             Grab::Nothing => {}
-            Grab::Pad(pad) => self.out.push(PanelAction::PadUp { pad, contact }),
+            Grab::Pad(pad) => {
+                let key = self.key_of(contact);
+                self.expr.up(key);
+                if let Contact::Touch(id) = contact {
+                    self.touch_keys.remove(&id);
+                }
+                self.out.push(PanelAction::PadUp { pad, contact });
+            }
             Grab::Button(id) => {
                 if let Some(n) = self.held.get_mut(id) {
                     *n -= 1;
@@ -364,12 +449,8 @@ impl PanelInput {
                 let g = if b.group == Group::Pad {
                     let pad = usize::from(b.arg.unwrap_or(0));
                     debug_assert_eq!(pad_binding(pad).id, b.id);
-                    self.out.push(PanelAction::PadDown {
-                        pad,
-                        velocity: KEY_VELOCITY,
-                        contact,
-                        shift,
-                    });
+                    let hit = self.expr.press(key_key(base), pad, KEY_VELOCITY);
+                    self.pad_down(pad, hit, contact, shift);
                     Grab::Pad(pad)
                 } else {
                     self.press_button(b.id, contact, shift)

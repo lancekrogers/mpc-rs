@@ -1,6 +1,7 @@
 //! The engine model driven by panel actions over the null audio backend.
 
 mod chop;
+mod expressive;
 mod fx;
 mod menus;
 mod pads;
@@ -142,6 +143,18 @@ impl Rig {
             steps,
             shift: false,
         });
+    }
+
+    /// A knob or the fader dragged to an absolute position.
+    pub fn set(&mut self, control: &'static str, value: f32) {
+        self.act(PanelAction::Set { control, value });
+    }
+
+    /// K`k`'s parameter, 0..1, as the knob row shows it.
+    pub fn knob(&self, k: usize) -> f32 {
+        crate::panel::engine::screen::knob_for(&self.m, k, false)
+            .expect("K edits something here")
+            .meter
     }
 
     /// Renders `seconds` of audio in 512-frame callbacks, ticking the model after each.

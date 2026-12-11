@@ -103,6 +103,8 @@ pub struct UiState {
     pub record: super::record::RecordUi,
     pub menus: super::menus::MenuUi,
     pub name: super::name::NameUi,
+    pub takeover: super::takeover::TakeoverUi,
+    pub midi_config: super::midi_config::MidiConfigUi,
 }
 
 #[allow(unused_variables)]
@@ -165,7 +167,7 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::Record => &super::record::RECORD,
         ScreenId::Resample => &super::record::RESAMPLE,
         ScreenId::Fader => &super::menus::FADER,
-        ScreenId::MidiConfig => &super::menus::MIDI_CONFIG,
+        ScreenId::MidiConfig => &super::midi_config::MIDI_CONFIG,
         ScreenId::InputConfig => &super::record::INPUT_CONFIG,
         ScreenId::Browser => &super::menus::BROWSER,
         ScreenId::Name => &super::name::NAME,

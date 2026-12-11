@@ -99,19 +99,13 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
                 .collect();
             (rows, Some(m.ui.menus.fader_target), None, false)
         }
-        ScreenId::MidiConfig => (
-            plain(
-                Icon::Midi,
-                vec![
-                    m.midi.probe_line(),
-                    "port and channel: launch flags".into(),
-                    "MIDI out and sync: not in this app yet".into(),
-                ],
-            ),
-            None,
-            None,
-            false,
-        ),
+        ScreenId::MidiConfig => {
+            let rows = super::midi_config::rows(m)
+                .into_iter()
+                .map(|(label, value)| Row::new(Icon::Midi, label, value))
+                .collect();
+            (rows, Some(super::midi_config::selected(m)), None, true)
+        }
         ScreenId::FxSelect => {
             let rows = knob_fx_names()
                 .into_iter()

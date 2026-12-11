@@ -7,6 +7,7 @@ mod controls;
 mod fx;
 mod holds;
 mod menus;
+mod midi_config;
 mod name;
 mod pads;
 mod paint;
@@ -19,6 +20,7 @@ mod screen;
 mod seq;
 mod song;
 mod stepedit;
+mod takeover;
 mod view;
 
 #[cfg(test)]
@@ -98,6 +100,8 @@ pub struct EngineModel {
     /// Commands waiting for room in the engine's queue.
     backlog: VecDeque<Command>,
     pub quit: bool,
+    #[cfg(test)]
+    pub sent_fx: Vec<mpc_core::fx::FxCommand>,
 }
 
 impl EngineModel {
@@ -130,7 +134,10 @@ impl EngineModel {
             ui: screen::UiState::default(),
             backlog: VecDeque::new(),
             quit: false,
+            #[cfg(test)]
+            sent_fx: Vec::new(),
         };
+        takeover::reset(&mut m);
         if m.controller().is_none() {
             m.say("no audio device: pads and the transport make no sound");
         }
@@ -173,6 +180,8 @@ impl EngineModel {
         for c in cmds {
             any = true;
             if let Command::Fx(fx) = &c {
+                #[cfg(test)]
+                self.sent_fx.push(*fx);
                 self.session.fx.apply(fx);
                 if !matches!(
                     fx,
@@ -319,6 +328,7 @@ impl EngineModel {
         self.bank = 0;
         self.copy = None;
         self.flush();
+        takeover::reset(self);
         let p = &self.session.project;
         let mut cmds = vec![
             Command::Select(0),
@@ -449,6 +459,7 @@ impl PanelModel for EngineModel {
                 shift,
             } => self.pad_down(pad, velocity, contact, shift),
             PanelAction::PadUp { contact, .. } => self.pad_up(contact),
+            PanelAction::Pressure { pad, pressure } => fx::pressure(self, pad, pressure as f64),
             PanelAction::Press { control, shift, .. } => self.press(control, shift),
             PanelAction::Release { control, .. } => self.release(control),
             PanelAction::Turn {
@@ -460,6 +471,7 @@ impl PanelModel for EngineModel {
             PanelAction::Dead { control, shift } => self.dead(control, shift),
         }
         self.flush();
+        takeover::follow(self);
     }
 
     fn tick(&mut self, now: f64) -> bool {
@@ -473,6 +485,7 @@ impl PanelModel for EngineModel {
             self.flash[pad] = now;
         }
         self.autosave();
+        takeover::follow(self);
         let t = self.t();
         let flashing = self.flash.iter().any(|&f| now - f < FLASH);
         flashing

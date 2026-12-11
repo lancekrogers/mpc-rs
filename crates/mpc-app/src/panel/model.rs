@@ -40,6 +40,11 @@ pub enum PanelAction {
         pad: usize,
         contact: Contact,
     },
+    /// How hard a held pad is pressed now, 0..1; first sent just before its PadDown.
+    Pressure {
+        pad: usize,
+        pressure: f32,
+    },
     /// A button, the encoder's push, or a keyboard-only control.
     Press {
         control: ControlId,
@@ -188,6 +193,8 @@ pub struct DialLook {
     /// 0..1 (unused for the encoder).
     pub value: f32,
     pub active: bool,
+    /// The fader LED's brightness 0..1, when it does not follow `value`.
+    pub led: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

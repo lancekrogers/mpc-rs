@@ -640,7 +640,9 @@ impl EngineModel {
     pub(super) fn set(&mut self, id: ControlId, value: f32) {
         self.holds.use_all();
         match id {
-            "fader" => super::menus::fader_set(self, value as f64),
+            "fader" => {
+                super::takeover::move_fader(self, super::takeover::From::Panel, value as f64)
+            }
             "mainvolume" => {
                 let v = value.clamp(0.0, 1.0) as f64;
                 self.session.project.main_volume = v;
@@ -649,15 +651,9 @@ impl EngineModel {
             }
             k @ ("k1" | "k2" | "k3") => {
                 let i = usize::from(k.as_bytes()[1] - b'1');
-                let shift = self.shift();
-                let s = screen::get(self.screen);
-                let done = if super::fx::knob_fx_on(self) {
-                    super::fx::knob_fx_set(self, i, value as f64, shift)
-                } else {
-                    s.set_knob(self, i, value as f64, shift)
-                };
-                if !done {
-                    self.say(format!("K{} turns in steps here", i + 1));
+                let from = super::takeover::From::Panel;
+                if !super::takeover::move_knob(self, from, i, value as f64) {
+                    self.say(format!("K{} does nothing on {}", i + 1, self.title()));
                 }
             }
             _ => {}

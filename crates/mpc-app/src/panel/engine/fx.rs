@@ -29,6 +29,8 @@ pub struct FxUi {
     pub flex_pad: usize,
     /// FX SELECT's highlight.
     pub at: usize,
+    /// The latest pressure on each pad of the bank, 0..1.
+    pub pressure: [f64; 16],
 }
 
 fn knob_of(spec: &EffectSpec, index: usize, norm: f64, all: Option<&[f64]>) -> Option<Knob> {
@@ -41,6 +43,20 @@ fn slot(k: usize, shift: bool) -> usize {
 }
 
 // ---- Knob FX ----
+
+/// A pad's pressure changed: kept for its next press, and sent to a Pad FX it holds.
+pub fn pressure(m: &mut EngineModel, local: usize, pressure: f64) {
+    let Some(slot) = m.ui.fx.pressure.get_mut(local) else {
+        return;
+    };
+    *slot = pressure.clamp(0.0, 1.0);
+    if m.screen == super::screen::ScreenId::PadFx && m.ui.fx.held.contains(&local) {
+        m.send([Command::Fx(FxCommand::PadFxPressure {
+            pad: local,
+            pressure: pressure.clamp(0.0, 1.0),
+        })]);
+    }
+}
 
 pub fn knob_fx_on(m: &EngineModel) -> bool {
     m.session.fx.knob_fx.on
@@ -217,7 +233,7 @@ impl Screen for PadFxScreen {
         });
     }
 
-    fn pad(&self, m: &mut EngineModel, local: usize, velocity: u8) -> PadUse {
+    fn pad(&self, m: &mut EngineModel, local: usize, _velocity: u8) -> PadUse {
         m.ui.fx.pad_sel = local;
         if m.session.fx.pad_fx.latch && m.ui.fx.held.remove(&local) {
             m.send([Command::Fx(FxCommand::PadFxUnlatch { pad: local })]);
@@ -227,7 +243,7 @@ impl Screen for PadFxScreen {
         m.ui.fx.held.insert(local);
         m.send([Command::Fx(FxCommand::PadFxDown {
             pad: local,
-            pressure: velocity as f64 / 127.0,
+            pressure: m.ui.fx.pressure[local.min(15)],
         })]);
         m.say(format!("{} on", pad_spec(local).name));
         PadUse::Held

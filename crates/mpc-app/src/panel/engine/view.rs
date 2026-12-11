@@ -160,8 +160,9 @@ fn dials(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, DialLook> {
             Some(knob) => DialLook {
                 label: knob.label,
                 display: knob.display,
-                value: knob.meter,
+                value: super::takeover::knob_position(m, k, knob.meter),
                 active: m.ui.menus.knob_sel == k,
+                led: None,
             },
             None => DialLook::default(),
         };
@@ -175,6 +176,7 @@ fn dials(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, DialLook> {
             display: format!("{:.0}%", v * 100.0),
             value: v as f32,
             active: false,
+            led: None,
         },
     );
     d.insert("fader", super::menus::fader_look(m));

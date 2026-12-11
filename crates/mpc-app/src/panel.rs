@@ -56,6 +56,7 @@ impl<M: PanelModel> Panel<M> {
         let (events, now) = ui.input(|i| (i.events.clone(), i.time));
         self.model.begin(now);
         let before = self.model.view();
+        self.input.tick(now);
         let actions = self.input.handle(&events, &layout, &before);
         for a in &actions {
             self.model.act(a.clone());

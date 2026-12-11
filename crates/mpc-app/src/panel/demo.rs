@@ -504,6 +504,7 @@ impl PanelModel for DemoModel {
                     display: value,
                     value: self.knobs[i],
                     active: false,
+                    led: None,
                 },
             );
         }
@@ -514,6 +515,7 @@ impl PanelModel for DemoModel {
                 display: format!("{:.0}%", self.main_volume * 100.0),
                 value: self.main_volume,
                 active: false,
+                led: None,
             },
         );
         dials.insert(
@@ -523,6 +525,7 @@ impl PanelModel for DemoModel {
                 display: format!("{:+.1}dB", (self.fader - 0.7) * 30.0),
                 value: self.fader,
                 active: true,
+                led: None,
             },
         );
         dials.insert(
@@ -585,14 +588,18 @@ impl PanelModel for DemoModel {
                 shift,
                 ..
             } => self.pad_down(pad, velocity, shift),
-            PanelAction::PadUp { .. } | PanelAction::Release { .. } => {}
+            PanelAction::PadUp { .. }
+            | PanelAction::Release { .. }
+            | PanelAction::Pressure { .. } => {}
             PanelAction::Press { control, shift, .. } => self.press(control, shift),
             PanelAction::Turn { control, steps, .. } => self.turn(control, steps),
-            PanelAction::Set { control, value } => {
-                if control == "fader" {
-                    self.fader = value;
-                }
-            }
+            PanelAction::Set { control, value } => match control {
+                "fader" => self.fader = value,
+                "k1" => self.knobs[0] = value,
+                "k2" => self.knobs[1] = value,
+                "k3" => self.knobs[2] = value,
+                _ => {}
+            },
             PanelAction::Dead { control, .. } => {
                 let label = by_id(control).map_or(control, |b| b.label);
                 self.status = format!("{label} does nothing in {}", self.mode.title());

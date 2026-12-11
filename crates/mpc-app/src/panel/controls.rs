@@ -347,7 +347,7 @@ pub(super) fn fader(
             }
             let led = info.left_top() + vec2(u, size * 4.4);
             let lit = if live {
-                pal::LED_POWER.gamma_multiply(0.3 + 0.7 * v)
+                pal::LED_POWER.gamma_multiply(0.3 + 0.7 * d.led.unwrap_or(v).clamp(0.0, 1.0))
             } else {
                 pal::LED_OFF
             };

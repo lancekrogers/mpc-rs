@@ -2,6 +2,7 @@
 //! engine's status: waveform pages, Sample Record, Sequence Mode, Step Edit and the
 //! Compressor here; lists, grids and name entry in `paint_lists`.
 
+use mpc_core::control::Arrow;
 use mpc_core::project::{BpmMode, Metronome};
 use mpc_core::record::RecState;
 use mpc_core::timing::{PPQ, ticks_per_bar};
@@ -14,7 +15,7 @@ use super::seq::current;
 use crate::panel::gfx::{
     self, CompressorScreen, FilterKind, Focus, Icon, Ink, Knob, Lane, Level, Note, Overlay,
     PadIcons, Params, Popup, RecordScreen, SampleScreen, SequenceScreen, StepEditScreen, StepEvent,
-    TabCell, Transport,
+    TabCell, Takeover, Transport,
 };
 
 pub fn screen(m: &EngineModel, shift: bool) -> Option<gfx::Screen> {
@@ -100,6 +101,11 @@ pub fn params(m: &EngineModel, shift: bool, selected: Option<usize>) -> Params {
         screen::knob_for(m, k, shift).map(|knob| Knob {
             ink: ink_for(&knob.label),
             value: knob.display,
+            takeover: match super::takeover::arrow(m, k, knob.meter as f64) {
+                Some(Arrow::Up) => Takeover::Up,
+                Some(Arrow::Down) => Takeover::Down,
+                None => Takeover::Caught,
+            },
             ..Knob::new(knob.label, knob.meter)
         })
     });
