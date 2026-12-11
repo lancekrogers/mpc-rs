@@ -8,6 +8,7 @@ use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, R
 use mpc_core::resample::StreamResampler;
 
 use crate::input::{CaptureError, InputFeed, InputHost, InputShared, InputSpec, resolve};
+use crate::take_writer::{Stream, WrittenTake};
 use crate::tap::{CaptureTap, OutputTap, TapShared};
 
 /// Seconds of stereo audio each ring holds between a callback and the drain.
@@ -64,6 +65,22 @@ pub struct CaptureStatus {
     pub resample_dropped: u64,
     /// Why the input closed or could not open.
     pub error: Option<String>,
+    /// Takes are written to disk as they record (`Capture::set_take_dir`).
+    pub streaming: bool,
+    /// Frames lost because the disk fell behind, written as silence.
+    pub disk_dropped: u64,
+}
+
+impl CaptureStatus {
+    /// The length cap of a take, in seconds.
+    pub fn cap_seconds(&self) -> f64 {
+        self.limit_frames as f64 / self.rate.max(1) as f64
+    }
+
+    /// Seconds left before the cap ends the running take (the whole cap when idle).
+    pub fn remaining_seconds(&self) -> f64 {
+        self.limit_frames.saturating_sub(self.recorded_frames) as f64 / self.rate.max(1) as f64
+    }
 }
 
 /// Sampling, off the audio thread: owns the chosen input, the recorder and the meter, and
@@ -83,6 +100,7 @@ pub struct Capture {
     scratch_l: Vec<f32>,
     scratch_r: Vec<f32>,
     error: Option<String>,
+    stream: Option<Stream>,
 }
 
 impl Capture {
@@ -102,6 +120,7 @@ impl Capture {
             scratch_l: Vec::new(),
             scratch_r: Vec::new(),
             error: None,
+            stream: None,
         }
     }
 
@@ -284,6 +303,8 @@ impl Capture {
             monitor_skipped: link.map_or(0, |s| s.monitor_skipped()),
             resample_dropped: link.map_or(0, |s| s.resample_dropped()),
             error: self.error.clone(),
+            streaming: self.stream.is_some(),
+            disk_dropped: self.stream.as_ref().map_or(0, |s| s.dropped()),
         }
     }
 
@@ -389,8 +410,53 @@ impl Capture {
             self.recorder.device_lost();
             self.error = Some(format!("input \"{name}\" was lost"));
         }
+        self.spill();
         self.collect();
         self.sync_flags();
+    }
+
+    /// Writes takes into `dir` (the project's `samples/`) as they record, named
+    /// `<prefix>-<pad>.wav`, instead of holding them in memory; finished files arrive through
+    /// `take_written`. Pair with a long cap (`limits::MAX_SAMPLE_SECONDS`). None goes back to
+    /// takes in memory. Refused while armed or recording.
+    pub fn set_take_dir(
+        &mut self,
+        dir: Option<&std::path::Path>,
+        prefix: &str,
+    ) -> Result<(), CaptureError> {
+        if self.busy() {
+            return Err(CaptureError::Busy);
+        }
+        match dir {
+            None => self.stream = None,
+            Some(d) if self.stream.as_ref().is_some_and(|s| s.dir() == d) => {}
+            Some(d) => {
+                self.stream =
+                    Some(Stream::spawn(d, prefix).map_err(|e| CaptureError::Host(e.to_string()))?);
+            }
+        }
+        Ok(())
+    }
+
+    /// A take written to disk (or the reason it could not be); put it on its pad with
+    /// `mpc_core::take_stream::adopt`.
+    pub fn take_written(&mut self) -> Option<WrittenTake> {
+        self.stream.as_mut()?.finished()
+    }
+
+    /// A take is being written (a stopped take may still be finishing).
+    pub fn writing(&self) -> bool {
+        self.stream.as_ref().is_some_and(|s| s.writing())
+    }
+
+    fn spill(&mut self) {
+        let Some(st) = &mut self.stream else {
+            return;
+        };
+        st.flush_silence();
+        let (pad, rate) = (self.take_pad, self.recorder.rate());
+        self.recorder
+            .drain_recorded(|l, r| st.push(l, r, pad, rate));
     }
 
     fn busy(&self) -> bool {
@@ -399,6 +465,10 @@ impl Capture {
 
     fn collect(&mut self) {
         if let Some(f) = self.recorder.take_finished() {
+            if let (Some(st), Finished::Take(t)) = (&mut self.stream, &f) {
+                st.end(t, self.take_pad);
+                return;
+            }
             self.finished.push_back((self.take_pad, f));
         }
     }

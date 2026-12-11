@@ -1,6 +1,7 @@
 //! Recording a take as a pure state machine: idle, armed on a threshold, recording, stopped.
 //! Fed stereo frames at the source's rate; no device, clock or thread.
 
+use crate::limits::MAX_SAMPLE_SECONDS;
 use crate::resample::convert;
 
 /// A threshold at or below this starts recording as soon as the recorder is armed.
@@ -51,6 +52,7 @@ impl RecConfig {
         if self.max_seconds.is_nan() || self.max_seconds <= 0.0 {
             self.max_seconds = DEFAULT_MAX_SECONDS;
         }
+        self.max_seconds = self.max_seconds.min(MAX_SAMPLE_SECONDS);
         if self.pre_roll_seconds.is_nan() || self.pre_roll_seconds < 0.0 {
             self.pre_roll_seconds = 0.0;
         }
@@ -130,6 +132,7 @@ pub struct Recorder {
     l: Vec<f32>,
     r: Vec<f32>,
     limit: usize,
+    spilled: usize,
     pre_roll: usize,
     dropped: u64,
     xruns: u64,
@@ -151,6 +154,7 @@ impl Recorder {
             l: Vec::new(),
             r: Vec::new(),
             limit: 1,
+            spilled: 0,
             pre_roll: 0,
             dropped: 0,
             xruns: 0,
@@ -195,7 +199,24 @@ impl Recorder {
     }
 
     pub fn recorded_frames(&self) -> usize {
-        self.l.len()
+        self.spilled + self.l.len()
+    }
+
+    /// Hands the frames recorded so far to `f` and forgets them, keeping the count and the
+    /// cap, so a long take can go to disk as it records. A take that drained is finished
+    /// with only what came after the last drain (it may be empty).
+    pub fn drain_recorded(&mut self, f: impl FnOnce(&[f32], &[f32])) {
+        if self.state == RecState::Recording && !self.l.is_empty() {
+            f(&self.l, &self.r);
+            self.spilled += self.l.len();
+            self.l.clear();
+            self.r.clear();
+        }
+    }
+
+    /// Frames handed out by `drain_recorded` during the current take.
+    pub fn drained_frames(&self) -> usize {
+        self.spilled
     }
 
     pub fn limit_frames(&self) -> usize {
@@ -271,10 +292,10 @@ impl Recorder {
                     }
                 }
                 RecState::Recording => {
-                    let k = (n - i).min(self.limit - self.l.len());
+                    let k = (n - i).min(self.limit - self.recorded_frames());
                     self.append(&l[i..i + k], &r[i..i + k]);
                     i += k;
-                    if self.l.len() >= self.limit {
+                    if self.recorded_frames() >= self.limit {
                         self.finish(StopReason::Length);
                     }
                 }
@@ -294,10 +315,10 @@ impl Recorder {
             }
             RecState::Recording => {
                 self.dropped += frames as u64;
-                let k = frames.min(self.limit - self.l.len());
+                let k = frames.min(self.limit - self.recorded_frames());
                 self.l.resize(self.l.len() + k, 0.0);
                 self.r.resize(self.r.len() + k, 0.0);
-                if self.l.len() >= self.limit {
+                if self.recorded_frames() >= self.limit {
                     self.finish(StopReason::Length);
                 }
             }
@@ -315,6 +336,7 @@ impl Recorder {
     fn clear(&mut self) {
         self.l = Vec::new();
         self.r = Vec::new();
+        self.spilled = 0;
         self.pre_at = 0;
         self.pre_len = 0;
         self.pre_roll = 0;
@@ -379,7 +401,7 @@ impl Recorder {
     fn finish(&mut self, reason: StopReason) {
         let l = std::mem::take(&mut self.l);
         let r = std::mem::take(&mut self.r);
-        self.finished = Some(if l.is_empty() {
+        self.finished = Some(if l.is_empty() && self.spilled == 0 {
             Finished::Nothing {
                 reason,
                 armed: false,

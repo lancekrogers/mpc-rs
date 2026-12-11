@@ -32,7 +32,7 @@ pub fn encode_wav24(rate: u32, l: &[f32], r: &[f32]) -> Vec<u8> {
     out
 }
 
-fn quantize24(v: f32) -> [u8; 4] {
+pub(crate) fn quantize24(v: f32) -> [u8; 4] {
     let v = v as f64;
     let q = js_round(v.clamp(-1.0, 1.0) * 8_388_607.0);
     (if q.is_nan() { 0 } else { q as i32 }).to_le_bytes()

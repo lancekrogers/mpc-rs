@@ -23,6 +23,7 @@ pub mod seqedit;
 pub mod song;
 pub mod stretch;
 pub mod take;
+pub mod take_stream;
 pub mod timing;
 mod voice;
 pub mod wav;

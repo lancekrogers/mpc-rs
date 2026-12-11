@@ -8,6 +8,7 @@ pub mod midi;
 mod null;
 mod output;
 mod sender;
+mod take_writer;
 mod tap;
 
 pub use capture::{Capture, CaptureStatus, PUMP_PERIOD, PumpThread, Source, spawn_pump};
@@ -24,4 +25,5 @@ pub use output::{
     write_converted,
 };
 pub use sender::Sender;
+pub use take_writer::{STREAM_RING_SECONDS, WrittenTake};
 pub use tap::{CaptureTap, OutputTap, TapShared};
