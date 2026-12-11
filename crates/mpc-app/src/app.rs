@@ -155,7 +155,7 @@ impl PadApp {
         let area = ui.max_rect();
         let base = (area.height() / 40.0).clamp(12.0, 22.0);
         let rows = if self.show_probe {
-            PROBE_ROWS + touch::READOUT_ROWS + 1
+            PROBE_ROWS + touch::READOUT_ROWS + 2
         } else {
             1
         };
@@ -228,6 +228,7 @@ impl PadApp {
             }
             self.send(cmds);
         }
+        self.probe.expr.tick(now);
         let view = ui.input(touch::View::read);
         let direct = self.touch.frame(
             ui.ctx(),
@@ -269,6 +270,7 @@ impl PadApp {
         };
         if self.show_probe {
             lines.push(self.midi.probe_line());
+            lines.push(self.probe.expr.readout());
         }
         let avail = probe_area.width() - 20.0;
         let widest = |size: f32| {

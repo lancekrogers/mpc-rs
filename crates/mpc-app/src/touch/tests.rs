@@ -98,6 +98,8 @@ impl Rig {
                     phase,
                     pos: at(u, v),
                     time: Duration::ZERO,
+                    force: None,
+                    area: None,
                 })
                 .collect(),
             seen: self.now() + Duration::from_millis(4),
