@@ -10,3 +10,6 @@ mpc-core.workspace = true
 cpal.workspace = true
 rtrb.workspace = true
 midir.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true

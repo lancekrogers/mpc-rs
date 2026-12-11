@@ -130,6 +130,10 @@ pub trait PortSource {
     type Connection;
     fn ports(&mut self) -> Result<Vec<String>, String>;
     fn connect(&mut self, port: &str, callback: Callback) -> Result<Self::Connection, String>;
+    /// Sleeps between polls; a backend may process its system events here.
+    fn wait(&mut self, interval: Duration) {
+        std::thread::park_timeout(interval);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +165,23 @@ pub fn resolve_port(spec: &str, ports: &[String]) -> Resolve {
         [i] => Resolve::Found(*i),
         [] => Resolve::Missing,
         many => Resolve::Ambiguous(many.iter().map(|&i| ports[i].clone()).collect()),
+    }
+}
+
+/// The port name without ALSA's trailing `client:port` numbers, which change on replug.
+pub fn stable_name(name: &str) -> &str {
+    match name.rsplit_once(' ') {
+        Some((head, tail))
+            if !head.is_empty()
+                && tail.split_once(':').is_some_and(|(a, b)| {
+                    !a.is_empty()
+                        && !b.is_empty()
+                        && a.bytes().chain(b.bytes()).all(|c| c.is_ascii_digit())
+                }) =>
+        {
+            head
+        }
+        _ => name,
     }
 }
 
@@ -226,6 +247,9 @@ impl<P: PortSource, S: PadSink + Send + 'static> Watcher<P, S> {
         match self.source.connect(&name, callback) {
             Ok(conn) => {
                 lock(&self.handler).parser.reset();
+                if self.spec.parse::<usize>().is_ok() && self.spec != name {
+                    self.spec = stable_name(&name).to_string();
+                }
                 self.status.connected(&name);
                 self.open = Some((name, conn));
             }
@@ -272,7 +296,7 @@ impl MidiInput {
                 let mut watcher = Watcher::new(&spec, source, map, sink, st);
                 while !flag.load(Ordering::Relaxed) {
                     watcher.poll();
-                    std::thread::park_timeout(interval);
+                    watcher.source.wait(interval);
                 }
             })
             .ok();

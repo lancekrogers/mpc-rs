@@ -1370,6 +1370,7 @@ dependencies = [
 name = "mpc-audio"
 version = "0.1.0"
 dependencies = [
+ "core-foundation 0.10.1",
  "cpal",
  "midir",
  "mpc-core",

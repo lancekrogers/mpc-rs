@@ -241,6 +241,29 @@ fn a_replugged_port_with_a_new_suffix_is_found_by_its_name() {
 }
 
 #[test]
+fn an_index_is_bound_to_the_port_it_opened() {
+    assert_eq!(stable_name("Pads:Pads MIDI 1 24:0"), "Pads:Pads MIDI 1");
+    assert_eq!(stable_name("Pad Controller"), "Pad Controller");
+    assert_eq!(stable_name("Pads 1:x"), "Pads 1:x");
+    assert_eq!(stable_name(" 1:2"), " 1:2");
+
+    let fake = Fake::with(&["Pads:Pads MIDI 1 24:0", "Keys:Keys MIDI 1 20:0"]);
+    let (mut w, rec) = watcher(&fake, "0", MidiMap::default());
+    w.poll();
+    assert_eq!(w.connected(), Some("Pads:Pads MIDI 1 24:0"));
+    fake.set_ports(&["Keys:Keys MIDI 1 20:0"]);
+    w.poll();
+    assert_eq!(w.connected(), None, "another port at index 0 is not opened");
+    w.poll();
+    assert_eq!(lock(&fake.0).connects, 1);
+    fake.set_ports(&["Keys:Keys MIDI 1 20:0", "Pads:Pads MIDI 1 28:0"]);
+    w.poll();
+    assert_eq!(w.connected(), Some("Pads:Pads MIDI 1 28:0"));
+    fake.send("Pads:Pads MIDI 1 28:0", 1, &[0x90, 36, 1]);
+    assert_eq!(rec.take(), vec![Got::Hit(0, 1, 1)]);
+}
+
+#[test]
 fn errors_are_noted_and_retried() {
     let fake = Fake::with(&[PADS]);
     lock(&fake.0).refuse = true;

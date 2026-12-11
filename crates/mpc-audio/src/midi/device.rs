@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+use std::time::{Duration, Instant};
+
 use super::{Callback, PortSource};
 
 const CLIENT: &str = "mpc-rs";
@@ -32,6 +35,22 @@ impl PortSource for MidirSource {
 
     fn ports(&mut self) -> Result<Vec<String>, String> {
         Ok(names(&self.lister))
+    }
+
+    /// CoreMIDI updates the port list through the run loop of the thread that made the
+    /// first client, which is this one; without running it, ports added later stay unseen.
+    #[cfg(target_os = "macos")]
+    fn wait(&mut self, interval: Duration) {
+        use core_foundation::runloop::{CFRunLoop, CFRunLoopRunResult, kCFRunLoopDefaultMode};
+        let start = Instant::now();
+        // SAFETY: a constant CFString provided by CoreFoundation.
+        let mode = unsafe { kCFRunLoopDefaultMode };
+        while let Some(left) = interval.checked_sub(start.elapsed()) {
+            if CFRunLoop::run_in_mode(mode, left, false) == CFRunLoopRunResult::Finished {
+                std::thread::park_timeout(left);
+                return;
+            }
+        }
     }
 
     fn connect(&mut self, port: &str, mut callback: Callback) -> Result<Self::Connection, String> {
