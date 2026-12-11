@@ -36,58 +36,53 @@ dedicated hardware.
 
 ## Status
 
-Early, but playable end to end from the panel: pads in eight banks, the
-transport, every mode and screen of the device's guide that has an engine
-behind it, sampling, chop, effects, song and export. The panel window opens by
-default; nothing has been tried on a device or checked by ear yet.
+Early. Playable end to end from the panel, which opens by default: pads in
+eight banks, the transport, every mode and screen of the device's guide that
+has an engine behind it, sampling, chop, effects, song and export. All of it
+is tested over a silent audio backend; very little of it has been tried on a
+real machine, and nothing has been checked by ear.
 
-What the code does today:
+What works from the panel:
 
-- The full panel: 16 pads, banks A-H, K1-K3, the fader, the ENCODER, B1-B3,
-  -/+, the transport and the mode buttons, over a graphical display. SHIFT,
-  PAD BANK, MUTE, NOTE REPEAT, SAMPLE SELECT, ERASE and TAP TEMPO work as
-  holds as well as taps. A control that does nothing in the current mode is
-  dimmed, and the status line says why a press did nothing.
-- Pads: velocity from where the finger lands (top is loudest), pressure from
-  a vertical drag, touch force where the platform reports it, or MIDI
-  aftertouch. Multi-touch: each finger plays its own pad.
-- Knobs and the fader are absolute, with Pickup, Scaled and Instant takeover
-  set in MIDI Config; arrows show which way to turn a knob, and the fader's
-  light shows its target's value.
+- 16 pads in banks A-H, K1-K3, the fader, the ENCODER, B1-B3, -/+, the
+  transport and the mode buttons, over a graphical display. SHIFT, PAD BANK,
+  MUTE, NOTE REPEAT, SAMPLE SELECT, ERASE and TAP TEMPO work as holds and as
+  taps. A control with nothing to do on the current screen is dimmed and the
+  status line says why.
+- Pads: velocity from where the finger lands (top is loudest) or from touch
+  force or contact size where the screen reports them; pressure while held
+  drives Pad FX. Each finger plays its own pad.
+- Knobs and the fader are absolute, with Pickup, Scaled or Instant takeover.
 - Sample Mode, Chop, Step Edit, Time Correct, Sequence, Song, Project, Pad FX,
-  Knob FX, Flex Beat, the compressor, Sample Record, Input Config, Resample,
-  the fader targets, SAMPLE SELECT and name entry are all on screen.
-- Every term-mpc pad parameter, and playback that matches term-mpc sample for
-  sample (`fixtures/golden`, `golden-chop`, `golden-fx`, `golden-song`,
-  `sessions`).
-- Opens and saves term-mpc projects (`--project DIR`). Changes are saved a
-  few seconds after the last edit and on quit, with no prompt.
-- Sequences record and play as in term-mpc; songs chain them and export to
-  24-bit WAV.
-- Sampling from `--input`: takes are written to `samples/` as they record,
-  up to 20 minutes, and a take cut short by a crash is recovered when the
-  project opens. SHIFT+SAMPLE RECORD recalls the last seconds of input while
-  a sampling screen is open. SAMPLE SELECT also imports AIFF, FLAC, Ogg and
-  MP3.
-- MIDI: `--midi` plays pads; MIDI Config holds the guide's MIDI rows. MIDI
-  clock in sets the tempo and follows Start/Stop; clock out, Thru, Program
-  Change to sequences and Pad MIDI Out work through `--midi-out` or the app's
-  own ports (MIDI Port: USB, macOS and Linux).
+  Knob FX, Flex Beat, the compressor, Sample Record, Input Config, Resample
+  and name entry. Playback matches term-mpc sample for sample (the
+  `fixtures/golden*` and `sessions` sets).
+- term-mpc projects open and save (`--project DIR`); songs export to 24-bit
+  WAV; takes are written as they record and recovered after a crash; SAMPLE
+  SELECT imports AIFF, FLAC, Ogg and MP3.
+- MIDI in plays pads; MIDI Config holds the guide's MIDI rows, clock in and
+  out, Thru, Program Change and Pad MIDI Out.
 
-Known gaps: the sample waveform has no playhead, the recording screen shows no
-live take, and the compressor shows no gain reduction. Pad MIDI Out sends live
-pad hits, not sequenced notes. MTC is listed but treated as Off.
-[PARITY.md](PARITY.md) lists every row of the guide with its
-status.
+Never run on a real device: three or more fingers, contact size and the
+saved touch calibration on Linux; MIDI with a controller (and, on Linux, ALSA
+MIDI and the app's own MIDI port); sampling from a real microphone; touch on
+macOS or Windows. Latency has not been measured; Windows has not been built.
+On one Linux touchscreen laptop, earlier builds played two fingers at once
+and felt immediate.
 
-What has been checked: the tests pass on macOS, without a window or an audio
-device; they drive the panel's model over a silent audio backend, and one of
-them makes a song from the pads and compares its export to a direct render.
-On a Linux touchscreen laptop, earlier builds played two fingers at once and
-felt immediate; latency has not been measured. KDE Plasma takes three-finger
-touches from the window, so on Linux the app also reads the touchscreen
-directly (see below); that has not been tried with three or four fingers.
-Windows has not been built.
+Known gaps: no playhead on the waveform, no live take on the recording
+screen, no gain reduction on the compressor; Pad MIDI Out sends live hits
+only; MTC is treated as Off. [PARITY.md](PARITY.md) gives every row of the
+guide a status.
+
+## Your files
+
+Without `--project` the app writes nothing anywhere. With `--project DIR` it
+saves into `DIR` by itself, without asking: a few seconds after each change
+and on quit, plus takes, exports, imports and saved samples into `DIR`'s
+`samples/` and `recordings/`. The format is term-mpc's, but try the app on a
+new or copied project folder first. `--read-only` writes nothing at all and
+shows `read-only` on the status line.
 
 ## Install and run
 
@@ -107,44 +102,58 @@ rustup default stable && rustup update stable
 `wayland`, `libxkbcommon` and `mesa` for a Wayland window, the X11 libraries
 for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
 
-**Direct touch (Linux).** A compositor may take touches away from a window,
-as KDE Plasma does when a third finger lands. So on Linux the app also reads
-the touchscreen from `/dev/input` itself, which needs your user in the
+Then, from a clone of this repository:
+
+```sh
+just run                    # the full panel
+just run --project DIR      # open a term-mpc project folder; edits are saved into it
+just run --project DIR --read-only   # open it without writing anything
+just run --kit DIR          # play another kit (not saved)
+just run --simple           # the simple pad grid with a transport bar
+just probe                  # the simple pad grid with the touch probe readout
+just run --panel-demo       # the panel over a demo model: no engine, no sound
+just run --help             # every flag
+just test                   # tests; no window, no sound
+just check all              # fmt, clippy, tests
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--project DIR` | open and save a term-mpc project folder (see Your files) |
+| `--read-only` | write nothing: no saves, takes, exports or imports |
+| `--kit DIR` | play a project or a folder of WAVs; never saved |
+| `--simple`, `--probe` | the simple pad grid, with the touch probe readout for `--probe` |
+| `--fullscreen` | start fullscreen |
+| `--touch auto\|direct\|window` | how touches are read (below); applies to the panel and the grid |
+| `--touch-device /dev/input/eventN` | which touchscreen, if there are several |
+| `--input NAME\|default\|N`, `--input list` | the input to sample from |
+| `--midi PORT`, `--midi-out PORT`, `--midi list` | MIDI in and out (below) |
+| `--buffer FRAMES` | requested audio buffer (default 256) |
+
+**Direct touch (Linux).** A compositor may take touches away from a window;
+some cancel every touch when a third finger lands. So on Linux the app also
+reads the touchscreen from `/dev/input` itself, which needs your user in the
 `input` group (`sudo usermod -aG input $USER`, then log in again). It never
 grabs the device; the desktop keeps working as before.
 
 The app cannot ask Wayland where its window is, so it learns how the screen
 maps onto the window from your first taps: tap four pads one at a time, not
-in a line, and the probe's `CALIB` row changes from `uncalibrated` to
-`calibrated` with the error in pixels. Until then the window's own touch
-plays the pads. After a resize it learns again. Touches outside the window,
-or while another window has focus, play nothing; the tap that focuses the
-window does not play either.
+in a line. The status line of the panel says where it is:
 
-- `--touch auto` (default): direct when a touchscreen can be read, else window
-- `--touch direct`: the same, but says on the terminal why it could not
-- `--touch window`: window touch only
-- `--touch-device /dev/input/eventN`: which touchscreen, if there are several
+- `touch: calibrating 2/4`: still learning; the window's own touch plays,
+  two fingers at most.
+- `touch: direct`: the touchscreen plays every control, as many fingers as
+  it reports, with contact size for velocity and pressure.
+- `touch: direct (saved)`: a calibration kept from an earlier run in the
+  same window size, scale and fullscreen state; it plays at once, and two
+  taps that disagree with it drop it.
+- `touch: window only` or `touch: direct lost`: the touchscreen cannot be
+  read (`--touch direct`) or went away.
 
-Then, from a clone of this repository:
-
-```sh
-just run              # the full panel
-just run --project DIR  # open a term-mpc project folder; edits are saved into it
-just run --kit DIR    # play another kit (not saved)
-just run --simple     # the simple pad grid with a transport bar
-just probe            # the simple pad grid with the touch probe readout
-just run --panel-demo # the panel over a demo model: no engine, no sound
-just run --help       # all flags (--buffer, --fullscreen, --touch, --midi, --input)
-just test             # tests; no window, no sound
-just check all        # fmt, clippy, tests
-```
-
-The probe readout shows active touches, the most seen at once, and the last
-touch (id, position, pad, velocity). It also says whether input came as touch,
-mouse or key, and names the audio device, rate and buffer. `PATH` says
-which touch path plays the pads (window or direct, and the device), `CALIB`
-the calibration state and how many touches the compositor cancelled.
+Calibrations are kept with the project (`--project`), by the touchscreen's
+name and the window geometry; a resize learns again. Touches outside the
+window, or while another window has focus, play nothing. The probe
+(`just probe`) shows the same state in its `PATH` and `CALIB` rows.
 
 `--project DIR` opens `DIR/project.json`, the same file term-mpc keeps in
 its projects folder. SAVE (or `ctrl+s`) writes it back in place, all at
