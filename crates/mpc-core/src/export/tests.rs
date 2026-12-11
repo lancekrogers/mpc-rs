@@ -2,7 +2,6 @@ use super::*;
 
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("mpc-core-export-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -33,7 +32,10 @@ fn a_file_is_never_replaced() {
     assert_eq!(fs::read(b).unwrap(), b"two");
     let left: Vec<_> = fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).collect();
     assert_eq!(left.len(), 3, "no temp file left behind");
-    fs::remove_dir_all(dir).unwrap();
+    for f in ["again.wav", "again-2.wav", "again-3.wav"] {
+        fs::remove_file(dir.join(f)).unwrap();
+    }
+    fs::remove_dir(dir).unwrap();
 }
 
 #[test]

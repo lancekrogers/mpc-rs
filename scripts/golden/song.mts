@@ -1,7 +1,7 @@
 // Writes song and export golden fixtures from term-mpc's own code: scripted song sessions on
 // its Engine, renderOffline of songs and sequences, exportSong WAV files, and song edits.
 // usage: node --experimental-strip-types scripts/golden/song.mts <term-mpc-dir> <out-dir> <scratch-dir>
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { LIBRARY } from "./session-cases.mts";
 import { CASES, type SongCase } from "./song-cases.mts";
@@ -14,7 +14,9 @@ if (!termDir || !outArg || !scratchArg) {
 }
 const term = open(termDir);
 const out = resolve(outArg);
-const scratch = resolve(scratchArg);
+mkdirSync(resolve(scratchArg), { recursive: true });
+// A new empty folder per run: export names never meet an earlier run's files.
+const scratch = mkdtempSync(join(resolve(scratchArg), "run-"));
 const repo = resolve(new URL("../..", import.meta.url).pathname);
 
 const { Engine, BLOCK } = await term.mod("engine/engine.ts");
@@ -159,7 +161,6 @@ function edits() {
   };
 }
 
-rmSync(scratch, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const index = [];
 for (const c of CASES) {

@@ -1,7 +1,7 @@
 // Exports a project's song with term-mpc's own exportSong and compares the WAV file with the
 // one mpc-rs exported (crates/mpc-core/examples/export_song.rs) byte for byte.
 // usage: node --experimental-strip-types scripts/golden/song-demo.mts <term-mpc-dir> <project-dir> <mpc-rs-wav> <out-dir>
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { open } from "./term.mts";
 
@@ -28,8 +28,8 @@ const samples = p.library.map((e: { id: string; path: string }) => {
   if (!a) throw new Error(`${e.path}: unreadable`);
   return [e.id, { l: a.l, r: a.r }];
 });
-const out = resolve(outArg);
-rmSync(out, { recursive: true, force: true });
+mkdirSync(resolve(outArg), { recursive: true });
+const out = mkdtempSync(join(resolve(outArg), "run-"));
 const path = await exportSong(p, samples, p.name, out, { worker: false });
 const theirs = readFileSync(path);
 const mine = readFileSync(resolve(mineArg));

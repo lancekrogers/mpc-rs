@@ -200,7 +200,6 @@ fn render_opts(doc: &Value) -> RenderOptions {
 
 fn scratch(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("mpc-core-song-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -236,7 +235,11 @@ fn exported(doc: &Value, kit: Kit, project: &Project) -> Vec<String> {
             theirs.len()
         ));
     }
-    std::fs::remove_dir_all(out).unwrap();
+    for f in doc["existing"].as_array().unwrap() {
+        std::fs::remove_file(out.join(f.as_str().unwrap())).unwrap();
+    }
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_dir(out).unwrap();
     problems
 }
 
@@ -362,7 +365,7 @@ fn song_edits_match_term_mpc() {
             "{c}"
         );
     }
-    std::fs::remove_dir_all(blank).unwrap();
+    std::fs::remove_dir(blank).unwrap();
     for c in e["insert"].as_array().unwrap() {
         let (s, at) = song::song_insert(
             &list(&c["song"]),
