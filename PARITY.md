@@ -26,10 +26,10 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 164 | 27 | 34 |
+| done | 168 | 29 | 37 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
-| UI only | 4 | 2 | 3 |
+| UI only | 0 | 0 | 0 |
 | approximated | 19 | 18 | 12 |
 | missing | 8 | 4 | 1 |
 | needs hardware | 0 | 5 | 1 |
@@ -90,9 +90,9 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | FP14 | PAD 14 | — | — | TIME CORRECT | **done** | panel `engine::seq` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` |
 | FP15 | PAD 15 | — | — | WARP | **done** | panel; mpc-core `mixer`, `voice`, `pad` (main) | SHIFT+PAD 15 toggles Stretch / Pitch on the selected pad |
 | FP16 | PAD 16 | — | — | PROJECT | **approximated** | panel `engine::project`; mpc-app `session` (main) | the Project menu saves, saves as, starts new and loads a folder beside the open one (test `project_menu_saves_as_starts_new_and_loads_another`); it needs a project folder (`--project`); folders stand in for the card |
-| FL | — | Button lights | bright = active, dim = available, off = unavailable | SHIFT lights its functions red | **UI only** | panel lights from the engine model (main) | lit, on and dark come from engine state (lit and on are asserted in test `mute_latches_on_a_tap_and_is_momentary_when_held`); no model test checks dark lights or SHIFT's red names |
-| FD | — | Unavailable buttons dark (p.23) | a button with no function in this mode is off | — | **UI only** | panel `engine::view` (main) | CHOP, LOOP and 16 LEVELS are dark outside Sample Mode, and K1-K3, B1-B3 and the encoder are dark where a screen leaves them out; no model test checks the lights |
-| FS | — | Shift icon (p.17) | shows that a page has SHIFT parameters | — | **UI only** | panel `gfx` (main) | the knob row shows a SHIFT mark when the screen has SHIFT parameters, from the engine; no model test checks it |
+| FL | — | Button lights | bright = active, dim = available, off = unavailable | SHIFT lights its functions red | **done** | panel lights from the engine model (main) | lit, on and dark come from engine state (tests `mute_latches_on_a_tap_and_is_momentary_when_held`, `buttons_with_nothing_to_do_are_dark_and_shift_shows_its_functions`); SHIFT held or latched sets the view's SHIFT flag, which draws the SHIFT names red |
+| FD | — | Unavailable buttons dark (p.23) | a button with no function in this mode is off | — | **done** | panel `engine::view` (main) | CHOP, LOOP and 16 LEVELS are dark outside Sample Mode, and K1-K3, B1-B3 and the encoder are dark where a screen leaves them out (test `buttons_with_nothing_to_do_are_dark_and_shift_shows_its_functions`) |
+| FS | — | Shift icon (p.17) | shows that a page has SHIFT parameters | — | **done** | panel `gfx` (main) | the knob row shows a SHIFT mark when the screen has SHIFT parameters, from the engine (test `the_knob_row_marks_pages_that_have_shift_parameters`) |
 
 ## Rows
 
@@ -125,10 +125,10 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | P21 | p.24 | SHIFT+B1 Loop Lock | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_lock`, `loop_lock_ignores_loop_point`; test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
 | P22 | p.24 | SHIFT+B2 Normalize | **done** | mpc-core `sample_edit::normalize_sample` (main) | test `sample_edits_match_bit_for_bit` | SHIFT+B2 writes a normalized copy onto the pad |
 | P23 | p.25 | Waveform with Start/End/Loop markers | **done** | panel `gfx::wave`, fed by `engine::paint`; peaks in `sample_edit::peaks` (main) | tests `trim_page_moves_start_end_with_loop_lock_and_zoom`, `chop_slices_the_pad_and_pads_play_and_edit_slices`, `the_waveform_shows_a_playhead_while_the_pad_plays` | the pad's own audio with Start/End/Loop markers; a playhead follows the pad's newest voice |
-| P24 | p.32 | Note On icon | **UI only** | panel Sample screen, `engine::paint` (main) | none | drawn from the pad's Note On; no model test checks the icon |
+| P24 | p.32 | Note On icon | **done** | panel Sample screen, `engine::paint` (main) | test `shift_chop_makes_a_pad_note_on_so_it_stops_when_released` | drawn from the pad's Note On |
 | P25 | p.33 | Loop icon | **done** | panel Sample screen, `engine::paint` (main) | test `trim_page_moves_start_end_with_loop_lock_and_zoom` | — |
-| P26 | p.33 | Reverse icon | **UI only** | as P24 | none | drawn from the pad's Reverse; no model test checks the icon |
-| P27 | p.35 | 16 Levels icon | **UI only** | as P24 | none | drawn from the 16 Levels setting; no model test checks the icon |
+| P26 | p.33 | Reverse icon | **done** | as P24 | test `shift_loop_reverses_the_pad` | drawn from the pad's Reverse |
+| P27 | p.35 | 16 Levels icon | **done** | as P24 | test `the_16_levels_icon_follows_the_setting` | drawn from the 16 Levels setting |
 | P28 | p.34 | Muted pad's waveform greyed | **done** | panel `gfx::wave` (main) | none | a muted pad's waveform is drawn in the muted colour |
 | P29 | p.25 | Mix page shows volume and pan meters | **done** | panel `gfx::wave` (main) | none | Sample Mode draws the pad's volume and pan beside the waveform |
 | P30 | p.32 | One Shot vs Note On (SHIFT+CHOP) | **done** | mpc-core `mixer`, `voice`, `pad` (main) | golden `note_on_release`, `note_on_loop_release`; test `release_ends_note_on_voices_and_leaves_one_shots` | SHIFT+CHOP toggles One Shot / Note On on the selected pad; a Note On pad stops when released |
@@ -149,7 +149,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | P45 | p.20 | Stretch vs Pitch; SHIFT+PAD 15 toggles | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_pitch_75`, `warp_seq_pitch` | — |
 | P46 | p.34 | MUTE then pad toggles mute | **done** | panel; mpc-core `mixer`, `voice`, `pad` (main) | golden `pad_mute`; tests `muting_a_pad_fades_its_voices_and_stops_new_hits`, `mute_latches_on_a_tap_and_is_momentary_when_held` | — |
 | P47 | p.34 | MUTE hold engages temporarily | **done** | as P46 | test `mute_latches_on_a_tap_and_is_momentary_when_held` | held MUTE + pad, then letting go, leaves mute mode |
-| P48 | p.34 | Muted pads lit red (unmuted yellow) | **UI only** | panel `engine::view` (main) | none | in mute mode muted pads are red and the rest yellow, from the engine; the model test asserts the muted flag, not the colours |
+| P48 | p.34 | Muted pads lit red (unmuted yellow) | **done** | panel `engine::view` (main) | test `in_mute_mode_muted_pads_are_red_and_the_rest_yellow` | in mute mode muted pads are red and the rest yellow, from the engine |
 | P49 | p.34 | SHIFT+MUTE unmutes all | **done** | panel (main) | test `mute_latches_on_a_tap_and_is_momentary_when_held` | — |
 | P50 | p.22 | Muted pads keep their events | **engine only** | mpc-core `seq` (main) | session `off_past_end_and_mute` | — |
 | P51 | p.35 | 16 LEVELS copies the selected pad across 16 pads | **done** | panel; mpc-core `levels`, `mixer/hits` (main) | golden-chop `sixteen_*` (12 cases); test `sixteen_levels_and_full_level_play_the_selected_pad` | — |
@@ -300,7 +300,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S62 | p.17 | UNDO (SHIFT + −) | **done** | panel; mpc-app `transport`, `seqedit::History` (main) | tests `undo_and_redo_walk_the_snapshots_and_keep_chops`, `play_continue_and_undo_redo_of_a_take` | takes, Recall, sequence edits, erases and copies are undoable |
 | S63 | p.17 | REDO (SHIFT + +) | **done** | as S62 | test `play_continue_and_undo_redo_of_a_take` | — |
 | S64 | p.41 | SHIFT+UNDO removes everything recorded since recording began | **approximated** | as S62 | test `a_second_take_overdubs_and_undo_removes_only_it` | UNDO after a take removes the whole take; no SHIFT+UNDO during recording |
-| S65 | p.39-40 | Sequence display: sequence name and tempo, time signature, metronome state, count-in 1234 icon red when on, grey when off | **UI only** | panel Sequence screen, `engine::paint` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | drawn from the project and the engine (name, tempo, time signature, metronome, count-in, playhead); the model test asserts only the name |
+| S65 | p.39-40 | Sequence display: sequence name and tempo, time signature, metronome state, count-in 1234 icon red when on, grey when off | **done** | panel Sequence screen, `engine::paint` (main) | tests `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing`, `the_sequence_display_shows_tempo_time_signature_metronome_and_count_in` | drawn from the project and the engine (name, tempo, time signature, metronome, count-in, playhead) |
 | S66 | p.41 | SEQ RECORD flashes while armed | **approximated** | panel; mpc-app `transport` (main) | tests `the_banner_tells_armed_count_in_and_recording_apart`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | SEQ RECORD is lit while armed, not flashing |
 | S67 | p.41 | SAMPLE while armed returns to Sample Mode and keeps recording armed | **done** | — | none | SAMPLE goes to Sample Mode and leaves recording armed |
 | S68 | p.43 | Step Edit: K1 length, K2 Q, SHIFT+K2 time signature, hold B1 for BPM | **done** | panel `engine::stepedit` (main) | none | K1, K2, SHIFT+K2 and held B1 work as in Sequence Mode |
@@ -414,7 +414,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | H12 | p.64 | 8 GB internal storage (about 2 GB factory content), card expansion, 2 GB memory | **approximated** | computer disk and memory | none | no limits of its own |
 | H13 | p.64 | Controls: 270° knobs, endless encoder with push, 30 mm fader, 16 RGB pads | **approximated** | panel (main) | tests `the_mouse_presses_drags_knobs_and_sets_the_fader`, `a_touch_on_the_encoder_pushes_it_and_a_drag_turns_it` | drawn controls: knobs and the fader take an absolute drag (a knob is 220 points end to end), the encoder turns and pushes, 16 pads |
 | H15 | p.65 | Disk streaming for up to 32 voices | **approximated** | mpc-core `wav::read_wav` (main) | none | samples are read whole into memory; nothing streams from disk |
-| H16 | p.64 | Button lights: 11 bi-colour, 8 single-colour, 4 unlit | **UI only** | panel lights (main) | none | drawn from the engine model's state (FL) |
+| H16 | p.64 | Button lights: 11 bi-colour, 8 single-colour, 4 unlit | **done** | panel lights (main) | test `buttons_with_nothing_to_do_are_dark_and_shift_shows_its_functions` | drawn from the engine model's state (FL) |
 | H14 | p.65 | The vendor's desktop project format is not supported (import or export) | **done** | — | none | matches the device: neither supports it |
 
 ### MIDI and sync
