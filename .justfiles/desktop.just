@@ -1,11 +1,23 @@
 # Desktop entry and icons for Linux, under the XDG data folder (~/.local/share by default)
 
-# Build a release, then write mpc-rs.desktop and the icons; the entry runs this checkout's binary
+# Build a release, then write mpc-rs.desktop and the icons; the entry runs this checkout's binary.
+# The menu and icon caches are refreshed with whichever of the system's tools are present.
 install-desktop *args:
     #!/usr/bin/env bash
     set -euo pipefail
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
     [ -n "$data" ] || { echo "no XDG data folder"; exit 1; }
+    refresh() {
+        if command -v update-desktop-database >/dev/null && [ -d "$data/applications" ]; then
+            update-desktop-database "$data/applications" >/dev/null 2>&1 || true
+        fi
+        if command -v gtk-update-icon-cache >/dev/null && [ -d "$data/icons/hicolor" ]; then
+            gtk-update-icon-cache -f -t "$data/icons/hicolor" >/dev/null 2>&1 || true
+        fi
+        if [ "${MPC_RS_DESKTOP_NO_SYCOCA:-}" != 1 ] && command -v kbuildsycoca6 >/dev/null; then
+            kbuildsycoca6 >/dev/null 2>&1 || true
+        fi
+    }
     if [ "${MPC_RS_DESKTOP_SKIP_BUILD:-}" != 1 ]; then cargo build --release -p mpc-app; fi
     bin="$(pwd)/target/release/mpc-rs"
     for s in 16 32 48 64 128 256 512; do
@@ -28,7 +40,9 @@ install-desktop *args:
         'Terminal=false' \
         'Categories=AudioVideo;Audio;Music;' \
         > "$data/applications/mpc-rs.desktop"
+    refresh
     echo "wrote $data/applications/mpc-rs.desktop and icons under $data/icons/hicolor"
+    echo "restart mpc-rs (and reopen the application menu) to see the icon"
 
 # Remove what install-desktop wrote, and nothing else
 uninstall-desktop:
@@ -36,10 +50,22 @@ uninstall-desktop:
     set -euo pipefail
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
     [ -n "$data" ] || { echo "no XDG data folder"; exit 1; }
+    refresh() {
+        if command -v update-desktop-database >/dev/null && [ -d "$data/applications" ]; then
+            update-desktop-database "$data/applications" >/dev/null 2>&1 || true
+        fi
+        if command -v gtk-update-icon-cache >/dev/null && [ -d "$data/icons/hicolor" ]; then
+            gtk-update-icon-cache -f -t "$data/icons/hicolor" >/dev/null 2>&1 || true
+        fi
+        if [ "${MPC_RS_DESKTOP_NO_SYCOCA:-}" != 1 ] && command -v kbuildsycoca6 >/dev/null; then
+            kbuildsycoca6 >/dev/null 2>&1 || true
+        fi
+    }
     rm -f "$data/applications/mpc-rs.desktop" "$data/icons/hicolor/scalable/apps/mpc-rs.svg"
     for s in 16 32 48 64 128 256 512; do
         rm -f "$data/icons/hicolor/${s}x${s}/apps/mpc-rs.png"
     done
+    refresh
     echo "removed mpc-rs.desktop and its icons from $data"
 
 # Check the two recipes against a scratch data folder
@@ -48,14 +74,14 @@ desktop-check:
     set -euo pipefail
     scratch=/tmp/mpc-rs-desktop-check
     mkdir -p "$scratch"
-    export XDG_DATA_HOME="$scratch" MPC_RS_DESKTOP_SKIP_BUILD=1
+    export XDG_DATA_HOME="$scratch" MPC_RS_DESKTOP_SKIP_BUILD=1 MPC_RS_DESKTOP_NO_SYCOCA=1
     just install-desktop --fullscreen > /dev/null
     grep -q '^Exec=.*/target/release/mpc-rs --fullscreen$' "$scratch/applications/mpc-rs.desktop"
     grep -q '^StartupWMClass=mpc-rs$' "$scratch/applications/mpc-rs.desktop"
     test -f "$scratch/icons/hicolor/512x512/apps/mpc-rs.png"
     just uninstall-desktop > /dev/null
     test ! -e "$scratch/applications/mpc-rs.desktop"
-    test -z "$(find "$scratch" -type f)"
+    test -z "$(find "$scratch" -type f ! -name mimeinfo.cache ! -name icon-theme.cache)"
     echo "ok    install-desktop and uninstall-desktop in $scratch"
 
 # macOS: target/mpc-rs.icns from the committed PNGs, with the system's iconutil

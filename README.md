@@ -157,7 +157,11 @@ On Linux, `just install-desktop` builds a release and adds an mpc-rs entry,
 with its icon, to the application menu; arguments after it go into the entry,
 for example `just install-desktop --project ~/beats --fullscreen`. The entry
 runs this checkout's binary. `just uninstall-desktop` removes exactly what it
-wrote. Both use `$XDG_DATA_HOME` (`~/.local/share` when unset).
+wrote. Both use `$XDG_DATA_HOME` (`~/.local/share` when unset), then refresh
+the menu and icon caches with `update-desktop-database`,
+`gtk-update-icon-cache` and `kbuildsycoca6` where installed; an old icon
+cache otherwise leaves the icon blank on KDE. Restart the app after
+installing to see the icon on its window.
 
 On macOS the window and Dock show the icon while the app runs. To have it in
 Finder too, `just icns` writes `target/mpc-rs.icns` with the system's
