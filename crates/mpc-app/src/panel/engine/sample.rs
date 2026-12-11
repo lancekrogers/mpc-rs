@@ -46,6 +46,10 @@ pub fn view_range(m: &EngineModel, default_at: f64) -> (f64, f64) {
     let p = m.pad(m.sel);
     let focus = m.ui.sample.focus.min(2);
     let at = match focus {
+        0 | 1 if m.screen == super::screen::ScreenId::Chop => {
+            let (a, b) = super::chop::picked_bounds(m);
+            if focus == 0 { a } else { b }
+        }
         0 => p.start,
         1 => p.end,
         _ => {

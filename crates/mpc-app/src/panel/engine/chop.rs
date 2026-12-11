@@ -81,6 +81,13 @@ fn rechop_as(m: &mut EngineModel, kind: ChopType, threshold: f64) {
     set_chop(m, c);
 }
 
+/// The picked slice's start and end, as fractions of the sample.
+pub(super) fn picked_bounds(m: &EngineModel) -> (f64, f64) {
+    let p = points(m);
+    let i = m.ui.chop.slice.min(p.len().saturating_sub(1));
+    slice_bounds(&p, i)
+}
+
 fn slices(m: &EngineModel) -> usize {
     points(m).len().max(1)
 }
@@ -194,9 +201,7 @@ impl Screen for ChopScreen {
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
-        let p = points(m);
-        let i = m.ui.chop.slice.min(p.len().saturating_sub(1));
-        let (a, b) = slice_bounds(&p, i);
+        let (a, b) = picked_bounds(m);
         let c = chop(m);
         Some(match (k, shift) {
             (0, false) => Knob::new("START", format!("{:.1}%", a * 100.0), a),

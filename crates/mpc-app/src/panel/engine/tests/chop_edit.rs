@@ -229,7 +229,6 @@ fn manual_pad_1_again_restarts_the_clock_for_new_points() {
 }
 
 #[test]
-#[ignore = "the zoom is centred on the pad's Start, not the picked slice's start"]
 fn shift_k1_zoom_is_centred_on_the_picked_slice_start() {
     let mut r = chopping();
     r.turn("k3", 2);

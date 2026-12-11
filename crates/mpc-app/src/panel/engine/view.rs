@@ -109,6 +109,10 @@ fn lights(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, Light> {
     if let Some(mode) = mode {
         l.insert(mode, Light::Lit);
     }
+    if m.ui.seq.sample_seq {
+        l.insert("seq", Light::Lit);
+        l.insert("sample", Light::Lit);
+    }
     let sample_mode = matches!(m.screen, ScreenId::Sample | ScreenId::Chop);
     for (id, on) in [
         ("shift", shift),

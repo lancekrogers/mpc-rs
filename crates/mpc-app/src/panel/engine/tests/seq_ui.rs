@@ -187,7 +187,6 @@ fn seq_and_sample_held_together_keep_the_sequence_display_with_sample_pads() {
 }
 
 #[test]
-#[ignore = "the SEQ and SAMPLE buttons do not flash while Sample/Seq is engaged"]
 fn both_buttons_flash_while_sample_seq_is_engaged() {
     let mut r = Rig::bundled();
     r.press("sample");

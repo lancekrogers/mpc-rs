@@ -26,8 +26,8 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 107 | 11 | 29 |
-| reachable, untested | 53 | 12 | 3 |
+| done | 160 | 23 | 32 |
+| reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
 | approximated | 23 | 21 | 14 |
@@ -44,7 +44,7 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | F1 | 1 | POWER | power on/off | — | **approximated** | window close; panel QUIT (main) | quitting saves an open project folder without asking (test `changes_save_by_themselves_and_quitting_saves`); the app reopens at its last state only when started with the same `--project` (J22) |
 | F2 | 2 | USB-C | power, audio/MIDI, files | — | **approximated** | OS audio and MIDI devices, files on disk | audio through cpal; MIDI in and out through midir, or the app's own virtual ports when MIDI Port is USB (macOS and Linux, from the next launch); no USB device mode, no power or charging (H2-H4) |
 | F3 | 3 | REC GAIN | analogue input level of the rear inputs | — | **missing** | — | no input gain stage, analogue or digital |
-| F4 | 4 | AUDIO IN | line/mic input | — | **approximated** | mpc-audio `input`; panel Sample Record (main) | the computer's input devices, chosen with `--input`; K1 Source picks a stereo pair, one channel or Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`) |
+| F4 | 4 | AUDIO IN | line/mic input | — | **approximated** | mpc-audio `input`, `input_list`; panel Settings and Sample Record (main) | the computer's input devices, chosen on the Settings page (SETTINGS button, Input Config B2, MIDI Config B3) or with `--input`, and kept in the project by the host's device id with its label as a fallback (tests `equal_labels_resolve_to_the_device_picked_by_id_and_the_next_take_uses_it`, `the_laptop_listing_offers_the_system_default_and_the_codec_only`); on Linux the list is the system default plus hardware capture devices; K1 Source picks a stereo pair, one channel or Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`) |
 | F5 | 5 | AUDIO OUT | output | — | **approximated** | mpc-audio `output` (main) | plays through the default output device only; no output picker; heard on one Linux laptop |
 | F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **approximated** | mpc-audio `midi`, `midi_out`; app `midi_link` (main) | MIDI IN plays pads and drives the MIDI Config rows (M rows); MIDI OUT sends live pad notes and MIDI clock (test `pad_midi_out_sends_live_hits_on_the_out_channel`); SYNC OUT's 5 V pulse needs hardware (M10); PHONES is the computer's output; folders stand in for the card |
 | F10 | 10 | Display | menus and parameters | — | **approximated** | panel `gfx`, filled by `engine::paint` and `paint_lists` (main) | every screen is drawn graphically from the engine (tests `every_screen_fits_the_display`, `every_screen_renders_on_the_panel`); three drawn elements are fed constants: no playhead on the waveform, no live take waveform while recording, no compressor gain-reduction meter (P23, R7, E22) |
@@ -184,7 +184,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | C4 | p.31 | Pads select a slice for editing | **done** | as C1 | tests `pads_past_the_last_slice_play_whole`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
 | C5 | p.31 | K1 slice Start | **approximated** | panel `engine::chop`; mpc-core `chop::set_slice_start`, `move_start` (main) | tests `slice_edits_match_exactly`, `moving_start_keeps_later_slices_in_place`, `chop_slices_the_pad_and_pads_play_and_edit_slices` | K1 on the Chop screen; ports term-mpc's rule that K1 on slice 1 moves the pad's Start |
 | C6 | p.31 | K2 slice End | **done** | mpc-core `chop::set_slice_end` (main) | test `slice_edits_match_exactly` | K2 on the Chop screen |
-| C7 | p.31 | SHIFT+K1 Zoom: Start | **reachable, untested** | mpc-core `sample_edit::zoom_range` (main) | test `waveform_peaks_and_zoom_match` | SHIFT+K1 on the Chop screen sets a zoom the waveform uses, centred on the pad's Start rather than the slice's; no model test drives it |
+| C7 | p.31 | SHIFT+K1 Zoom: Start | **done** | panel `engine::chop`, `engine::sample::view_range`; mpc-core `sample_edit::zoom_range` (main) | tests `shift_k1_zoom_is_centred_on_the_picked_slice_start`, `waveform_peaks_and_zoom_match` | SHIFT+K1 zooms around the picked slice's start (SHIFT+K2 around its end) |
 | C8 | p.31 | SHIFT+K2 Zoom: End | **engine only** | as C7 | as C7 | as C7, on the pad's End |
 | C9 | p.31 | K3 chop type: Threshold | **done** | mpc-core `chop` (main) | test `threshold_chops_match_exactly` | K3 on the Chop screen |
 | C10 | p.31 | K3 chop type: Regions 4/8/16 | **done** | as C1 | test `regions_and_bounds`; golden-chop `slice_regions4_each`; test `chop_slices_the_pad_and_pads_play_and_edit_slices` | — |
@@ -240,7 +240,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S2 | p.40 | Lit pad = sequence has events | **done** | panel `engine::seq` (main) | test `sequence_pads_light_with_events_and_queue_while_playing` | — |
 | S3 | p.40 | Selecting while playing queues for the end of the current sequence | **done** | panel `engine::seq`, mpc-core `seq` (main) | session `tempo_queue_seq_bpm_locate`; test `sequence_pads_light_with_events_and_queue_while_playing` | a pad picks the next sequence; it plays at the end of the current one |
 | S4 | p.40 | Queued pad blinks | **done** | panel `engine::seq` (main) | none | a queued sequence pad blinks |
-| S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **reachable, untested** | panel `engine::controls` (main) | none | hold SEQ and press SAMPLE (or the reverse) for the Sequence display with sample pads; the buttons do not flash; no model test drives it |
+| S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **done** | panel `engine::controls`, `engine::view` (main) | tests `both_buttons_flash_while_sample_seq_is_engaged`, `seq_and_sample_held_together_keep_the_sequence_display_with_sample_pads` | both buttons are lit while Sample/Seq is engaged; the panel's buttons have no flashing state, so they stay lit rather than flash |
 | S6 | p.39 | K1 length 1,2,4…128 (stepped) | **done** | panel `engine::seq`; mpc-core `seqtools` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | 1, 2, 4 … bars |
 | S7 | p.39 | SHIFT+K1 any 1-128 | **done** | as S6 | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
 | S8 | p.39 | K2 Q | **done** | panel `engine::seq`; mpc-core `seq`, `timing` (main) | session `off_rt_swing_triplet_q`, `rec_quantize_edges`; test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |

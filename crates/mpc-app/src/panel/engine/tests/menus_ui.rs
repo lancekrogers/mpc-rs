@@ -39,27 +39,27 @@ fn minus_and_plus_browse_the_sample_list() {
     assert!(rows > 3, "{rows}");
     let start = r.m.ui.menus.at;
     assert_eq!(list(&r).selected, Some(start));
-    r.tap("plus");
+    r.tap("minus");
     assert_eq!(r.m.ui.menus.at, start + 1);
     assert_eq!(list(&r).selected, Some(start + 1), "the highlight moves");
-    r.tap("plus");
-    assert_eq!(list(&r).selected, Some(start + 2));
     r.tap("minus");
+    assert_eq!(list(&r).selected, Some(start + 2));
+    r.tap("plus");
     assert_eq!(list(&r).selected, Some(start + 1));
     for _ in 0..rows + 3 {
-        r.tap("minus");
-    }
-    assert_eq!(list(&r).selected, Some(0), "stops at the top");
-    for _ in 0..rows + 3 {
         r.tap("plus");
+    }
+    assert_eq!(list(&r).selected, Some(0), "+ stops at the top");
+    for _ in 0..rows + 3 {
+        r.tap("minus");
     }
     assert_eq!(list(&r).selected, Some(rows - 1), "and at the bottom");
     let target = 2;
     for _ in 0..rows {
-        r.tap("minus");
+        r.tap("plus");
     }
     for _ in 0..target {
-        r.tap("plus");
+        r.tap("minus");
     }
     let label = list(&r).rows[target].label.clone();
     r.tap("encoder");
