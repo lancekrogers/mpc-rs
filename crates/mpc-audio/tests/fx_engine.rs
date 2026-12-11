@@ -59,15 +59,30 @@ fn steps() -> Vec<Step> {
         Step::Hit(3),
         Step::Fx(FxCommand::KnobFxBypass(true)),
         Step::Hit(0),
+        Step::Fx(FxCommand::KnobFxBypass(false)),
+        Step::Fx(FxCommand::KnobFxOn(false)),
+        Step::Knob("Pumper"),
+        Step::Hit(1),
+        Step::Fx(FxCommand::KnobFxOn(true)),
+        Step::Knob("Flanger"),
+        Step::Fx(FxCommand::KnobFxOn(false)),
+        Step::Fx(FxCommand::KnobFxOn(true)),
+        Step::Hit(2),
     ]
 }
 
-fn send(ctl: &mut Controller, step: &Step) {
+/// Sends as the app does: the effect settings mirrored, a new Knob FX built from them.
+fn send(ctl: &mut Controller, mirror: &mut FxSettings, step: &Step) {
     match step {
         Step::Hit(pad) => ctl.hit(*pad, 110),
-        Step::Fx(c) => ctl.send(Command::Fx(*c)),
+        Step::Fx(c) => {
+            mirror.apply(c);
+            ctl.send(Command::Fx(*c))
+        }
         Step::Knob(name) => {
-            let k = KnobFx::loaded(RATE as f64, name, true, false).unwrap();
+            assert!(mirror.set_knob_type(name));
+            let k = KnobFx::loaded(RATE as f64, name, mirror.knob_fx.on, mirror.knob_fx.bypass)
+                .unwrap();
             ctl.send(Command::KnobFx(Box::new(k)))
         }
     };
@@ -85,11 +100,13 @@ fn apply(p: &mut Player, step: &Step) {
 fn a_knob_fx_swap_and_effect_commands_match_changes_in_place_at_the_block() {
     let steps = steps();
     let sizes = [333, 700, 1, 255, 300, 64, 512, 97, 1000];
-    let (mut ctl, mut null) = NullBackend::new(player(), 2);
+    let start = player();
+    let mut mirror = start.mixer().fx().unwrap().settings();
+    let (mut ctl, mut null) = NullBackend::new(start, 2);
     let mut got = Vec::new();
     let mut at = Vec::new();
     for (i, step) in steps.iter().enumerate() {
-        send(&mut ctl, step);
+        send(&mut ctl, &mut mirror, step);
         at.push((got.len() / 2).div_ceil(BLOCK));
         got.extend(null.pull(sizes[i % sizes.len()]));
         ctl.collect_trash();
@@ -110,6 +127,7 @@ fn a_knob_fx_swap_and_effect_commands_match_changes_in_place_at_the_block() {
         want.extend(l.iter().zip(&r).flat_map(|(a, b)| [*a, *b]));
     }
     want.truncate(got.len());
+    assert_eq!(mirror, p.mixer().fx().unwrap().settings());
     assert!(got.iter().any(|&x| x != 0.0));
     let first = got.iter().zip(&want).position(|(a, b)| a != b);
     assert_eq!(first, None, "first difference at sample {first:?}");

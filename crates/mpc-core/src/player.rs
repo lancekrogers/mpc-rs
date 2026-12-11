@@ -282,6 +282,7 @@ pub fn render_sequence(
     p.count_in = false;
     p.main_volume = 1.0;
     let mut player = Player::new(kit, &p, rate);
+    player.install_fx(&p);
     player.play(Some(index), false, true);
     let total = sequence_frames(&p, index, rate);
     let mut l = vec![0.0; total];

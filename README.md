@@ -79,8 +79,9 @@ What the code does today:
 - New or changed samples reach the running engine without reopening the
   project.
 
-What has been checked: it builds, and its tests pass, on macOS and on a
-Linux touchscreen laptop. Earlier builds ran on that laptop
+What has been checked: the tests pass on macOS. On a Linux touchscreen
+laptop the tests passed before song and the live engine changes; earlier
+builds ran there
 (after updating Rust to 1.95). Two fingers on two pads at once work there
 through the window. A third finger did not: KDE Plasma's compositor keeps
 three-finger touchscreen gestures for itself and cancels every touch the
