@@ -246,10 +246,10 @@ fn fx_select_lights_the_pads_that_feed_knob_fx() {
     r.hit(2, 100);
     r.hit(9, 100);
     let v = r.view();
-    for i in 0..16 {
+    for (i, p) in v.pads.iter().enumerate() {
         let on = i == 2 || i == 9;
-        assert_eq!(v.pads[i].lit, on, "pad {}", i + 1);
-        assert_eq!(v.pads[i].color, if on { Tone::Green } else { Tone::Faint });
+        assert_eq!(p.lit, on, "pad {}", i + 1);
+        assert_eq!(p.color, if on { Tone::Green } else { Tone::Faint });
     }
     r.hit(2, 100);
     assert!(!r.view().pads[2].lit && r.view().pads[9].lit);
