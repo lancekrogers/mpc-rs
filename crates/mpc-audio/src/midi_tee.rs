@@ -1,15 +1,16 @@
 //! The MIDI Configuration rows on the input side, wrapped around any port source so the
-//! pad handler is untouched: MIDI Sync In (clock, Start/Stop/Continue, Song Position) drives
-//! the transport, Receive Program Change selects sequences, MIDI Thru forwards what came in,
+//! pad handler is untouched: MIDI Sync In (clock, Start/Stop/Continue, Song Position, or
+//! time code) drives the transport, Receive Program Change selects sequences, MIDI Thru forwards what came in,
 //! and Pad MIDI In Off keeps notes from the pads. Also the app's own (virtual) ports.
 
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mpc_core::midi::{MidiEvent, Parser};
 use mpc_core::midi_sync::{
-    ClockFollower, MidiSettings, PPQ_PER_PULSE, PULSES_PER_QUARTER, ProgramChange, SyncAction,
+    ClockFollower, MidiSettings, MtcAction, MtcFollower, PPQ_PER_PULSE, PULSES_PER_QUARTER,
+    ProgramChange, SyncAction, ticks_at,
 };
 use mpc_core::project::SEQUENCE_COUNT;
 
@@ -65,7 +66,14 @@ pub trait TransportSink: Send {
     }
     /// Playing (and not counting in), the playhead tick and the sequence length.
     fn position(&self) -> Option<(f64, f64)>;
+    /// The tempo, for time code (which carries none); 120 when unknown.
+    fn bpm(&self) -> f64 {
+        120.0
+    }
 }
+
+/// Time code positions averaged before the playhead is moved (half a second).
+const MTC_AVERAGE: usize = 8;
 
 impl TransportSink for SharedSender {
     fn command(&mut self, cmd: Command) -> bool {
@@ -74,6 +82,9 @@ impl TransportSink for SharedSender {
     fn position(&self) -> Option<(f64, f64)> {
         let t = self.status().transport();
         (t.playing && !t.count_in).then_some((t.tick, t.length))
+    }
+    fn bpm(&self) -> f64 {
+        self.status().transport().bpm
     }
 }
 
@@ -92,6 +103,9 @@ pub struct SyncReport {
 pub struct MidiIn<T> {
     settings: MidiSettings,
     follower: ClockFollower,
+    time_code: MtcFollower,
+    /// When the last bytes came, on the driver's clock and ours, for `poll`.
+    last: Option<(Instant, u64)>,
     parser: Parser,
     strip: Parser,
     transport: T,
@@ -106,6 +120,8 @@ impl<T: TransportSink> MidiIn<T> {
         Self {
             settings,
             follower: ClockFollower::default(),
+            time_code: MtcFollower::default(),
+            last: None,
             parser: Parser::new(),
             strip: Parser::new(),
             transport,
@@ -120,6 +136,9 @@ impl<T: TransportSink> MidiIn<T> {
         if !settings.sync_in.clock() {
             self.follower = ClockFollower::default();
         }
+        if !settings.sync_in.mtc() {
+            self.time_code = MtcFollower::default();
+        }
         self.settings = settings;
     }
 
@@ -130,7 +149,8 @@ impl<T: TransportSink> MidiIn<T> {
 
     pub fn report(&self) -> SyncReport {
         SyncReport {
-            following: self.settings.sync_in.clock() && self.follower.running(),
+            following: (self.settings.sync_in.clock() && self.follower.running())
+                || (self.settings.sync_in.mtc() && self.time_code.running()),
             bpm: self.follower.bpm(),
             ..self.report
         }
@@ -148,7 +168,9 @@ impl<T: TransportSink> MidiIn<T> {
         if s.thru
             && let Some(tx) = &self.thru
         {
-            let fwd: Vec<u8> = if s.sync_out.clock() {
+            let fwd: Vec<u8> = if s.sync_out.mtc() && is_time_code(bytes) {
+                Vec::new()
+            } else if s.sync_out.clock() {
                 bytes
                     .iter()
                     .copied()
@@ -187,6 +209,15 @@ impl<T: TransportSink> MidiIn<T> {
                 self.track_phase();
             }
         }
+        if s.sync_in.mtc() {
+            self.last = Some((Instant::now(), time_us));
+            let bpm = self.transport.bpm();
+            let mut actions = Vec::new();
+            self.time_code.feed(time_us, bytes, |a| actions.push(a));
+            for a in actions {
+                self.time_code_action(a, bpm);
+            }
+        }
         if s.program_change == ProgramChange::Sequence {
             let Self {
                 parser,
@@ -222,20 +253,61 @@ impl<T: TransportSink> MidiIn<T> {
         keep
     }
 
-    fn track_phase(&mut self) {
-        let Some((tick, length)) = self.transport.position() else {
-            self.phase_n = 0;
-            self.phase_sum = 0.0;
-            return;
-        };
-        let Some(err) = self.follower.phase_error(tick, length) else {
-            return;
-        };
-        self.phase_sum += err;
-        self.phase_n += 1;
-        if self.phase_n < PULSES_PER_QUARTER {
+    /// Time code stops when it stops coming: call this now and then (the panel does, each
+    /// frame) so a master that stopped stops the transport.
+    pub fn poll(&mut self, now: Instant) {
+        if !self.settings.sync_in.mtc() {
             return;
         }
+        let Some((at, us)) = self.last else {
+            return;
+        };
+        let us = us + now.saturating_duration_since(at).as_micros() as u64;
+        let mut stop = false;
+        self.time_code.idle(us, |a| stop = a == MtcAction::Stop);
+        if stop {
+            self.time_code_action(MtcAction::Stop, 0.0);
+        }
+    }
+
+    fn time_code_action(&mut self, a: MtcAction, bpm: f64) {
+        match a {
+            MtcAction::Locate(secs) => {
+                self.transport.command(Command::Locate {
+                    tick: Some(ticks_at(secs, bpm)),
+                    delta: None,
+                });
+            }
+            MtcAction::Start(secs) => {
+                self.phase_n = 0;
+                self.phase_sum = 0.0;
+                self.transport.command(Command::Locate {
+                    tick: Some(ticks_at(secs, bpm)),
+                    delta: None,
+                });
+                self.transport.command(Command::Play { cont: true });
+            }
+            MtcAction::Stop => {
+                self.transport.command(Command::Stop);
+            }
+            MtcAction::Position(secs) => {
+                let Some((tick, length)) = self.transport.position() else {
+                    return;
+                };
+                if length <= 0.0 {
+                    return;
+                }
+                let d = (tick - ticks_at(secs, bpm)).rem_euclid(length);
+                self.phase_sum += if d > length / 2.0 { d - length } else { d };
+                self.phase_n += 1;
+                if self.phase_n >= MTC_AVERAGE {
+                    self.correct();
+                }
+            }
+        }
+    }
+
+    fn correct(&mut self) {
         let mean = self.phase_sum / self.phase_n as f64;
         self.report.last_error = mean;
         self.phase_sum = 0.0;
@@ -248,6 +320,27 @@ impl<T: TransportSink> MidiIn<T> {
             self.report.corrections += 1;
         }
     }
+
+    fn track_phase(&mut self) {
+        let Some((tick, length)) = self.transport.position() else {
+            self.phase_n = 0;
+            self.phase_sum = 0.0;
+            return;
+        };
+        let Some(err) = self.follower.phase_error(tick, length) else {
+            return;
+        };
+        self.phase_sum += err;
+        self.phase_n += 1;
+        if self.phase_n >= PULSES_PER_QUARTER {
+            self.correct();
+        }
+    }
+}
+
+/// A quarter frame or a full-frame time code message.
+fn is_time_code(bytes: &[u8]) -> bool {
+    matches!(bytes, [0xF1, _] | [0xF0, 0x7F, _, 0x01, 0x01, ..])
 }
 
 /// A message as bytes, with its status byte.

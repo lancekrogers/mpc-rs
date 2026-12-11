@@ -73,10 +73,9 @@ MIDI port) has never been compiled.
 On one Linux touchscreen laptop, earlier builds played two fingers at once
 and felt immediate.
 
-Known gaps: no playhead on the waveform, no live take on the recording
-screen, no gain reduction on the compressor; Pad MIDI Out sends live hits
-only; MTC is treated as Off. [PARITY.md](PARITY.md) gives every row of the
-guide a status.
+MIDI Sync In and Out take MIDI Clock or MTC (30 fps non-drop); Pad MIDI Out
+sends live and sequenced notes. [PARITY.md](PARITY.md) gives every row of
+the guide a status.
 
 ## Your files
 

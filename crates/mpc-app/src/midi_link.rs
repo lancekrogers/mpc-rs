@@ -52,6 +52,10 @@ impl TransportSink for UiTransport {
         let t = self.sender.status().transport();
         (t.playing && !t.count_in).then_some((t.tick, t.length))
     }
+
+    fn bpm(&self) -> f64 {
+        self.sender.status().transport().bpm
+    }
 }
 
 /// A port source whose callbacks also go to the panel.
@@ -220,6 +224,7 @@ impl MidiLink {
         }
         if let Some(c) = &self.clock {
             c.set_enabled(settings.sync_out.clock());
+            c.set_mtc(settings.sync_out.mtc());
             let sends = settings.pad_out != mpc_core::midi_sync::PadMidiOut::Never;
             c.set_pad_notes(sends.then(|| self.pad_notes()));
             for pad in 0..mpc_core::PAD_COUNT {
@@ -235,12 +240,19 @@ impl MidiLink {
         self.apply(self.settings);
     }
 
+    /// Lets time code in notice a master that stopped sending.
+    pub fn poll(&self) {
+        if let Some(mi) = &self.midi_in {
+            lock(mi).poll(std::time::Instant::now());
+        }
+    }
+
     /// The next message from the driver thread, if any.
     pub fn next(&mut self) -> Option<FromMidi> {
         self.rx.try_recv().ok()
     }
 
-    /// Following an external clock now.
+    /// Following an external clock or time code now.
     pub fn following(&self) -> bool {
         self.midi_in
             .as_ref()

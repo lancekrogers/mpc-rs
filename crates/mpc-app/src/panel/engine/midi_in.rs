@@ -42,6 +42,9 @@ pub fn tick(m: &mut EngineModel) {
     let mut pressure = Vec::new();
     let now = m.now;
     m.ui.midi_in.expr.tick(now, |u| pressure.push(u));
+    if let Some(l) = &m.link {
+        l.poll();
+    }
     while let Some(msg) = m.link.as_mut().and_then(|l| l.next()) {
         match msg {
             FromMidi::Tempo(bpm) => follow_tempo(m, bpm),

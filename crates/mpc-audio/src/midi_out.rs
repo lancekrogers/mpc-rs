@@ -168,15 +168,11 @@ fn run(
                 queue.remove(0);
                 send(&mut sink, msg.bytes());
                 if msg.off_after > 0 {
-                    let [status, note, _] = msg.bytes;
+                    let (status, note) = (msg.bytes[0], msg.bytes[1]);
+                    let off = [0x80 | (status & 0x0F), note, 0];
                     insert(
                         &mut queue,
-                        ClockMsg {
-                            frame: msg.frame + msg.off_after as u64,
-                            len: 3,
-                            bytes: [0x80 | (status & 0x0F), note, 0],
-                            off_after: 0,
-                        },
+                        ClockMsg::new(msg.frame + msg.off_after as u64, &off, 0),
                     );
                 }
             }

@@ -106,7 +106,7 @@ fn midi_config_rows_change_and_are_kept_in_the_project() {
         r.status()
     );
     r.tap("plus");
-    assert!(r.status().contains("MTC is not built"), "{}", r.status());
+    assert!(r.status().contains("MIDI Sync Out: MTC"), "{}", r.status());
     r.tap("minus");
     r.turn("encoder", at("Pad MIDI Out") - at("MIDI Sync Out"));
     r.tap("plus");

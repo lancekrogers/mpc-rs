@@ -312,3 +312,96 @@ fn the_compressor_screen_meters_its_gain_reduction() {
     r.shift_pad(4);
     assert!(!r.text().contains("reduction_db: 0.0"), "{}", r.text());
 }
+
+fn set_midi_row(r: &mut Rig, name: &str, value: &str) {
+    use super::midi_config;
+    if r.m.screen != super::screen::ScreenId::MidiConfig {
+        r.shift_pad(7);
+    }
+    let rows = midi_config::rows(&r.m);
+    let at = rows.iter().position(|(l, _)| l == name).unwrap() as i32;
+    r.turn("encoder", at - midi_config::selected(&r.m) as i32);
+    for _ in 0..3 {
+        if midi_config::rows(&r.m)[at as usize].1 == value {
+            return;
+        }
+        r.tap("plus");
+    }
+    assert_eq!(midi_config::rows(&r.m)[at as usize].1, value);
+}
+
+#[test]
+fn midi_sync_out_mtc_sends_a_full_frame_then_quarter_frames_while_playing() {
+    let (mut r, wire) = midi_rig(mpc_core::midi_sync::MidiSettings::default());
+    set_midi_row(&mut r, "MIDI Sync Out", "MTC");
+    assert!(r.status().contains("MIDI Sync Out: MTC"), "{}", r.status());
+    r.tap("main");
+    r.tap("play");
+    r.run(0.5);
+    r.tap("stop");
+    let got = wait_for(&wire, 50);
+    assert_eq!(
+        got[0],
+        mpc_core::midi_sync::full_frame(0.0).to_vec(),
+        "a full frame at the start"
+    );
+    let quarters = got.iter().filter(|m| m[0] == 0xF1).count();
+    assert!(
+        (50..=64).contains(&quarters),
+        "{quarters} quarter frames in 0.5 s"
+    );
+    assert!(
+        got.iter().all(|m| m[0] == 0xF1 || m[0] == 0xF0),
+        "no clock with MTC"
+    );
+    assert_eq!(
+        &got[1][..],
+        &[0xF1, 0x00][..],
+        "piece 0 of 00:00:00:00 first"
+    );
+}
+
+#[test]
+fn midi_sync_in_mtc_locates_starts_and_stops_the_transport() {
+    use mpc_core::midi_sync::{full_frame, quarter_frame, ticks_at};
+    let mut r = Rig::bundled();
+    let (mut link, tx) = crate::midi_link::MidiLink::idle(Default::default());
+    let sender = r.m.audio.controller_mut().unwrap().take_sender().unwrap();
+    link.listen(sender, tx);
+    r.m.ui.midi_in.map = link.map.clone();
+    r.m.link = Some(link);
+    set_midi_row(&mut r, "MIDI Sync In", "MTC");
+    r.tap("main");
+    let bpm = r.m.controller().unwrap().status().transport().bpm;
+    let len = r.m.controller().unwrap().status().transport().length;
+    let secs = 2.0 + 4.0 / 30.0;
+    r.m.link.as_ref().unwrap().receive(&full_frame(secs));
+    r.run(0.02);
+    let t = r.m.controller().unwrap().status().transport();
+    assert!(!t.playing);
+    let want = ticks_at(secs, bpm).rem_euclid(len);
+    assert!(
+        (t.tick - want).abs() < 1.0,
+        "located to {} not {want}",
+        t.tick
+    );
+
+    let q0 = (secs * 120.0).round() as u64;
+    for q in q0..q0 + 8 {
+        r.m.link.as_ref().unwrap().receive(&quarter_frame(q));
+    }
+    r.run(0.05);
+    let t = r.m.controller().unwrap().status().transport();
+    assert!(t.playing, "the eighth quarter frame starts the transport");
+    assert!(r.m.link.as_ref().unwrap().following());
+    let from = ticks_at(secs + 1.75 / 30.0, bpm);
+    let ahead = (t.tick - from).rem_euclid(len);
+    assert!(ahead < ticks_at(0.2, bpm), "{} from {from}", t.tick);
+
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    r.run(0.05);
+    assert!(
+        !r.m.controller().unwrap().status().transport().playing,
+        "time code stopped coming: the transport stops"
+    );
+}

@@ -490,3 +490,32 @@ fn sending_sequenced_pad_notes_does_not_allocate() {
     assert!(notes >= 16, "{notes} notes");
     assert_eq!(feed.shared.dropped(), 0);
 }
+
+#[test]
+fn sending_time_code_does_not_allocate() {
+    let (mut ctl, mut null) = NullBackend::new(Player::from_kit(kit(), 48_000), 2);
+    let (clock, mut feed) = mpc_audio::clock_pair(48_000);
+    clock.shared().set_mtc(true);
+    null.engine_mut().set_clock_out(clock);
+    let mut out = vec![0.0f32; 4096 * 2];
+    null.pull_into(&mut out);
+    let mut quarters = 0;
+    let n = counted(|| {
+        ctl.send(Command::Play { cont: false });
+        for round in 0..40 {
+            if round == 20 {
+                ctl.send(Command::Stop);
+            }
+            if round == 25 {
+                ctl.send(Command::Play { cont: true });
+            }
+            null.pull_into(&mut out);
+            while let Ok(m) = feed.rx.pop() {
+                quarters += usize::from(m.bytes[0] == 0xF1);
+            }
+        }
+    });
+    assert_eq!(n, 0, "allocations sending time code");
+    assert!(quarters > 300, "{quarters}");
+    assert_eq!(feed.shared.dropped(), 0);
+}

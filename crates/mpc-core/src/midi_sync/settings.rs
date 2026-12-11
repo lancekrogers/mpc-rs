@@ -28,7 +28,7 @@ pub enum SyncMode {
     #[default]
     Off,
     MidiClock,
-    /// Listed by the guide; not built (treated as Off).
+    /// MIDI Time Code, 30 fps non-drop.
     Mtc,
 }
 
@@ -89,9 +89,12 @@ impl SyncMode {
             .find(|m| m.name() == s)
     }
 
-    /// MIDI Clock is built; MTC is not.
     pub fn clock(self) -> bool {
         self == SyncMode::MidiClock
+    }
+
+    pub fn mtc(self) -> bool {
+        self == SyncMode::Mtc
     }
 }
 

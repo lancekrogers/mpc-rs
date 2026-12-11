@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 164 | 25 | 34 |
+| done | 164 | 27 | 34 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
-| approximated | 19 | 20 | 12 |
+| approximated | 19 | 18 | 12 |
 | missing | 8 | 4 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -46,7 +46,7 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | F3 | 3 | REC GAIN | analogue input level of the rear inputs | — | **missing** | — | no input gain stage, analogue or digital |
 | F4 | 4 | AUDIO IN | line/mic input | — | **approximated** | mpc-audio `input`, `input_list`; panel Settings and Sample Record (main) | the computer's input devices, chosen on the Settings page (SETTINGS button, Input Config B2, MIDI Config B3) or with `--input`, and kept in the project by the host's device id with its label as a fallback (tests `equal_labels_resolve_to_the_device_picked_by_id_and_the_next_take_uses_it`, `the_laptop_listing_offers_the_system_default_and_the_codec_only`); on Linux the list is the system default plus hardware capture devices; K1 Source picks a stereo pair, one channel or Resample (test `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project`) |
 | F5 | 5 | AUDIO OUT | output | — | **approximated** | mpc-audio `output` (main) | plays through the default output device only; no output picker; heard on one Linux laptop |
-| F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **approximated** | mpc-audio `midi`, `midi_out`; app `midi_link` (main) | MIDI IN plays pads and drives the MIDI Config rows (M rows); MIDI OUT sends pad notes (live and sequenced) and MIDI clock (test `pad_midi_out_sends_live_hits_on_the_out_channel`); SYNC OUT's 5 V pulse needs hardware (M10); PHONES is the computer's output; folders stand in for the card |
+| F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **approximated** | mpc-audio `midi`, `midi_out`; app `midi_link` (main) | MIDI IN plays pads and drives the MIDI Config rows (M rows); MIDI OUT sends pad notes (live and sequenced) and MIDI clock or time code (test `pad_midi_out_sends_live_hits_on_the_out_channel`); SYNC OUT's 5 V pulse needs hardware (M10); PHONES is the computer's output; folders stand in for the card |
 | F10 | 10 | Display | menus and parameters | — | **done** | panel `gfx`, filled by `engine::paint` and `paint_lists` (main) | every screen is drawn graphically from the engine (tests `every_screen_fits_the_display`, `every_screen_renders_on_the_panel`); the waveform playhead, the live take waveform and the compressor's gain-reduction meter are fed from the engine (tests `the_waveform_shows_a_playhead_while_the_pad_plays`, `a_take_is_drawn_as_it_records`, `the_compressor_screen_meters_its_gain_reduction`) |
 | F11-12 | 11-12 | Battery, Charging icons | — | — | **needs hardware** | — | the app has no battery of its own (H7, H8) |
 | F13 | 13 | MAIN VOLUME | output level | — | **done** | panel MAIN VOLUME; mpc-core `Mixer::set_main_volume` (main) | a drag scales the output and is saved with the project (test `trim_sample_writes_a_new_file_and_main_volume_scales_the_output`); golden `main_volume_half` |
@@ -426,8 +426,8 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | M3 | p.60 | MIDI Out Channel 1-16 | **done** | MIDI Config; app `midi_link`; mpc-audio `midi_out` (main) | test `pad_midi_out_sends_live_hits_on_the_out_channel` | — |
 | M4 | p.60 | Pad MIDI In: Off / On | **approximated** | MIDI Config; app `--midi` (main) | none | a MIDI Config row; MIDI is off unless a port is given at launch or MIDI Port is USB; no model test changes the row |
 | M5 | p.60 | Pad MIDI Out: Never / Always / Empty | **done** | MIDI Config; app `midi_link`; mpc-audio `midi_out`, `pad_notes`; mpc-core `player` (main) | tests `pad_midi_out_modes`, `pad_midi_out_sends_live_hits_on_the_out_channel`, `sequenced_notes_go_out_on_pad_midi_out_with_their_note_off`, `sequenced_notes_follow_never_and_empty`, `sending_sequenced_pad_notes_does_not_allocate` | live hits go out at once; sequenced notes are stamped with their frame and leave in time with the audio, a one-shot's Note Off after the event's length (0.1 s for note repeat) |
-| M6 | p.60 | MIDI Sync In: Off / MIDI Clock / MTC | **approximated** | MIDI Config; mpc-audio `midi_tee`; app `midi_link` (main) | tests `an_external_clock_drives_the_transport`, `the_masters_tempo_sets_global_tempo_mode_and_the_bpm` | MIDI Clock follows the master's transport and tempo; MTC is listed but treated as Off |
-| M7 | p.60 | MIDI Sync Out: Off / MIDI Clock / MTC | **approximated** | MIDI Config; mpc-audio `midi_out`, `sync` (main) | tests `the_output_thread_sends_clock_on_time_and_notes_at_once`, `midi_config_rows_change_and_are_kept_in_the_project` | MIDI Clock out on the MIDI output; MTC is listed but treated as Off |
+| M6 | p.60 | MIDI Sync In: Off / MIDI Clock / MTC | **done** | MIDI Config; mpc-audio `midi_tee`; mpc-core `midi_sync::mtc`; app `midi_link` (main) | tests `an_external_clock_drives_the_transport`, `the_masters_tempo_sets_global_tempo_mode_and_the_bpm`, `midi_sync_in_mtc_locates_starts_and_stops_the_transport`, `time_code_encodes_and_decodes_hours_minutes_seconds_and_frames` | MIDI Clock follows the master's transport and tempo. MTC (30 fps): a full frame while stopped locates, the first complete quarter-frame group plays from its time, positions keep the playhead within 40 ticks (averaged over half a second), and a quarter of a second without quarter frames stops; time code carries no tempo, so the sequence keeps its own and seconds become ticks at it |
+| M7 | p.60 | MIDI Sync Out: Off / MIDI Clock / MTC | **done** | MIDI Config; mpc-audio `midi_out`, `sync`; mpc-core `midi_sync::mtc` (main) | tests `the_output_thread_sends_clock_on_time_and_notes_at_once`, `midi_config_rows_change_and_are_kept_in_the_project`, `midi_sync_out_mtc_sends_a_full_frame_then_quarter_frames_while_playing`, `time_code_sent_from_the_audio_clock_is_followed_back_to_the_same_position`, `sending_time_code_does_not_allocate` | MIDI Clock, or MTC at 30 fps non-drop: a full frame where play starts, then quarter frames stamped by audio frame; the time runs on from the start position through loops; nothing is sent while stopped; MIDI Thru drops incoming time code while MTC goes out |
 | M8 | p.60 | MIDI Thru | **done** | MIDI Config; mpc-audio `midi_tee` (main) | test `pad_midi_in_and_thru_wrap_any_port` | a MIDI Config row forwards input to the MIDI output |
 | M9 | p.60 | Receive Program Change: Off / Sequence (selects sequences) | **done** | MIDI Config; mpc-audio `midi_tee` (main) | test `channel_messages_parse` | a MIDI Config row; with Sequence, a Program Change selects that sequence |
 | M10 | p.15, 61 | SYNC OUT 5 V clock pulse: CV/Sync Out on/off, Base 1-8 PPQN, Division 1-24 | **needs hardware** | — | none | needs a DC-coupled output; see decisions |
@@ -579,11 +579,11 @@ Sections run in order; each line names the rows it closes.
 7. Built: Fader menu, targets and on/off. (P61-P63 FP9 F22)
 8. Built: Name entry as the guide describes it. (J21)
 9. Partly built: Project menu: Load demos, kits (samples only), user; Save with a name; New; auto-save and reopen at the last state; startup demo. (J1-J7 J22 J27 FP16) Built: load a user project, Save with a name, New, auto-save. Not built: Load demos, kits (samples only), reopening at the last state, startup demo.
-10. Partly built: Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26) Built: a flat list of the project's samples. Not built: folders, internal and card trees, auto-preview.
+10. Partly built: Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26) Built: the project's samples in folders, with a file menu and a trash. Not built: internal and card trees, auto-preview.
 11. Built: Import formats beyond WAV. (J25)
 12. Built: Song list browsing and export cancel. (G5 G6 G13)
 13. Reset Factory Settings and Reset Factory Data. (J19 J20)
-14. Partly built: MIDI out, Out Channel, Pad MIDI Out, Thru, Sync In and Out, Program Change to sequences. (M3 M5-M9 F6-9) Not built: MTC, which is treated as Off; Pad MIDI Out for sequenced notes.
+14. Built: MIDI out, Out Channel, Pad MIDI Out (live and sequenced notes), Thru, Sync In and Out (MIDI Clock and MTC), Program Change to sequences. (M3 M5-M9 F6-9)
 15. Partly built: A virtual MIDI device for other software; an update path. (H3 H4 H1 F2) Built: virtual MIDI ports on macOS and Linux. Not built: an update path.
 
 ### 6. Verification on real devices (alongside every step above)

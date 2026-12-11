@@ -84,9 +84,7 @@ fn change_midi(m: &mut EngineModel, name: &str, values: &[&str], dir: i32) {
         link.apply(s);
     }
     let note = match (name, next) {
-        (_, "MTC") => " (MTC is not built; treated as Off)",
         ("MIDI Port", _) => " (opens the ports at the next launch)",
-        ("Pad MIDI Out", _) => " (live pad hits; sequenced notes do not send)",
         _ if m.link.is_none() => " (saved; MIDI is not running)",
         _ => "",
     };

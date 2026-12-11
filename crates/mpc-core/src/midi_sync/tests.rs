@@ -276,3 +276,84 @@ fn start_stop_continue_and_count_in() {
     assert_eq!(c[0].1, vec![0xF2, 4, 0], "sixteenth 4");
     assert_eq!(c[1].1, vec![0xFB]);
 }
+
+#[test]
+fn time_code_encodes_and_decodes_hours_minutes_seconds_and_frames() {
+    let secs = 3723.0 + 16.0 / 30.0;
+    assert_eq!(
+        full_frame(secs),
+        [0xF0, 0x7F, 0x7F, 0x01, 0x01, 0x60 | 1, 2, 3, 16, 0xF7]
+    );
+    let q0 = (secs * 120.0).round() as u64;
+    let group: Vec<u8> = (q0..q0 + 8).flat_map(quarter_frame).collect();
+    assert_eq!(
+        group,
+        [
+            0xF1, 0x00, 0xF1, 0x11, 0xF1, 0x23, 0xF1, 0x30, 0xF1, 0x42, 0xF1, 0x50, 0xF1, 0x61,
+            0xF1, 0x76
+        ]
+    );
+    let mut f = MtcFollower::default();
+    let mut got = Vec::new();
+    f.feed(0, &full_frame(secs), |a| got.push(a));
+    f.feed(10, &group, |a| got.push(a));
+    let MtcAction::Start(at) = got[1] else {
+        panic!("{got:?}")
+    };
+    assert_eq!(got[0], MtcAction::Locate(secs));
+    assert!((at - (secs + 1.75 / 30.0)).abs() < 1e-9, "{at}");
+    f.idle(10 + MTC_GAP_US + 1, |a| got.push(a));
+    assert_eq!(got.last(), Some(&MtcAction::Stop));
+    assert!(!f.running());
+}
+
+#[test]
+fn time_code_sent_from_the_audio_clock_is_followed_back_to_the_same_position() {
+    let rate = 48_000u32;
+    let mut g = MtcGen::new(rate);
+    let mut f = MtcFollower::default();
+    let mut actions = Vec::new();
+    let bpm = 120.0;
+    let mut tick = 1920.0;
+    let mut frame = 0u64;
+    let mut quarters = 0;
+    for _ in 0..200 {
+        let t = BlockTransport {
+            playing: true,
+            count_in: false,
+            tick,
+            bpm,
+        };
+        let mut msgs: Vec<(u64, Vec<u8>)> = Vec::new();
+        g.block(t, 512, |at, m| msgs.push((frame + at as u64, m.to_vec())));
+        for (at, m) in msgs {
+            quarters += usize::from(m[0] == 0xF1);
+            let us = at * 1_000_000 / rate as u64;
+            let heard = seconds_at(1920.0, bpm) + at as f64 / rate as f64;
+            f.feed(us, &m, |a| actions.push((heard, a)));
+        }
+        frame += 512;
+        tick += 512.0 * bpm * 960.0 / (60.0 * rate as f64);
+    }
+    let secs = 200.0 * 512.0 / rate as f64;
+    assert!((quarters as f64 - secs * 120.0).abs() <= 1.0, "{quarters}");
+    assert!(matches!(actions[0].1, MtcAction::Locate(s) if (s - 1.0).abs() < 1e-9));
+    assert!(matches!(actions[1].1, MtcAction::Start(_)));
+    for (heard, a) in &actions[1..] {
+        let (MtcAction::Start(s) | MtcAction::Position(s)) = *a else {
+            panic!("{a:?}")
+        };
+        assert!((s - heard).abs() < 0.5 / 120.0, "{s} heard at {heard}");
+    }
+    assert!(actions.len() > 20);
+
+    let stop = BlockTransport {
+        playing: false,
+        count_in: false,
+        tick,
+        bpm,
+    };
+    let mut after = 0;
+    g.block(stop, 512, |_, _| after += 1);
+    assert_eq!(after, 0, "nothing is sent while stopped");
+}

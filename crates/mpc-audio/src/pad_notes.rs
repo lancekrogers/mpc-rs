@@ -104,13 +104,7 @@ impl ClockOut {
             } else {
                 ([0x80 | ch, note, 0], 0)
             };
-            let msg = ClockMsg {
-                frame: self.base + n.at as u64,
-                len: 3,
-                bytes,
-                off_after,
-            };
-            self.push(msg);
+            self.push(ClockMsg::new(self.base + n.at as u64, &bytes, off_after));
         }
     }
 }
