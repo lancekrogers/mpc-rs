@@ -197,6 +197,11 @@ impl Default for Sequence {
 }
 
 impl Sequence {
+    /// A sequence as term-mpc validates one it is sent (`validSequence`).
+    pub fn from_json(v: &serde_json::Value, time_sig: [u32; 2]) -> Sequence {
+        read::sequence(v, time_sig)
+    }
+
     pub fn ticks(&self, time_sig: [u32; 2]) -> u32 {
         self.bars.max(1) * ticks_per_bar(time_sig)
     }

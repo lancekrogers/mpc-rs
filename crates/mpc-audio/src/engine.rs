@@ -1,23 +1,81 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 
-use mpc_core::Mixer;
+use mpc_core::seq::{Recorded, SeqConfig, SeqData};
+use mpc_core::timing::Division;
+use mpc_core::{Player, WarpSet};
 
 /// Largest block rendered at once; bigger device buffers are rendered in chunks.
 pub const MAX_BLOCK: usize = 2048;
 pub const COMMAND_CAPACITY: usize = 256;
+/// Recorded edits waiting for the app.
+pub const EVENT_CAPACITY: usize = 4096;
+const TRASH_CAPACITY: usize = 64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Command {
     Hit {
         pad: u8,
         velocity: u8,
     },
-    /// Pad let go: ends Note On voices.
+    /// Pad let go: ends Note On voices and held notes.
     Release {
         pad: u8,
     },
     StopAll,
+    /// PLAY from the start, or CONTINUE from the playhead.
+    Play {
+        cont: bool,
+    },
+    Stop,
+    /// SEQ REC on, off, or toggled.
+    Record(Option<bool>),
+    /// Picks a sequence; while playing it waits for the end of the current one.
+    Select(u8),
+    Locate {
+        tick: Option<f64>,
+        delta: Option<f64>,
+    },
+    /// Global tempo; send the warp renders for it first (`Warps`).
+    Bpm(f64),
+    Configure(Box<SeqConfig>),
+    EraseHold {
+        pad: u8,
+        on: bool,
+    },
+    NoteRepeat {
+        on: bool,
+        division: Division,
+    },
+    Recall,
+    /// A sequence edited by the app, with the last recorded serial it applied.
+    SetSequence {
+        index: u8,
+        data: Box<SeqData>,
+        seen: Option<u64>,
+    },
+    Warps(Box<WarpSet>),
+}
+
+/// Replaced data the audio thread hands back to be dropped elsewhere.
+pub enum Trash {
+    Sequence(Box<SeqData>),
+    Warps(Box<WarpSet>),
+    Config(Box<SeqConfig>),
+}
+
+/// Transport as last rendered.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Transport {
+    pub playing: bool,
+    pub recording: bool,
+    pub count_in: bool,
+    pub armed: bool,
+    pub sequence: usize,
+    pub queued: Option<usize>,
+    pub tick: f64,
+    pub length: f64,
+    pub bpm: f64,
 }
 
 #[derive(Debug, Default)]
@@ -28,6 +86,20 @@ pub struct Status {
     last_callback_frames: AtomicU32,
     dropped_commands: AtomicU64,
     stream_errors: AtomicU64,
+    playing: AtomicBool,
+    recording: AtomicBool,
+    count_in: AtomicBool,
+    armed: AtomicBool,
+    sequence: AtomicU32,
+    queued: AtomicI64,
+    tick: AtomicU64,
+    length: AtomicU64,
+    bpm: AtomicU64,
+    not_recorded: AtomicU64,
+    lost_events: AtomicU64,
+    leaked: AtomicU64,
+    warp_misses: AtomicU64,
+    rec_offset: AtomicU32,
 }
 
 impl Status {
@@ -52,11 +124,47 @@ impl Status {
     pub(crate) fn note_stream_error(&self) {
         self.stream_errors.fetch_add(1, Ordering::Relaxed);
     }
+    /// Hits or edits not recorded because a sequence or the report was full.
+    pub fn not_recorded(&self) -> u64 {
+        self.not_recorded.load(Ordering::Relaxed)
+    }
+    /// Recorded edits the app never received because its queue was full.
+    pub fn lost_events(&self) -> u64 {
+        self.lost_events.load(Ordering::Relaxed)
+    }
+    /// Replaced data the audio thread could not hand back (leaked rather than freed there).
+    pub fn leaked(&self) -> u64 {
+        self.leaked.load(Ordering::Relaxed)
+    }
+    pub fn warp_misses(&self) -> u64 {
+        self.warp_misses.load(Ordering::Relaxed)
+    }
+    /// Frames live hits are stamped earlier by, from the output latency.
+    pub fn rec_offset(&self) -> u32 {
+        self.rec_offset.load(Ordering::Relaxed)
+    }
+    pub fn transport(&self) -> Transport {
+        let f = |a: &AtomicU64| f64::from_bits(a.load(Ordering::Relaxed));
+        let q = self.queued.load(Ordering::Relaxed);
+        Transport {
+            playing: self.playing.load(Ordering::Relaxed),
+            recording: self.recording.load(Ordering::Relaxed),
+            count_in: self.count_in.load(Ordering::Relaxed),
+            armed: self.armed.load(Ordering::Relaxed),
+            sequence: self.sequence.load(Ordering::Relaxed) as usize,
+            queued: (q >= 0).then_some(q as usize),
+            tick: f(&self.tick),
+            length: f(&self.length),
+            bpm: f(&self.bpm),
+        }
+    }
 }
 
-/// The UI side: sends commands without blocking.
+/// The UI side: sends commands without blocking, receives recorded edits.
 pub struct Controller {
     tx: rtrb::Producer<Command>,
+    events: rtrb::Consumer<Recorded>,
+    trash: rtrb::Consumer<Trash>,
     status: Arc<Status>,
 }
 
@@ -83,6 +191,21 @@ impl Controller {
         })
     }
 
+    /// Recorded edits, oldest first.
+    pub fn drain(&mut self, mut f: impl FnMut(Recorded)) {
+        while let Ok(r) = self.events.pop() {
+            f(r);
+        }
+        self.collect_trash();
+    }
+
+    /// Drops what the audio thread replaced.
+    pub fn collect_trash(&mut self) {
+        while let Ok(t) = self.trash.pop() {
+            drop(t);
+        }
+    }
+
     pub fn status(&self) -> &Arc<Status> {
         &self.status
     }
@@ -90,37 +213,54 @@ impl Controller {
 
 /// The audio side: owned by the real-time callback.
 pub struct Engine {
-    mixer: Mixer,
+    player: Player,
     rx: rtrb::Consumer<Command>,
+    events: rtrb::Producer<Recorded>,
+    trash: rtrb::Producer<Trash>,
     status: Arc<Status>,
     l: Box<[f32]>,
     r: Box<[f32]>,
 }
 
-pub fn engine_pair(mixer: Mixer) -> (Controller, Engine) {
+pub fn engine_pair(player: Player) -> (Controller, Engine) {
     let (tx, rx) = rtrb::RingBuffer::new(COMMAND_CAPACITY);
+    let (ev_tx, ev_rx) = rtrb::RingBuffer::new(EVENT_CAPACITY);
+    let (trash_tx, trash_rx) = rtrb::RingBuffer::new(TRASH_CAPACITY);
     let status = Arc::new(Status::default());
     let controller = Controller {
         tx,
+        events: ev_rx,
+        trash: trash_rx,
         status: status.clone(),
     };
-    let engine = Engine {
-        mixer,
+    let mut engine = Engine {
+        player,
         rx,
+        events: ev_tx,
+        trash: trash_tx,
         status,
         l: vec![0.0; MAX_BLOCK].into_boxed_slice(),
         r: vec![0.0; MAX_BLOCK].into_boxed_slice(),
     };
+    engine.publish();
     (controller, engine)
 }
 
 impl Engine {
-    pub fn mixer(&self) -> &Mixer {
-        &self.mixer
+    pub fn player(&self) -> &Player {
+        &self.player
     }
 
     pub fn status(&self) -> &Arc<Status> {
         &self.status
+    }
+
+    /// Output latency in frames, from the backend; hits are stamped that much earlier.
+    pub fn set_latency(&mut self, frames: u32) {
+        if frames != self.status.rec_offset.load(Ordering::Relaxed) {
+            self.status.rec_offset.store(frames, Ordering::Relaxed);
+            self.player.set_rec_offset(frames as f64);
+        }
     }
 
     /// The whole callback body: apply queued commands, render, interleave into `out`.
@@ -131,16 +271,47 @@ impl Engine {
         self.end_callback(out.len() / channels.max(1));
     }
 
+    fn discard(&mut self, t: Trash) {
+        if let Err(rtrb::PushError::Full(t)) = self.trash.push(t) {
+            std::mem::forget(t);
+            self.status.leaked.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn apply(&mut self, cmd: Command) {
+        let p = &mut self.player;
+        match cmd {
+            Command::Hit { pad, velocity } => p.hit(pad as usize, velocity),
+            Command::Release { pad } => p.release(pad as usize),
+            Command::StopAll => p.stop_all(),
+            Command::Play { cont } => p.play(None, cont, false),
+            Command::Stop => p.stop(),
+            Command::Record(on) => p.record(on),
+            Command::Select(i) => p.select(i as usize),
+            Command::Locate { tick, delta } => p.locate(tick, delta),
+            Command::Bpm(bpm) => p.set_bpm(bpm),
+            Command::Configure(cfg) => {
+                p.configure((*cfg).clone());
+                self.discard(Trash::Config(cfg));
+            }
+            Command::EraseHold { pad, on } => p.erase_hold(pad as usize, on),
+            Command::NoteRepeat { on, division } => p.note_repeat(on, Some(division)),
+            Command::Recall => p.recall(),
+            Command::SetSequence { index, data, seen } => {
+                let old = p.set_sequence(index as usize, data, seen);
+                self.discard(Trash::Sequence(old));
+            }
+            Command::Warps(w) => {
+                let old = p.mixer_mut().swap_warps(w);
+                self.discard(Trash::Warps(old));
+            }
+        }
+    }
+
     /// `process` without the per-callback bookkeeping, for callers that split one callback.
     pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
         while let Ok(cmd) = self.rx.pop() {
-            match cmd {
-                Command::Hit { pad, velocity } => {
-                    self.mixer.trigger(pad as usize, velocity);
-                }
-                Command::Release { pad } => self.mixer.release(pad as usize),
-                Command::StopAll => self.mixer.stop_all(),
-            }
+            self.apply(cmd);
         }
         let channels = channels.max(1);
         let frames = out.len() / channels;
@@ -148,7 +319,7 @@ impl Engine {
         while done < frames {
             let n = (frames - done).min(MAX_BLOCK);
             let (l, r) = (&mut self.l[..n], &mut self.r[..n]);
-            self.mixer.render(l, r);
+            self.player.render(l, r);
             let dest = &mut out[done * channels..(done + n) * channels];
             for (i, frame) in dest.chunks_exact_mut(channels).enumerate() {
                 if channels == 1 {
@@ -162,12 +333,41 @@ impl Engine {
             done += n;
         }
         out[frames * channels..].fill(0.0);
+        let Engine {
+            player,
+            events,
+            status,
+            ..
+        } = self;
+        player.drain(|r| {
+            if events.push(r).is_err() {
+                status.lost_events.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+    }
+
+    fn publish(&mut self) {
+        let s = &self.status;
+        let t = self.player.state();
+        let r = Ordering::Relaxed;
+        s.playing.store(t.playing, r);
+        s.recording.store(t.recording, r);
+        s.count_in.store(t.count_in, r);
+        s.armed.store(t.armed, r);
+        s.sequence.store(t.sequence as u32, r);
+        s.queued.store(t.queued.map_or(-1, |q| q as i64), r);
+        s.tick.store(t.tick.to_bits(), r);
+        s.length.store(t.length.to_bits(), r);
+        s.bpm.store(t.bpm.to_bits(), r);
+        s.not_recorded.store(self.player.seq().dropped(), r);
+        s.warp_misses.store(self.player.mixer().warp_misses(), r);
+        s.active_voices
+            .store(self.player.mixer().active_voices() as u32, r);
     }
 
     pub fn end_callback(&mut self, frames: usize) {
+        self.publish();
         let s = &self.status;
-        s.active_voices
-            .store(self.mixer.active_voices() as u32, Ordering::Relaxed);
         s.callbacks.fetch_add(1, Ordering::Relaxed);
         s.frames.fetch_add(frames as u64, Ordering::Relaxed);
         s.last_callback_frames

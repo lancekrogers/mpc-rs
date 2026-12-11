@@ -32,7 +32,8 @@ impl Rates {
 pub(crate) enum Source {
     #[default]
     Sample,
-    Warp,
+    /// Index of the render in the mixer's warp set.
+    Warp(usize),
 }
 
 pub(crate) struct Start {

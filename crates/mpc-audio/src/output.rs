@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
-use mpc_core::{Kit, Mixer};
+use mpc_core::project::Project;
+use mpc_core::{Kit, Player};
 
 use crate::engine::{Controller, Engine, MAX_BLOCK, Status, engine_pair};
 
@@ -57,8 +58,12 @@ pub struct Output {
     pub info: OutputInfo,
 }
 
-/// Opens the default output device and plays the kit through it.
-pub fn start_output(kit: Kit, opts: &OutputOptions) -> Result<(Controller, Output), AudioError> {
+/// Opens the default output device and plays the project's kit and sequences through it.
+pub fn start_output(
+    kit: Kit,
+    project: &Project,
+    opts: &OutputOptions,
+) -> Result<(Controller, Output), AudioError> {
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or(AudioError::NoDevice)?;
     let device_name = device
@@ -101,7 +106,8 @@ pub fn start_output(kit: Kit, opts: &OutputOptions) -> Result<(Controller, Outpu
             buffer_size,
             ..base
         };
-        let (controller, engine) = engine_pair(Mixer::new(kit.clone(), config.sample_rate));
+        let player = Player::new(kit.clone(), project, config.sample_rate);
+        let (controller, engine) = engine_pair(player);
         let status = controller.status().clone();
         match build(&device, &config, format, engine, status) {
             Ok(stream) => {
@@ -153,12 +159,21 @@ where
     T: SizedSample + FromSample<f32> + 'static,
 {
     let channels = config.channels as usize;
+    let rate = config.sample_rate as f64;
     let mut scratch = vec![0.0f32; MAX_BLOCK * channels.max(1)];
     let on_error = move |_err: cpal::Error| status.note_stream_error();
     device
         .build_output_stream(
             *config,
-            move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+            move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+                let ts = info.timestamp();
+                let ahead = ts.playback.duration_since(ts.callback).as_secs_f64();
+                let frames = if ahead > 0.0 {
+                    (ahead * rate).round() as u32
+                } else {
+                    (data.len() / channels.max(1)) as u32
+                };
+                engine.set_latency(frames);
                 write_converted(&mut engine, &mut scratch, data, channels)
             },
             on_error,

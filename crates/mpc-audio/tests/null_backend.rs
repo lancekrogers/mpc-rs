@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use mpc_audio::{COMMAND_CAPACITY, Command, MAX_BLOCK, NullBackend, engine_pair, write_converted};
-use mpc_core::{Kit, Mixer, PadParams, Sample};
+use mpc_core::{Kit, PadParams, Player, Sample};
 
 const SR: u32 = 48_000;
 
@@ -30,7 +30,7 @@ fn impulse_kit() -> Kit {
 
 #[test]
 fn a_queued_hit_sounds_at_the_start_of_the_next_block() {
-    let (mut ctl, mut null) = NullBackend::new(Mixer::new(impulse_kit(), SR), 2);
+    let (mut ctl, mut null) = NullBackend::new(Player::from_kit(impulse_kit(), SR), 2);
     assert!(null.pull(64).iter().all(|&x| x == 0.0));
     assert!(ctl.hit(0, 127));
     let out = null.pull(64);
@@ -44,7 +44,7 @@ fn a_queued_hit_sounds_at_the_start_of_the_next_block() {
 #[test]
 fn interleaves_for_one_two_and_six_channels() {
     for channels in [1usize, 2, 6] {
-        let (mut ctl, mut null) = NullBackend::new(Mixer::new(impulse_kit(), SR), channels);
+        let (mut ctl, mut null) = NullBackend::new(Player::from_kit(impulse_kit(), SR), channels);
         ctl.hit(1, 127);
         let out = null.pull(16);
         assert_eq!(out.len(), 16 * channels);
@@ -62,7 +62,7 @@ fn interleaves_for_one_two_and_six_channels() {
 
 #[test]
 fn voice_count_and_stop_all_reach_the_status() {
-    let (mut ctl, mut null) = NullBackend::new(Mixer::new(impulse_kit(), SR), 2);
+    let (mut ctl, mut null) = NullBackend::new(Player::from_kit(impulse_kit(), SR), 2);
     ctl.hit(1, 100);
     ctl.hit(1, 100);
     null.pull(32);
@@ -74,7 +74,7 @@ fn voice_count_and_stop_all_reach_the_status() {
 
 #[test]
 fn a_full_queue_drops_and_counts() {
-    let (mut ctl, _engine) = engine_pair(Mixer::new(impulse_kit(), SR));
+    let (mut ctl, _engine) = engine_pair(Player::from_kit(impulse_kit(), SR));
     for _ in 0..COMMAND_CAPACITY {
         assert!(ctl.hit(0, 100));
     }
@@ -84,14 +84,14 @@ fn a_full_queue_drops_and_counts() {
 
 #[test]
 fn device_buffers_larger_than_a_block_render_in_chunks() {
-    let (mut ctl, mut engine) = engine_pair(Mixer::new(impulse_kit(), SR));
+    let (mut ctl, mut engine) = engine_pair(Player::from_kit(impulse_kit(), SR));
     ctl.hit(1, 127);
     let frames = MAX_BLOCK * 2 + 100;
     let mut out = vec![0.0f32; frames * 2];
     engine.process(&mut out, 2);
     assert!(out.chunks(2).take(10_000.min(frames)).all(|f| f[1] > 0.0));
 
-    let (mut ctl, mut engine) = engine_pair(Mixer::new(impulse_kit(), SR));
+    let (mut ctl, mut engine) = engine_pair(Player::from_kit(impulse_kit(), SR));
     ctl.hit(1, 127);
     let mut scratch = vec![0.0f32; 64 * 2];
     let mut data = vec![0i16; 300 * 2];

@@ -94,6 +94,7 @@ fn main() -> ExitCode {
     }
     let audio = match start_output(
         kit.clone(),
+        &session.project,
         &OutputOptions {
             buffer_frames: args.buffer,
         },

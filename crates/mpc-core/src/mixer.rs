@@ -1,6 +1,7 @@
 use crate::kit::{Kit, PAD_COUNT, PADS};
 use crate::pad::{PadParams, Warp, WarpMode};
 use crate::params::{db_to_gain, offset_seconds};
+use crate::project::AutoParam;
 use crate::stretch::time_stretch;
 use crate::voice::{Rates, Source, Start, Voice};
 
@@ -15,20 +16,89 @@ const LIMIT: f64 = 4.0;
 const CEILING: f64 = 1.0;
 const LIMITER_TARGET: f64 = 0.891;
 
+type WarpKey = (usize, usize, usize, usize, f64);
+
 struct Warped {
-    key: (usize, usize, usize, f64),
+    /// Pad, sample, window start and end, length factor.
+    key: WarpKey,
     l: Vec<f32>,
     r: Vec<f32>,
 }
 
+/// Time-stretched renders of the Stretch-warped pads, one per pad and tempo. Built outside
+/// the audio callback; the mixer only looks them up.
+#[derive(Default)]
+pub struct WarpSet {
+    renders: Vec<Warped>,
+}
+
+impl std::fmt::Debug for WarpSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "WarpSet({} renders)", self.renders.len())
+    }
+}
+
+impl WarpSet {
+    /// Renders every warped pad of `kit` at each of `bpms`.
+    pub fn build(kit: &Kit, bpms: &[f64]) -> WarpSet {
+        let mut set = WarpSet::default();
+        for pad in 0..kit.pads.len().min(PAD_COUNT) {
+            for &bpm in bpms {
+                let Some((key, sample)) = warp_key(kit, pad, bpm) else {
+                    continue;
+                };
+                if set.find(key).is_some() {
+                    continue;
+                }
+                let (_, _, s, e, factor) = key;
+                let (l, r) = time_stretch(&sample.l[s..e], &sample.r[s..e], factor);
+                set.renders.push(Warped { key, l, r });
+            }
+        }
+        set
+    }
+
+    fn find(&self, key: WarpKey) -> Option<usize> {
+        self.renders.iter().position(|w| w.key == key)
+    }
+
+    pub fn len(&self) -> usize {
+        self.renders.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.renders.is_empty()
+    }
+}
+
+/// The render a pad needs at `bpm`, if it is stretched at all.
+fn warp_key(kit: &Kit, pad: usize, bpm: f64) -> Option<(WarpKey, &crate::Sample)> {
+    let p = kit.pads.get(pad)?;
+    let idx = p.sample?;
+    let sample = kit.samples.get(idx)?;
+    if p.warp_mode != WarpMode::Stretch {
+        return None;
+    }
+    let n = sample.frames() as f64;
+    let win_s = (p.start.min(p.end) * n).floor() as usize;
+    let win_e = (p.start.max(p.end) * n).ceil() as usize;
+    let factor = warp_factor(p, (win_e - win_s) as f64, sample.rate as f64, bpm);
+    if win_e - win_s < 2 || (factor - 1.0).abs() <= 1e-4 {
+        return None;
+    }
+    Some(((pad, idx, win_s, win_e, factor), sample))
+}
+
 pub struct Mixer {
-    kit: Kit,
+    pub(crate) kit: Kit,
     rate: u32,
     rates: Rates,
     limiter_release: f64,
     voices: [Voice; POOL],
     age: u64,
-    bpm: f64,
+    pub(crate) bpm: f64,
+    tempos: Vec<f64>,
+    warp_misses: u64,
     kit_db: f64,
     main_volume: f64,
     gain_now: f64,
@@ -39,7 +109,7 @@ pub struct Mixer {
     block_target: f64,
     bus_l: [f32; BLOCK],
     bus_r: [f32; BLOCK],
-    warps: Vec<Option<Warped>>,
+    warps: Box<WarpSet>,
 }
 
 impl Mixer {
@@ -55,6 +125,8 @@ impl Mixer {
             limiter_release: limiter_release(rate),
             voices: [Voice::default(); POOL],
             age: 0,
+            tempos: Vec::new(),
+            warp_misses: 0,
             main_volume: 1.0,
             gain_now: 1.0,
             lim_gain: 1.0,
@@ -64,10 +136,71 @@ impl Mixer {
             block_target: 1.0,
             bus_l: [0.0; BLOCK],
             bus_r: [0.0; BLOCK],
-            warps: (0..PAD_COUNT).map(|_| None).collect(),
+            warps: Box::default(),
         };
         m.prepare_warps();
         m
+    }
+
+    /// Prepares warp renders for every tempo in `bpms` as well as the current one, so the
+    /// tempo can change inside the audio callback. Not for the audio callback.
+    pub fn prepare_tempos(&mut self, bpms: &[f64]) {
+        self.tempos.clear();
+        self.tempos.push(self.bpm);
+        for &b in bpms {
+            if !self.tempos.contains(&b) {
+                self.tempos.push(b);
+            }
+        }
+        self.prepare_warps();
+    }
+
+    /// Tempos with prepared warp renders.
+    pub fn tempos(&self) -> &[f64] {
+        &self.tempos
+    }
+
+    /// Tempo for Offset and Seq warp, without preparing renders: a Stretch-warped pad whose
+    /// render was not prepared stays silent and is counted in `warp_misses`.
+    pub fn set_tempo(&mut self, bpm: f64) {
+        self.bpm = bpm;
+    }
+
+    pub fn bpm(&self) -> f64 {
+        self.bpm
+    }
+
+    /// Hits of Stretch-warped pads that found no prepared render.
+    pub fn warp_misses(&self) -> u64 {
+        self.warp_misses
+    }
+
+    /// Installs renders built with `WarpSet::build` and returns the old set, to be dropped
+    /// outside the callback. Voices playing a render move to the same render in the new set,
+    /// or stop if it has none.
+    pub fn swap_warps(&mut self, new: Box<WarpSet>) -> Box<WarpSet> {
+        let old = std::mem::replace(&mut self.warps, new);
+        for v in self.voices.iter_mut().filter(|v| v.active) {
+            if let Source::Warp(i) = v.source {
+                match old.renders.get(i).and_then(|w| self.warps.find(w.key)) {
+                    Some(j) => v.source = Source::Warp(j),
+                    None => v.kill(),
+                }
+            }
+        }
+        old
+    }
+
+    /// Sets one automated parameter and lets the pad's voices pick it up at once.
+    pub fn set_param(&mut self, pad: usize, param: AutoParam, value: f64) {
+        let Some(p) = self.kit.pads.get_mut(pad) else {
+            return;
+        };
+        *param_field(p, param) = value;
+        let p = &self.kit.pads[pad];
+        for v in self.voices.iter_mut().filter(|v| v.active && v.pad == pad) {
+            v.refresh(p);
+        }
     }
 
     pub fn kit(&self) -> &Kit {
@@ -97,12 +230,15 @@ impl Mixer {
         if mute {
             self.cut_pad(pad);
         }
-        self.prepare_warp(pad);
+        self.prepare_warps();
     }
 
     /// Tempo for Offset and Seq warp. Rebuilds warp renders, so not for the audio callback.
     pub fn set_bpm(&mut self, bpm: f64) {
         self.bpm = bpm;
+        if !self.tempos.contains(&bpm) {
+            self.tempos.push(bpm);
+        }
         self.prepare_warps();
     }
 
@@ -232,9 +368,14 @@ impl Mixer {
         if (factor - 1.0).abs() > 1e-4 {
             if p.warp_mode == WarpMode::Pitch {
                 rate = 1.0 / factor;
-            } else if let Some(w) = &self.warps[pad] {
-                source = Source::Warp;
-                let len = w.l.len() as f64;
+            } else {
+                let key = (pad, sample_idx, win_s as usize, win_e as usize, factor);
+                let Some(i) = self.warps.find(key) else {
+                    self.warp_misses += 1;
+                    return false;
+                };
+                source = Source::Warp(i);
+                let len = self.warps.renders[i].l.len() as f64;
                 let at = |x: f64| ((x - win_s) * factor).round().min(len);
                 loop_start = at(loop_start.max(s).min(e));
                 s = at(s);
@@ -295,32 +436,11 @@ impl Mixer {
     }
 
     fn prepare_warps(&mut self) {
-        for pad in 0..PAD_COUNT {
-            self.prepare_warp(pad);
+        if !self.tempos.contains(&self.bpm) {
+            self.tempos.push(self.bpm);
         }
-    }
-
-    fn prepare_warp(&mut self, pad: usize) {
-        let p = &self.kit.pads[pad];
-        let sample = p.sample.and_then(|i| Some((i, self.kit.samples.get(i)?)));
-        let Some((idx, sample)) = sample.filter(|_| p.warp_mode == WarpMode::Stretch) else {
-            self.warps[pad] = None;
-            return;
-        };
-        let n = sample.frames() as f64;
-        let win_s = (p.start.min(p.end) * n).floor() as usize;
-        let win_e = (p.start.max(p.end) * n).ceil() as usize;
-        let factor = warp_factor(p, (win_e - win_s) as f64, sample.rate as f64, self.bpm);
-        if win_e - win_s < 2 || (factor - 1.0).abs() <= 1e-4 {
-            self.warps[pad] = None;
-            return;
-        }
-        let key = (idx, win_s, win_e, factor);
-        if self.warps[pad].as_ref().is_some_and(|w| w.key == key) {
-            return;
-        }
-        let (l, r) = time_stretch(&sample.l[win_s..win_e], &sample.r[win_s..win_e], factor);
-        self.warps[pad] = Some(Warped { key, l, r });
+        let set = Box::new(WarpSet::build(&self.kit, &self.tempos));
+        drop(self.swap_warps(set));
     }
 
     /// Overwrites `l` and `r` (equal length) with the next frames. Never allocates.
@@ -328,19 +448,35 @@ impl Mixer {
         let n = l.len().min(r.len());
         let mut done = 0;
         while done < n {
-            if self.block_pos == 0 {
-                self.begin_block();
-            }
-            let m = (n - done).min(BLOCK - self.block_pos);
-            let (a, b) = (self.block_pos, self.block_pos + m);
-            self.render_voices(a, b);
-            self.master(a, &mut l[done..done + m], &mut r[done..done + m]);
-            self.block_pos = if b == BLOCK { 0 } else { b };
-            if b == BLOCK {
-                self.gain_now = self.block_target;
-            }
+            let a = self.span_start();
+            let m = (n - done).min(BLOCK - a);
+            self.render_voices(a, a + m);
+            self.span_end(a, &mut l[done..done + m], &mut r[done..done + m]);
             done += m;
         }
+    }
+
+    /// Starts the next span inside the current 256-frame block (refreshing the voices at a
+    /// block start) and returns its offset in the block.
+    pub(crate) fn span_start(&mut self) -> usize {
+        if self.block_pos == 0 {
+            self.begin_block();
+        }
+        self.block_pos
+    }
+
+    /// Master stage for the span `[a, a + out.len())` of the block, then moves on.
+    pub(crate) fn span_end(&mut self, a: usize, out_l: &mut [f32], out_r: &mut [f32]) {
+        let b = a + out_l.len();
+        self.master(a, out_l, out_r);
+        self.block_pos = if b == BLOCK { 0 } else { b };
+        if b == BLOCK {
+            self.gain_now = self.block_target;
+        }
+    }
+
+    pub(crate) fn main_volume(&self) -> f64 {
+        self.main_volume
     }
 
     fn begin_block(&mut self) {
@@ -354,7 +490,10 @@ impl Mixer {
         self.block_step = (self.block_target - self.block_g0) / BLOCK as f64;
     }
 
-    fn render_voices(&mut self, a: usize, b: usize) {
+    pub(crate) fn render_voices(&mut self, a: usize, b: usize) {
+        if b <= a {
+            return;
+        }
         let Mixer {
             kit,
             voices,
@@ -370,7 +509,7 @@ impl Mixer {
                     let s = &kit.samples[v.sample];
                     (&s.l[..], &s.r[..])
                 }
-                Source::Warp => match &warps[v.pad] {
+                Source::Warp(i) => match warps.renders.get(i) {
                     Some(w) => (&w.l[..], &w.r[..]),
                     None => {
                         v.kill();
@@ -425,6 +564,24 @@ fn guard(x: f64) -> f64 {
 
 fn limiter_release(rate: u32) -> f64 {
     1.0 - (-1.0 / (0.08 * rate as f64)).exp()
+}
+
+pub(crate) fn param_field(p: &mut PadParams, param: AutoParam) -> &mut f64 {
+    match param {
+        AutoParam::Volume => &mut p.volume_db,
+        AutoParam::Pan => &mut p.pan,
+        AutoParam::Semi => &mut p.semi,
+        AutoParam::Fine => &mut p.fine,
+        AutoParam::AmpAttack => &mut p.amp_attack,
+        AutoParam::AmpDecay => &mut p.amp_decay,
+        AutoParam::FenvAttack => &mut p.fenv_attack,
+        AutoParam::FenvDecay => &mut p.fenv_decay,
+        AutoParam::FenvDepth => &mut p.fenv_depth,
+        AutoParam::VelSens => &mut p.vel_sens,
+        AutoParam::Offset => &mut p.offset,
+        AutoParam::Cutoff => &mut p.cutoff,
+        AutoParam::Reso => &mut p.reso,
+    }
 }
 
 /// Playback length factor of a pad's warp; `seg_frames` is the Start..End window.

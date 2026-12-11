@@ -1,0 +1,155 @@
+{
+ "source": {
+  "project": "term-mpc",
+  "commit": "2681c51603aafe6643c7b30e1786fbe12a3865e7"
+ },
+ "block": 256,
+ "audio": "runs of [silent frames u32 LE][n u32 LE][n stereo frames, f32 LE interleaved]",
+ "states": "per block after it: [tick, playing, recording, countIn, armed, sequence, queued, bpm]",
+ "cases": [
+  {
+   "name": "off_one_hit",
+   "frames": 44100,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "off_grid_kit",
+   "frames": 18900,
+   "peak": 0.976422,
+   "events": 0
+  },
+  {
+   "name": "off_three_four_decimal",
+   "frames": 41024,
+   "peak": 0.9,
+   "events": 0
+  },
+  {
+   "name": "off_seq_bpm_warp_offset",
+   "frames": 42807,
+   "peak": 0.924033,
+   "events": 0
+  },
+  {
+   "name": "off_rt_swing",
+   "frames": 40708,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "off_rt_swing_triplet_q",
+   "frames": 40708,
+   "peak": 0.816969,
+   "events": 0
+  },
+  {
+   "name": "off_note_on_durations",
+   "frames": 42336,
+   "peak": 0.884095,
+   "events": 0
+  },
+  {
+   "name": "off_past_end_and_mute",
+   "frames": 35280,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "off_automation",
+   "frames": 35280,
+   "peak": 0.203073,
+   "events": 0
+  },
+  {
+   "name": "rec_armed_overdub",
+   "frames": 56320,
+   "peak": 0.931087,
+   "events": 8
+  },
+  {
+   "name": "rec_quantize_edges",
+   "frames": 40960,
+   "peak": 0.789133,
+   "events": 5
+  },
+  {
+   "name": "rec_count_in_metronome",
+   "frames": 56320,
+   "peak": 0.789133,
+   "events": 2
+  },
+  {
+   "name": "count_in_record_off",
+   "frames": 38400,
+   "peak": 0.505045,
+   "events": 0
+  },
+  {
+   "name": "punch_in_out_recall",
+   "frames": 76800,
+   "peak": 0.789133,
+   "events": 3
+  },
+  {
+   "name": "note_on_held_over_loop",
+   "frames": 66560,
+   "peak": 0.406652,
+   "events": 2
+  },
+  {
+   "name": "rec_offset_at_pass_edges",
+   "frames": 56320,
+   "peak": 0.968003,
+   "events": 5
+  },
+  {
+   "name": "erase_held",
+   "frames": 56320,
+   "peak": 0.789133,
+   "events": 7
+  },
+  {
+   "name": "app_sequence_with_and_without_seen",
+   "frames": 56320,
+   "peak": 0.789133,
+   "events": 4
+  },
+  {
+   "name": "rt_swing_record",
+   "frames": 40960,
+   "peak": 0.789133,
+   "events": 4
+  },
+  {
+   "name": "note_repeat_record",
+   "frames": 66560,
+   "peak": 0.915122,
+   "events": 12
+  },
+  {
+   "name": "note_repeat_through_count_in",
+   "frames": 43520,
+   "peak": 0.558001,
+   "events": 3
+  },
+  {
+   "name": "tempo_queue_seq_bpm_locate",
+   "frames": 84480,
+   "peak": 0.737956,
+   "events": 0
+  },
+  {
+   "name": "metronome_three_four",
+   "frames": 51200,
+   "peak": 0.787784,
+   "events": 0
+  },
+  {
+   "name": "automation_recorded",
+   "frames": 56320,
+   "peak": 0.32888,
+   "events": 3
+  }
+ ]
+}

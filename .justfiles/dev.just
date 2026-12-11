@@ -18,10 +18,12 @@ run *args:
 probe *args:
     cargo run --release -p mpc-app -- --probe "$@"
 
-# Regenerate fixtures/golden and fixtures/projects from a term-mpc checkout (headless: no sink, no device)
+# Regenerate every fixture from a term-mpc checkout (headless: no sink, no device)
 golden termmpc:
     just _term scripts/golden/golden.mts "{{termmpc}}" fixtures/golden
     just _term scripts/golden/projects.mts "{{termmpc}}" fixtures/projects
+    just _term scripts/golden/sessions.mts "{{termmpc}}" fixtures/sessions
+    just _term scripts/golden/seqedit.mts "{{termmpc}}" fixtures/projects fixtures/seqedit.json
 
 # Save every project fixture from mpc-rs (with edits) and check term-mpc reads them back
 roundtrip termmpc:

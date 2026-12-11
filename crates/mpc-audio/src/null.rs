@@ -1,4 +1,4 @@
-use mpc_core::Mixer;
+use mpc_core::Player;
 
 use crate::engine::{Controller, Engine, engine_pair};
 
@@ -9,8 +9,8 @@ pub struct NullBackend {
 }
 
 impl NullBackend {
-    pub fn new(mixer: Mixer, channels: usize) -> (Controller, NullBackend) {
-        let (controller, engine) = engine_pair(mixer);
+    pub fn new(player: Player, channels: usize) -> (Controller, NullBackend) {
+        let (controller, engine) = engine_pair(player);
         (
             controller,
             NullBackend {
@@ -26,6 +26,10 @@ impl NullBackend {
 
     pub fn engine(&self) -> &Engine {
         &self.engine
+    }
+
+    pub fn engine_mut(&mut self) -> &mut Engine {
+        &mut self.engine
     }
 
     /// Fills an interleaved buffer, as a device callback would.
