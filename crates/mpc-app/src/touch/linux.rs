@@ -346,6 +346,11 @@ mod tests {
     }
 
     #[test]
+    fn the_event_layout_matches_the_kernel() {
+        assert_eq!(EVENT_SIZE, std::mem::size_of::<libc::input_event>());
+    }
+
+    #[test]
     fn an_event_parses_with_its_timestamp() {
         let mut b = Vec::new();
         let long = |v: u64| v.to_ne_bytes()[..LONG].to_vec();

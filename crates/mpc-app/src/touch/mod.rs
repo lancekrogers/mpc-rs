@@ -365,21 +365,19 @@ impl Touch {
                 } else {
                     "window plays"
                 };
-                let calib = match self.calib.fitted() {
+                let (calib, why) = match self.calib.fitted() {
                     Some(f) => {
                         let ppp = self.view.map_or(1.0, |v| f64::from(v.ppp));
-                        format!("calibrated {:.1} px over {} pairs", f.rms * ppp, f.pairs)
+                        let state =
+                            format!("calibrated {:.1} px over {} pairs", f.rms * ppp, f.pairs);
+                        (state, "")
                     }
-                    None => {
-                        let why = self
-                            .calib
+                    None => (
+                        format!("uncalibrated {}/{NEEDED}", self.calib.pair_count()),
+                        self.calib
                             .dropped
-                            .map_or(String::new(), |d| format!(" ({d})"));
-                        format!(
-                            "uncalibrated{why}: tap pads one at a time {}/{NEEDED}",
-                            self.calib.pair_count()
-                        )
-                    }
+                            .unwrap_or("tap pads one at a time, not in a line"),
+                    ),
                 };
                 [
                     clip(
@@ -391,11 +389,11 @@ impl Touch {
                         &format!("{} {}", info.path, info.name),
                     ),
                     clip(
-                        "CALIB   ",
                         &format!(
-                            "{calib}   cancels {cancels}   ignored unfocused {} outside {}",
+                            "CALIB   {calib}  cancels {cancels}  ignored unfocused {} outside {}  ",
                             self.unfocused_ignored, self.outside_ignored
                         ),
+                        why,
                     ),
                 ]
             }

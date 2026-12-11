@@ -154,7 +154,8 @@ fn before_calibration_the_window_plays_each_tap_once() {
     assert!(!r.touch.direct_owns);
     let lines = r.touch.readout(&r.probe);
     assert!(lines[0].contains("window plays"), "{}", lines[0]);
-    assert!(lines[1].contains("uncalibrated: tap pads one at a time 1/4"));
+    assert!(lines[1].contains("uncalibrated 1/4"), "{}", lines[1]);
+    assert!(lines[1].ends_with("tap pads one at a time, not in a line"));
 }
 
 #[test]
@@ -291,6 +292,34 @@ fn a_chord_before_calibration_plays_once_per_finger() {
     );
     assert_eq!(r.take(), (vec![(0, Source::Touch), (3, Source::Touch)], 0));
     assert_eq!(r.touch.calib.pair_count(), 0);
+}
+
+#[test]
+fn every_number_in_the_readout_survives_long_text() {
+    let mut r = Rig::new();
+    r.calibrate();
+    r.probe.touch_cancels = 1_234_567;
+    r.touch.unfocused_ignored = 2_345_678;
+    r.touch.outside_ignored = 3_456_789;
+    r.touch.max_direct = 10;
+    r.touch.path = Path::Direct(DeviceInfo {
+        name: "n".repeat(200),
+        path: "/dev/input/event12".into(),
+        slots: 10,
+        aspect: 1.0,
+    });
+    let lines = r.touch.readout(&r.probe);
+    assert!(lines[0].contains("max 10") && lines[0].contains("event12"));
+    for n in ["px over 4 pairs", "1234567", "2345678", "3456789"] {
+        assert!(lines[1].contains(n), "{n}: {}", lines[1]);
+    }
+    r.touch
+        .calib
+        .invalidate("touches stopped matching (window moved?)");
+    let lines = r.touch.readout(&r.probe);
+    for n in ["uncalibrated 0/4", "1234567", "3456789", "window moved?"] {
+        assert!(lines[1].contains(n), "{n}: {}", lines[1]);
+    }
 }
 
 #[test]

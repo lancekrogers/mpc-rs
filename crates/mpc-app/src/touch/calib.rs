@@ -83,18 +83,14 @@ impl Calibrator {
                 .collect();
             let pick = match cands.len() {
                 0 => None,
-                1 => {
+                1 => self.by_place(&cands, w.pos).or_else(|| {
                     let d = self.device[cands[0]];
                     let rivals = self.window.iter().filter(|o| in_window(o.at, d.at)).count();
-                    if rivals == 1 {
-                        Some(cands[0])
-                    } else {
-                        self.by_place(&cands, w.pos)
-                    }
-                }
+                    (rivals == 1).then_some(cands[0])
+                }),
                 _ => self
-                    .by_time(&cands, w.at)
-                    .or_else(|| self.by_place(&cands, w.pos)),
+                    .by_place(&cands, w.pos)
+                    .or_else(|| self.by_time(&cands, w.at)),
             };
             match pick {
                 Some(di) => {
@@ -298,6 +294,26 @@ mod tests {
         c.settle(ms(t0, 3020));
         assert_eq!(c.paired, before + 2);
         assert!(c.fitted().unwrap().rms < 1e-6);
+    }
+
+    #[test]
+    fn a_flam_whose_window_downs_share_a_frame_keeps_the_fit() {
+        let t0 = Instant::now();
+        let mut c = Calibrator::default();
+        let m = truth();
+        for (i, s) in SPOTS[..4].iter().enumerate() {
+            tap(&mut c, t0, i as u64 * 500, *s, &m);
+        }
+        let before = c.paired;
+        c.device_down(ms(t0, 3000), SPOTS[4]);
+        c.device_down(ms(t0, 3025), SPOTS[5]);
+        c.window_down(ms(t0, 3030), m.apply(SPOTS[4]));
+        c.window_down(ms(t0, 3030), m.apply(SPOTS[5]));
+        c.settle(ms(t0, 3032));
+        assert_eq!(c.paired, before + 2);
+        let f = c.fitted().unwrap();
+        assert!(f.rms < 1e-6);
+        assert_eq!(c.dropped, None);
     }
 
     #[test]
