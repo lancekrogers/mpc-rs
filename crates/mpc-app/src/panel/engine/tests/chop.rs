@@ -1,5 +1,6 @@
 use super::{Rig, peak};
 use crate::panel::engine::screen::ScreenId;
+use crate::panel::gfx;
 
 #[test]
 fn chop_slices_the_pad_and_pads_play_and_edit_slices() {
@@ -44,7 +45,10 @@ fn chop_slices_the_pad_and_pads_play_and_edit_slices() {
     r.release("shift");
     assert!(r.status().contains("extracted"), "{}", r.status());
     r.run(0.05);
-    let w = r.view().screen.wave.unwrap();
-    assert_eq!(w.slices.len(), 7);
+    let Some(gfx::Screen::Sample(s)) = r.view().gfx else {
+        panic!("Chop draws the waveform");
+    };
+    assert_eq!(s.slices.len(), 7);
+    assert!(s.wave.is_some() && s.slice_label.is_some());
     r.healthy();
 }

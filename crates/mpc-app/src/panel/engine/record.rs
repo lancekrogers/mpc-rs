@@ -9,8 +9,7 @@ use mpc_core::record::{RecConfig, RecState, THRESHOLD_MIN_DB};
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen, ScreenId};
-use crate::panel::data::{ScreenData, Value};
-use crate::panel::model::{Line, PadLook, Span, Tone};
+use crate::panel::model::{PadLook, Tone};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Monitor {
@@ -203,37 +202,6 @@ fn monitor_name(mon: Monitor) -> &'static str {
     }
 }
 
-fn meter_line(m: &EngineModel) -> Line {
-    let r = &m.ui.record;
-    let width = 32;
-    let filled = ((r.peak.min(1.0)) * width as f32) as usize;
-    let mark = if r.threshold_db <= THRESHOLD_MIN_DB {
-        None
-    } else {
-        let lin = 10f64.powf(r.threshold_db / 20.0);
-        Some(((lin * width as f64) as usize).min(width - 1))
-    };
-    let mut spans = vec![Span::new("IN ", Tone::Dim)];
-    for i in 0..width {
-        let span = if Some(i) == mark {
-            Span::new("|", Tone::Yellow).bold()
-        } else if i < filled {
-            Span::new(
-                "#",
-                if r.clipped && i + 2 >= width {
-                    Tone::Red
-                } else {
-                    Tone::Green
-                },
-            )
-        } else {
-            Span::new(".", Tone::Faint)
-        };
-        spans.push(span);
-    }
-    Line(spans)
-}
-
 /// SAMPLE RECORD: opens the page; while a take runs it stops it and lands in Sample Mode
 /// with the take's pad selected.
 pub fn sample_record_button(m: &mut EngineModel) {
@@ -278,32 +246,6 @@ impl Screen for RecordScreen {
             _ => "",
         };
         format!("SAMPLE RECORD{s}")
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let r = &m.ui.record;
-        out.push(Line::plain(format!(
-            "SOURCE {}  MONITOR {}",
-            source_text(m),
-            monitor_name(r.monitor)
-        )));
-        out.push(Line::default());
-        out.push(meter_line(m));
-        out.push(Line::default());
-        let line = match (state(m), m.sampling.as_ref()) {
-            (_, None) => "no input device was opened".to_string(),
-            (RecState::Armed, _) => "waiting for the threshold...".into(),
-            (RecState::Recording, Some(s)) => {
-                let st = s.status();
-                format!(
-                    "recording to {}: {:.1}s",
-                    m.pad_label(st.target_pad),
-                    st.recorded_frames as f64 / st.rate.max(1) as f64
-                )
-            }
-            _ => "tap a pad to record onto it".into(),
-        };
-        out.push(Line(vec![Span::new(line, Tone::Text).bold()]));
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -374,24 +316,6 @@ impl Screen for RecordScreen {
             tags: String::new(),
         })
     }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let values = (0..3)
-            .filter_map(|k| settings_knob(m, k))
-            .map(|k| Value {
-                label: k.label,
-                display: k.display,
-                meter: k.meter,
-                selected: false,
-                shift: false,
-            })
-            .collect();
-        ScreenData {
-            page: format!("{:?}", state(m)),
-            values,
-            ..ScreenData::default()
-        }
-    }
 }
 
 pub struct InputScreen;
@@ -400,26 +324,6 @@ pub static INPUT_CONFIG: InputScreen = InputScreen;
 impl Screen for InputScreen {
     fn title(&self, _m: &EngineModel) -> String {
         "INPUT CONFIG".into()
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        out.push(Line::plain(format!("SOURCE {}", source_text(m))));
-        out.push(Line::plain(format!(
-            "MONITOR {}  THRESHOLD {}",
-            monitor_name(m.ui.record.monitor),
-            threshold_text(m.ui.record.threshold_db)
-        )));
-        out.push(Line::default());
-        out.push(meter_line(m));
-        out.push(Line::default());
-        out.push(Line(vec![Span::new(
-            "shared with Sample Record; B3 closes",
-            Tone::Faint,
-        )]));
-        out.push(Line(vec![Span::new(
-            "Rec Input Effects is not in this app yet",
-            Tone::Faint,
-        )]));
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -456,19 +360,6 @@ pub static RESAMPLE: ResampleScreen = ResampleScreen;
 impl Screen for ResampleScreen {
     fn title(&self, m: &EngineModel) -> String {
         format!("RESAMPLE  SEQ {:02}", super::seq::current(m) + 1)
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        out.push(Line::plain("tap a pad: the sequence is rendered onto it"));
-        out.push(Line(vec![Span::new(
-            if m.session.dir.is_some() {
-                "written to the project's samples folder"
-            } else {
-                "needs a project folder (--project DIR)"
-            },
-            Tone::Dim,
-        )]));
-        out.push(Line(vec![Span::new("B1 cancels", Tone::Faint)]));
     }
 
     fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {

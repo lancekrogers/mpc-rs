@@ -6,13 +6,10 @@
 use mpc_audio::Command;
 use mpc_core::PADS;
 use mpc_core::seqtools::{events_at_step, nudge, remove_event, set_velocity, step_count};
-use mpc_core::timing::ticks_per_bar;
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen};
 use super::seq::{SEQ, current};
-use crate::panel::data::{Grid, ScreenData};
-use crate::panel::model::{Line, Span, Tone};
 
 /// Ticks one fader detent moves an event.
 const NUDGE: i64 = 10;
@@ -98,55 +95,6 @@ impl Screen for StepScreen {
             m.ui.step.step + 1,
             steps(m)
         )
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        if let Some(pad) = m.ui.step.erase_pad {
-            out.push(Line::default());
-            out.push(Line::plain(format!(
-                "  erase every {} event?",
-                m.pad_label(pad as usize)
-            )));
-            out.push(Line::plain("  B3 Do It   B1 Cancel"));
-            return;
-        }
-        let p = &m.session.project;
-        let tick = m.ui.step.step * p.q.ticks();
-        let tpb = ticks_per_bar(p.time_sig);
-        let beat = tpb / p.time_sig[0].max(1);
-        out.push(Line(vec![
-            Span::new(
-                format!(
-                    "{:03}.{:02}.{:03}  Q {}",
-                    tick / tpb + 1,
-                    tick % tpb / beat.max(1) + 1,
-                    tick % beat.max(1),
-                    p.q.name()
-                ),
-                Tone::Cyan,
-            )
-            .bold(),
-        ]));
-        let ev = events(m);
-        if ev.is_empty() {
-            out.push(Line(vec![Span::new(
-                "  no events on this step",
-                Tone::Faint,
-            )]));
-        }
-        let pick = picked(m);
-        for &i in ev.iter().take(7) {
-            let span = Span::new(super::view::fit(&describe(m, i), 40), Tone::Text);
-            out.push(Line(vec![if Some(i) == pick {
-                span.on(Tone::Cyan)
-            } else {
-                span
-            }]));
-        }
-        out.push(Line(vec![Span::new(
-            "fader nudges, K3 velocity, B3 erases the event",
-            Tone::Faint,
-        )]));
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -271,16 +219,6 @@ impl Screen for StepScreen {
         m.ui.step.pick = events(m).iter().position(|&x| x == at).unwrap_or(0);
         m.say(format!("event at tick {tick}"));
         true
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let mut grid = super::seq::lanes(m, current(m), steps(m).min(64) as usize, 16);
-        grid.cursor = Some(m.ui.step.step as usize);
-        ScreenData {
-            page: format!("STEP {}", m.ui.step.step + 1),
-            grid: Some(Grid { ..grid }),
-            ..ScreenData::default()
-        }
     }
 
     fn enter(&self, m: &mut EngineModel) {

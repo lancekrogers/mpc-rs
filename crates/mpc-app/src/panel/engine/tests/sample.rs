@@ -1,4 +1,5 @@
 use super::{Rig, peak, scratch};
+use crate::panel::gfx;
 use crate::panel::model::{Light, PanelAction};
 
 #[test]
@@ -6,9 +7,9 @@ fn sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live() {
     let mut r = Rig::bundled();
     r.hit(0, 100);
     let loud = peak(&r.run(0.1));
-    assert_eq!(r.view().display.tabs[0].label, "TRIM");
+    assert_eq!(r.tab(0), "TRIM");
     r.tap("b1");
-    assert_eq!(r.view().display.tabs[0].label, "MIX");
+    assert_eq!(r.tab(0), "MIX");
     r.turn("k1", -20);
     assert_eq!(r.m.pad(0).volume_db, -20.0);
     assert_eq!(
@@ -25,7 +26,7 @@ fn sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live() {
     r.release("shift");
     assert!(!r.view().shift, "a long hold does not latch");
     r.tap("b2");
-    assert_eq!(r.view().display.tabs[1].label, "TUNE");
+    assert_eq!(r.tab(1), "TUNE");
     r.turn("k3", 1);
     assert_eq!(
         r.m.pad(0).warp,
@@ -37,7 +38,7 @@ fn sample_pages_cycle_on_b_buttons_and_knobs_edit_the_pad_live() {
     r.turn("k1", 3);
     assert_eq!(r.m.pad(0).semi, 3.0);
     r.tap("b2");
-    assert_eq!(r.view().display.tabs[1].label, "PLAY");
+    assert_eq!(r.tab(1), "PLAY");
     r.tap("b3");
     r.turn("k1", -40);
     assert_eq!(r.m.pad(0).cutoff, 87.0);
@@ -62,14 +63,18 @@ fn trim_page_moves_start_end_with_loop_lock_and_zoom() {
     r.release("shift");
     assert!(!r.m.pad(1).loop_lock);
     assert_eq!(r.m.ui.sample.zoom[0], 20.0);
-    let w = r.view().screen.wave.unwrap();
-    assert!(w.view.1 - w.view.0 < 0.9, "zoomed: {:?}", w.view);
+    let Some(gfx::Screen::Sample(s)) = r.view().gfx else {
+        panic!("Sample Mode draws the waveform");
+    };
+    assert_eq!(s.zoom[0], 20.0);
+    assert!(!s.icons.looped);
+    assert_eq!(s.start, r.m.pad(1).start);
     r.turn("k2", -30);
     assert!(r.m.pad(1).end < 0.75);
     r.tap("loop");
     assert!(r.m.pad(1).looping);
     assert_eq!(r.view().light("loop"), Light::Lit);
-    assert!(r.text().contains("LOOP"), "{}", r.text());
+    assert!(r.text().contains("looped: true"), "{}", r.text());
 }
 
 #[test]

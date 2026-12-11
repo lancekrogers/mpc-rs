@@ -16,8 +16,8 @@ use super::EngineModel;
 use super::name::{self, NameFor};
 use super::screen::{Button, PadUse, Screen};
 use super::seq::{has_notes, seq_pad_look};
-use crate::panel::data::{List, ScreenData};
-use crate::panel::model::{Line, PadLook, Span, Tone};
+
+use crate::panel::model::PadLook;
 
 pub struct Export {
     name: String,
@@ -193,6 +193,12 @@ pub fn export_audio(m: &mut EngineModel, name: &str) {
     m.say(format!("exporting {name}... 0%"));
 }
 
+/// How far the running export is, 0..100.
+pub fn export_percent(m: &EngineModel) -> Option<usize> {
+    let e = m.ui.song.export.as_ref()?;
+    Some(e.done.load(Ordering::Relaxed) * 100 / e.total.load(Ordering::Relaxed).max(1))
+}
+
 /// Called every tick: progress, then the result once the render is written.
 pub fn poll(m: &mut EngineModel) -> bool {
     let Some(e) = &m.ui.song.export else {
@@ -229,48 +235,6 @@ pub static SONG: SongScreen = SongScreen;
 impl Screen for SongScreen {
     fn title(&self, m: &EngineModel) -> String {
         format!("SONG  {}", length_text(m))
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        if m.ui.song.menu {
-            out.push(Line::default());
-            out.push(Line::plain("  EXPORT THE SONG"));
-            out.push(Line::default());
-            out.push(Line::plain("  B2  audio mixdown to a WAV"));
-            out.push(Line::plain("  B3  a new sequence in the next free slot"));
-            out.push(Line::plain("  B1  cancel"));
-            return;
-        }
-        let p = &m.session.project;
-        let live = m.controller().and_then(|c| c.status().song_pos());
-        out.push(Line(vec![Span::new(
-            format!("picked SEQ {}  (pads pick, B3 inserts)", m.ui.song.pick + 1),
-            Tone::Dim,
-        )]));
-        if p.song.is_empty() {
-            out.push(Line::default());
-            out.push(Line(vec![Span::new("  the song is empty", Tone::Faint)]));
-            return;
-        }
-        let rows = 8;
-        let first = m.ui.song.cursor.saturating_sub(rows - 1);
-        for (i, &s) in p.song.iter().enumerate().skip(first).take(rows) {
-            let seq = &p.sequences[s];
-            let line = format!(
-                "{}{:>3}  SEQ {:>3}  {:>3} bars  {:.1}",
-                if live == Some(i) { ">" } else { " " },
-                i + 1,
-                s + 1,
-                seq.bars,
-                p.sequence_bpm(s)
-            );
-            let span = Span::new(super::view::fit(&line, 40), Tone::Text);
-            out.push(Line(vec![if i == m.ui.song.cursor {
-                span.on(Tone::Cyan)
-            } else {
-                span
-            }]));
-        }
     }
 
     fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
@@ -344,28 +308,6 @@ impl Screen for SongScreen {
 
     fn pad_look(&self, m: &EngineModel, local: usize) -> Option<PadLook> {
         Some(seq_pad_look(m, local, m.ui.song.pick))
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let p = &m.session.project;
-        ScreenData {
-            page: if m.ui.song.menu { "EXPORT" } else { "SONG" }.into(),
-            list: Some(List {
-                title: length_text(m),
-                rows: p
-                    .song
-                    .iter()
-                    .map(|&s| format!("SEQ {} {} bars", s + 1, p.sequences[s].bars))
-                    .collect(),
-                selected: (!p.song.is_empty()).then_some(m.ui.song.cursor),
-                marked: m
-                    .controller()
-                    .and_then(|c| c.status().song_pos())
-                    .into_iter()
-                    .collect(),
-            }),
-            ..ScreenData::default()
-        }
     }
 
     fn enter(&self, m: &mut EngineModel) {

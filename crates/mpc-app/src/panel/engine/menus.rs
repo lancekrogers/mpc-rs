@@ -11,8 +11,8 @@ use mpc_core::wav::read_wav;
 use super::EngineModel;
 use super::params::P;
 use super::screen::{Button, Screen};
-use crate::panel::data::{List, ScreenData};
-use crate::panel::model::{DialLook, Line, Span, Tone};
+
+use crate::panel::model::DialLook;
 
 pub const FADER_TARGETS: [P; 7] = [
     P::Volume,
@@ -108,23 +108,6 @@ impl Screen for FaderScreen {
         format!("FADER  {}", if m.ui.menus.fader_on { "ON" } else { "OFF" })
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let p = m.pad(m.sel);
-        for (i, t) in FADER_TARGETS.iter().enumerate() {
-            let text = super::view::fit(&format!(" {}", t.label(p)), 24);
-            let span = Span::new(text, Tone::Text);
-            out.push(Line(vec![if i == m.ui.menus.fader_target {
-                span.on(Tone::Cyan)
-            } else {
-                span
-            }]));
-        }
-        out.push(Line(vec![Span::new(
-            format!("moves pad {}", m.pad_label(m.sel)),
-            Tone::Dim,
-        )]));
-    }
-
     fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
         (b == 2).then(|| {
             Button::new(
@@ -170,20 +153,6 @@ impl Screen for MidiScreen {
         "MIDI CONFIG".into()
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        out.push(Line::plain(m.midi.probe_line()));
-        out.push(Line::default());
-        for line in [
-            "port, In channel and pad notes are chosen",
-            "when the app starts: --midi PORT (see --help)",
-            "",
-            "MIDI out, sync and takeover settings are",
-            "not in this app yet",
-        ] {
-            out.push(Line(vec![Span::new(line, Tone::Dim)]));
-        }
-    }
-
     fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
         (b == 0).then(|| Button::new("BACK", false))
     }
@@ -198,6 +167,16 @@ impl Screen for MidiScreen {
 enum Entry {
     Loaded(usize),
     File(PathBuf),
+}
+
+/// SAMPLE SELECT's rows as shown, and the one on the selected pad.
+pub(super) fn browser_rows(m: &EngineModel) -> (Vec<String>, Option<usize>) {
+    let current = m.kit.pads[m.sel].sample;
+    let list = entries(m);
+    let on = list
+        .iter()
+        .position(|e| matches!(e, Entry::Loaded(s) if Some(*s) == current));
+    (list.iter().map(|e| entry_name(m, e)).collect(), on)
 }
 
 fn entries(m: &EngineModel) -> Vec<Entry> {
@@ -285,29 +264,6 @@ impl Screen for BrowserScreen {
         format!("SAMPLE SELECT  pad {}", m.pad_label(m.sel))
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let list = entries(m);
-        if list.is_empty() {
-            out.push(Line(vec![Span::new(
-                "no samples in this project",
-                Tone::Faint,
-            )]));
-            return;
-        }
-        let at = m.ui.menus.at.min(list.len() - 1);
-        let first = at.saturating_sub(7);
-        let current = m.kit.pads[m.sel].sample;
-        for (i, e) in list.iter().enumerate().skip(first).take(9) {
-            let mark = matches!(e, Entry::Loaded(s) if Some(*s) == current);
-            let text = super::view::fit(
-                &format!("{} {}", if mark { "*" } else { " " }, entry_name(m, e)),
-                40,
-            );
-            let span = Span::new(text, Tone::Text);
-            out.push(Line(vec![if i == at { span.on(Tone::Cyan) } else { span }]));
-        }
-    }
-
     fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
         (b == 0).then(|| Button::new("BACK", false))
     }
@@ -336,20 +292,6 @@ impl Screen for BrowserScreen {
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
         self.turn_encoder(m, dir, false);
         true
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let list = entries(m);
-        ScreenData {
-            page: "SAMPLE SELECT".into(),
-            list: Some(List {
-                title: format!("pad {}", m.pad_label(m.sel)),
-                rows: list.iter().map(|e| entry_name(m, e)).collect(),
-                selected: Some(m.ui.menus.at),
-                marked: Vec::new(),
-            }),
-            ..ScreenData::default()
-        }
     }
 
     fn enter(&self, m: &mut EngineModel) {

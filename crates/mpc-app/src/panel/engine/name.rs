@@ -4,8 +4,6 @@
 
 use super::EngineModel;
 use super::screen::{Button, Screen};
-use crate::panel::data::ScreenData;
-use crate::panel::model::{Line, Span, Tone};
 
 const LOWER: &str = " abcdefghijklmnopqrstuvwxyz0123456789-_.";
 const UPPER: &str = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.";
@@ -88,34 +86,6 @@ impl Screen for NameScreen {
         m.ui.name.title.clone()
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let n = &m.ui.name;
-        out.push(Line::default());
-        let mut spans = vec![Span::new("  ", Tone::Text)];
-        for (i, c) in n.chars.iter().chain(std::iter::once(&' ')).enumerate() {
-            let s = Span::new(c.to_string(), Tone::White).bold();
-            spans.push(if i == n.pos {
-                Span::new(c.to_string(), Tone::Black)
-                    .on(Tone::Yellow)
-                    .bold()
-            } else {
-                s
-            });
-        }
-        out.push(Line(spans));
-        out.push(Line::default());
-        out.push(Line(vec![Span::new(format!("  {}", n.hint), Tone::Dim)]));
-        out.push(Line::default());
-        out.push(Line(vec![Span::new(
-            "  ENCODER letter (SHIFT capitals)  push next",
-            Tone::Faint,
-        )]));
-        out.push(Line(vec![Span::new(
-            "  -/+ move  B2 erase (SHIFT all)",
-            Tone::Faint,
-        )]));
-    }
-
     fn button(&self, _m: &EngineModel, b: usize, shift: bool) -> Option<Button> {
         Some(match b {
             0 => Button::new("CANCEL", false),
@@ -172,12 +142,5 @@ impl Screen for NameScreen {
     fn pad(&self, m: &mut EngineModel, _local: usize, _v: u8) -> super::screen::PadUse {
         m.say("naming: the ENCODER picks letters");
         super::screen::PadUse::Used
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        ScreenData {
-            page: text(m),
-            ..ScreenData::default()
-        }
     }
 }

@@ -8,8 +8,7 @@ use mpc_core::project::PROJECT_FILE;
 use super::EngineModel;
 use super::name::{self, NameFor};
 use super::screen::{Button, Screen};
-use crate::panel::data::{List, ScreenData};
-use crate::panel::model::{Line, Span, Tone};
+
 use crate::session::Session;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +26,11 @@ pub struct ProjectUi {
     pub confirm_new: bool,
     /// Project folders beside this one, read when the menu opens.
     pub others: Vec<PathBuf>,
+}
+
+/// The menu's rows as shown.
+pub(super) fn rows(m: &EngineModel) -> Vec<String> {
+    items(m).into_iter().map(|it| item_text(m, it)).collect()
 }
 
 fn items(m: &EngineModel) -> Vec<Item> {
@@ -65,7 +69,7 @@ pub fn siblings(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn storage(m: &EngineModel) -> String {
+pub(super) fn storage(m: &EngineModel) -> String {
     let Some(dir) = &m.session.dir else {
         return "not saved: start with --project DIR".into();
     };
@@ -172,27 +176,6 @@ impl Screen for ProjectScreen {
         )
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        out.push(Line(vec![Span::new(storage(m), Tone::Dim)]));
-        if m.ui.project.confirm_new {
-            out.push(Line::default());
-            out.push(Line::plain("  start a NEW PROJECT?"));
-            out.push(Line::plain("  B3 Do It   B1 Cancel"));
-            return;
-        }
-        let list = items(m);
-        let at = m.ui.project.at.min(list.len() - 1);
-        let first = at.saturating_sub(7);
-        for (i, it) in list.iter().enumerate().skip(first).take(8) {
-            let span = Span::new(super::view::fit(&item_text(m, *it), 40), Tone::Text);
-            out.push(Line(vec![if i == at { span.on(Tone::Cyan) } else { span }]));
-        }
-        out.push(Line(vec![Span::new(
-            "changes save by themselves; quitting saves",
-            Tone::Faint,
-        )]));
-    }
-
     fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
         match b {
             0 => Some(Button::new("CANCEL", false)),
@@ -239,20 +222,6 @@ impl Screen for ProjectScreen {
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
         self.turn_encoder(m, dir, false);
         true
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let list = items(m);
-        ScreenData {
-            page: storage(m),
-            list: Some(List {
-                title: "PROJECT".into(),
-                rows: list.iter().map(|it| item_text(m, *it)).collect(),
-                selected: Some(m.ui.project.at),
-                marked: Vec::new(),
-            }),
-            ..ScreenData::default()
-        }
     }
 
     fn enter(&self, m: &mut EngineModel) {

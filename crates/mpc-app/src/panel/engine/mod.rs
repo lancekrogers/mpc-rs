@@ -9,6 +9,8 @@ mod holds;
 mod menus;
 mod name;
 mod pads;
+mod paint;
+mod paint_lists;
 mod params;
 mod project;
 mod record;
@@ -85,10 +87,10 @@ pub struct EngineModel {
     holds: Holds,
     held_pads: BTreeMap<Contact, (usize, Role)>,
     flash: [f64; PAD_COUNT],
-    note_repeat: bool,
-    division: Division,
+    pub(super) note_repeat: bool,
+    pub(super) division: Division,
     mute_mode: bool,
-    copy: Option<Copy>,
+    pub(super) copy: Option<Copy>,
     meter: MeterHold,
     count_in_from: Option<u64>,
     dirty_since: Option<f64>,

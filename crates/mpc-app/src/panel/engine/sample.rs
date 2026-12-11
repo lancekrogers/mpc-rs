@@ -6,17 +6,12 @@ use std::sync::Arc;
 
 use mpc_core::Sample;
 use mpc_core::project;
-use mpc_core::sample_edit::{
-    PadPatch, assign_sample, normalize_sample, peaks, trim_sample, zoom_range,
-};
+use mpc_core::sample_edit::{PadPatch, assign_sample, normalize_sample, trim_sample, zoom_range};
 use mpc_core::sample_file::save_sample as write_sample;
 
 use super::EngineModel;
 use super::params::{P, PAGES};
 use super::screen::{Button, Knob, Screen};
-use super::view::{COLS, fit};
-use crate::panel::data::{ScreenData, Value, Wave};
-use crate::panel::model::{Line, Span, Tone};
 
 #[derive(Debug)]
 pub struct SampleUi {
@@ -42,8 +37,6 @@ impl Default for SampleUi {
 
 pub struct SampleScreen;
 pub static SAMPLE: SampleScreen = SampleScreen;
-
-const WAVE_ROWS: usize = 5;
 
 /// The visible part of the selected pad's sample as fractions, around its focused point.
 pub fn view_range(m: &EngineModel, default_at: f64) -> (f64, f64) {
@@ -73,84 +66,7 @@ pub fn view_range(m: &EngineModel, default_at: f64) -> (f64, f64) {
     (a as f64 / frames as f64, b as f64 / frames as f64)
 }
 
-pub fn wave(m: &EngineModel, columns: usize, slices: &[f64]) -> Option<Wave> {
-    let pad = m.pad(m.sel);
-    let audio = pad.sample.and_then(|i| m.kit.samples.get(i))?;
-    let frames = audio.frames();
-    let view = view_range(m, 0.5);
-    let from = (view.0 * frames as f64) as usize;
-    let to = ((view.1 * frames as f64).ceil() as usize).min(frames);
-    let (min, max) = peaks(audio, from, to, columns, None);
-    let span = pad.end - pad.start;
-    Some(Wave {
-        min,
-        max,
-        view,
-        start: pad.start,
-        end: pad.end,
-        loop_point: pad.looping.then_some(if pad.loop_lock {
-            pad.start
-        } else {
-            pad.loop_point
-        }),
-        slices: slices.iter().map(|s| pad.start + s * span).collect(),
-        selected_slice: None,
-        reverse: pad.reverse,
-        focus: m.ui.sample.focus,
-        frames,
-        rate: audio.rate,
-    })
-}
-
-/// The waveform in character cells, with Start, End and Loop as bars and slices as ticks.
-pub fn wave_lines(w: &Wave, rows: usize, out: &mut Vec<Line>, selected: Option<usize>) {
-    let cols = w.min.len();
-    let at = |x: f64| {
-        let (a, b) = w.view;
-        if x < a || x > b || b <= a {
-            None
-        } else {
-            Some((((x - a) / (b - a)) * (cols as f64 - 1.0)).round() as usize)
-        }
-    };
-    let start = at(w.start);
-    let end = at(w.end);
-    let lp = w.loop_point.and_then(at);
-    let slice_cols: Vec<usize> = w.slices.iter().filter_map(|s| at(*s)).collect();
-    let sel_col = selected.and_then(|i| w.slices.get(i)).and_then(|s| at(*s));
-    for r in 0..rows {
-        let level = 1.0 - (r as f32 + 0.5) / rows as f32 * 2.0;
-        let mut spans = Vec::with_capacity(cols);
-        for c in 0..cols {
-            let filled =
-                w.min[c] <= level + 1.0 / rows as f32 && w.max[c] >= level - 1.0 / rows as f32;
-            let marker = Some(c) == start || Some(c) == end;
-            let inside = start.is_none_or(|s| c >= s) && end.is_none_or(|e| c <= e);
-            let bg = if marker {
-                Some(Tone::Yellow)
-            } else if Some(c) == lp {
-                Some(Tone::Green)
-            } else if Some(c) == sel_col {
-                Some(Tone::Orange)
-            } else if slice_cols.contains(&c) && r % 2 == 0 {
-                Some(Tone::Faint)
-            } else if filled {
-                Some(if inside { Tone::Cyan } else { Tone::Blue })
-            } else {
-                None
-            };
-            spans.push(Span {
-                text: " ".into(),
-                fg: Tone::Text,
-                bg,
-                bold: false,
-            });
-        }
-        out.push(Line(spans));
-    }
-}
-
-fn page(m: &EngineModel) -> &'static super::params::Page {
+pub(super) fn page(m: &EngineModel) -> &'static super::params::Page {
     &PAGES[m.ui.sample.page.min(PAGES.len() - 1)]
 }
 
@@ -190,65 +106,6 @@ impl Screen for SampleScreen {
     fn title(&self, m: &EngineModel) -> String {
         let name = m.sample_name(m.sel).unwrap_or("(empty)");
         format!("SAMPLE {} {name}", m.pad_label(m.sel))
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let p = m.pad(m.sel);
-        let mut flags = vec![Span::new(fit(page(m).name, 10), Tone::Cyan).bold()];
-        for (name, on) in [
-            ("NOTE ON", p.note_on),
-            ("LOOP", p.looping),
-            ("REV", p.reverse),
-            ("LOCK", p.loop_lock),
-            ("MUTE", p.mute),
-        ] {
-            let span = Span::new(
-                format!(" {name} "),
-                if on { Tone::Black } else { Tone::Faint },
-            );
-            flags.push(if on { span.on(Tone::Green) } else { span });
-        }
-        out.push(Line(flags));
-        match wave(m, COLS, &[]) {
-            Some(w) => {
-                wave_lines(&w, WAVE_ROWS, out, None);
-                let secs = w.frames as f64 / w.rate.max(1) as f64;
-                out.push(Line::plain(format!(
-                    "{:.3}s  {} Hz  zoom {:.0}%",
-                    secs * (p.end - p.start),
-                    w.rate,
-                    m.ui.sample.zoom[m.ui.sample.focus.min(2)]
-                )));
-            }
-            None => {
-                out.push(Line::default());
-                out.push(Line(vec![Span::new(
-                    "no sample on this pad: SAMPLE REC records one,",
-                    Tone::Dim,
-                )]));
-                out.push(Line(vec![Span::new(
-                    "SAMPLE SELECT picks one from the project",
-                    Tone::Dim,
-                )]));
-            }
-        }
-        while out.len() < 9 {
-            out.push(Line::default());
-        }
-        let (k, shift) = m.ui.sample.sel;
-        if let Some(prm) = param(m, k, shift) {
-            out.push(Line(vec![
-                Span::new(
-                    format!(" ENCODER {}K{} ", if shift { "SHIFT+" } else { "" }, k + 1),
-                    Tone::Black,
-                )
-                .on(Tone::Cyan),
-                Span::new(
-                    format!(" {} {}", prm.label(p), prm.display(m, p)),
-                    Tone::Text,
-                ),
-            ]));
-        }
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -371,31 +228,6 @@ impl Screen for SampleScreen {
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
         adjust_selected(m, dir);
         true
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let pg = page(m);
-        let mut values = Vec::new();
-        for shift in [false, true] {
-            for k in 0..3 {
-                if let Some(p) = param(m, k, shift) {
-                    let knob = p.knob(m);
-                    values.push(Value {
-                        label: knob.label,
-                        display: knob.display,
-                        meter: knob.meter,
-                        selected: m.ui.sample.sel == (k, shift),
-                        shift,
-                    });
-                }
-            }
-        }
-        ScreenData {
-            page: pg.name.into(),
-            wave: wave(m, 512, &[]),
-            values,
-            ..ScreenData::default()
-        }
     }
 }
 

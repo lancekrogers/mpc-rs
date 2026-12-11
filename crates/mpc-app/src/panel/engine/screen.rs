@@ -2,8 +2,7 @@
 //! reach the current screen through [`Screen`]; a control the screen leaves out is dead there.
 
 use super::EngineModel;
-use crate::panel::data::ScreenData;
-use crate::panel::model::{Line, PadLook};
+use crate::panel::model::PadLook;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ScreenId {
@@ -42,29 +41,6 @@ impl ScreenId {
                 | ScreenId::TimeCorrect
                 | ScreenId::Name
         )
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            ScreenId::Sample => "sample",
-            ScreenId::Chop => "chop",
-            ScreenId::Seq => "seq",
-            ScreenId::StepEdit => "stepedit",
-            ScreenId::TimeCorrect => "timecorrect",
-            ScreenId::PadFx => "padfx",
-            ScreenId::FlexBeat => "flexbeat",
-            ScreenId::FxSelect => "fxselect",
-            ScreenId::Compressor => "compressor",
-            ScreenId::Song => "song",
-            ScreenId::Project => "project",
-            ScreenId::Record => "record",
-            ScreenId::Resample => "resample",
-            ScreenId::Fader => "fader",
-            ScreenId::MidiConfig => "midiconfig",
-            ScreenId::InputConfig => "inputconfig",
-            ScreenId::Browser => "browser",
-            ScreenId::Name => "name",
-        }
     }
 }
 
@@ -132,8 +108,6 @@ pub struct UiState {
 #[allow(unused_variables)]
 pub trait Screen: Sync {
     fn title(&self, m: &EngineModel) -> String;
-    /// Lines 1-10 of the display (line 0 is the header, the last line the knobs).
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>);
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
         None
     }
@@ -170,9 +144,6 @@ pub trait Screen: Sync {
     /// The fader, when the screen uses it itself.
     fn fader(&self, m: &mut EngineModel, dir: i32) -> bool {
         false
-    }
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        ScreenData::default()
     }
     fn enter(&self, m: &mut EngineModel) {}
     fn leave(&self, m: &mut EngineModel) {}

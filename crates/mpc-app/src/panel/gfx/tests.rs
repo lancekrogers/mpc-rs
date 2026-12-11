@@ -526,3 +526,33 @@ fn write_screen_pngs_for_review() {
         }
     }
 }
+
+#[test]
+fn editor_peaks_are_kept_per_sample_range_and_width() {
+    use std::sync::Arc;
+    let a = Arc::new(Sample {
+        rate: 44_100,
+        l: vec![0.5; 1000],
+        r: vec![-0.5; 1000],
+    });
+    let b = Arc::new(Sample {
+        rate: 44_100,
+        l: vec![0.25; 1000],
+        r: vec![0.0; 1000],
+    });
+    let get = |s: &Arc<Sample>, w| {
+        let mut out = None;
+        super::wave::cached_peaks(s, (0, 1000), w, mpc_core::sample_edit::Channel::Left, |p| {
+            out = Some(p.clone())
+        });
+        out.unwrap()
+    };
+    assert_eq!(get(&a, 10).max, vec![0.5; 10]);
+    assert_eq!(get(&a, 10).max, vec![0.5; 10]);
+    assert_eq!(
+        get(&b, 10).max,
+        vec![0.25; 10],
+        "a new sample is not served the old peaks"
+    );
+    assert_eq!(get(&a, 5).max.len(), 5);
+}

@@ -4,16 +4,15 @@
 use std::collections::BTreeSet;
 
 use mpc_audio::Command;
-use mpc_core::project::{BpmMode, Metronome, SEQUENCE_COUNT};
+use mpc_core::project::{BpmMode, SEQUENCE_COUNT};
 use mpc_core::seqedit::time_correct;
 use mpc_core::seqtools::{set_bars, step_bars};
-use mpc_core::timing::{Division, PPQ, ticks_per_bar};
+use mpc_core::timing::{Division, PPQ};
 use mpc_core::{PADS, song};
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen, ScreenId};
-use crate::panel::data::{Grid, ScreenData, Value};
-use crate::panel::model::{Line, PadLook, Span, Tone};
+use crate::panel::model::{PadLook, Tone};
 
 pub const TIME_SIGS: [[u32; 2]; 12] = [
     [2, 4],
@@ -258,54 +257,6 @@ pub fn seq_pad_look(m: &EngineModel, local: usize, current: usize) -> PadLook {
     }
 }
 
-/// Pad lanes of a sequence: which pads have events in each sixteenth of the bar shown.
-pub fn lanes(m: &EngineModel, index: usize, columns: usize, rows: usize) -> Grid {
-    let p = &m.session.project;
-    let seq = &p.sequences[index];
-    let len = (seq.bars.max(1) * ticks_per_bar(p.time_sig)) as f64;
-    let mut pads: Vec<u8> = seq.events.iter().map(|e| e.pad).collect();
-    pads.sort_unstable();
-    pads.dedup();
-    pads.truncate(rows);
-    let rows = pads
-        .iter()
-        .map(|&pad| {
-            let mut cells = vec![false; columns];
-            for e in seq.events.iter().filter(|e| e.pad == pad) {
-                let c = ((e.tick as f64 / len) * columns as f64) as usize;
-                if let Some(x) = cells.get_mut(c.min(columns - 1)) {
-                    *x = true;
-                }
-            }
-            (m.pad_label(pad as usize), cells)
-        })
-        .collect();
-    let t = m.t();
-    Grid {
-        rows,
-        playhead: (t.sequence == index && t.length > 0.0)
-            .then(|| ((t.tick / t.length) * columns as f64) as usize),
-        cursor: None,
-    }
-}
-
-pub fn grid_lines(g: &Grid, out: &mut Vec<Line>) {
-    for (label, cells) in &g.rows {
-        let mut spans = vec![Span::new(format!("{label} "), Tone::Dim)];
-        let text: String = cells
-            .iter()
-            .enumerate()
-            .map(|(c, on)| match (on, Some(c) == g.playhead) {
-                (true, _) => '#',
-                (false, true) => '|',
-                _ => '.',
-            })
-            .collect();
-        spans.push(Span::new(text, Tone::Green));
-        out.push(Line(spans));
-    }
-}
-
 pub struct SeqScreen;
 pub static SEQ: SeqScreen = SeqScreen;
 
@@ -313,91 +264,6 @@ impl Screen for SeqScreen {
     fn title(&self, m: &EngineModel) -> String {
         let i = current(m);
         format!("SEQUENCE {:02}", i + 1)
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let p = &m.session.project;
-        let t = m.t();
-        let i = current(m);
-        let metro = match p.metronome {
-            Metronome::Off => "Off",
-            Metronome::On => "On",
-            Metronome::Record => "Rec",
-        };
-        let mut l1 = vec![
-            Span::new(format!("{}/{}  ", p.time_sig[0], p.time_sig[1]), Tone::Cyan).bold(),
-            Span::new(format!("METRO {metro}  "), Tone::Text),
-            Span::new("1234", if p.count_in { Tone::Red } else { Tone::Faint }).bold(),
-        ];
-        if m.ui.seq.sample_seq {
-            l1.push(Span::new("  SAMPLE/SEQ", Tone::Green).bold());
-        }
-        out.push(Line(l1));
-        let state = if t.count_in {
-            "COUNT-IN"
-        } else if t.recording {
-            "REC"
-        } else if t.armed {
-            "ARMED"
-        } else if t.playing {
-            "PLAY"
-        } else {
-            "STOP"
-        };
-        let next = match t.queued {
-            Some(q) if t.playing && q != t.sequence => format!("  next SEQ {}", q + 1),
-            _ => String::new(),
-        };
-        out.push(Line(vec![
-            Span::new(format!(" {state} "), Tone::White)
-                .on(if t.recording || t.armed || t.count_in {
-                    Tone::Red
-                } else {
-                    Tone::Blue
-                })
-                .bold(),
-            Span::new(format!("  {}{next}", super::view::position(m)), Tone::Text).bold(),
-        ]));
-        if m.ui.seq.bpm_window {
-            out.push(Line::default());
-            out.push(Line(vec![
-                Span::new(format!("  BPM {}  ", tempo_text(m)), Tone::Black)
-                    .on(Tone::Yellow)
-                    .bold(),
-                Span::new(
-                    if m.ui.seq.bpm_fine {
-                        "  encoder: decimals"
-                    } else {
-                        "  encoder: whole numbers"
-                    },
-                    Tone::Dim,
-                ),
-            ]));
-            out.push(Line::plain("  push the encoder for whole/decimal"));
-            return;
-        }
-        let bpm_kind = if p.bpm_mode == BpmMode::Seq {
-            "SEQ"
-        } else {
-            "GBL"
-        };
-        out.push(Line::plain(format!(
-            "{}  {} BPM {}  Q {}  RQ {}",
-            bars_text(p.sequences[i].bars),
-            tempo_text(m),
-            bpm_kind,
-            p.q.name(),
-            if p.rec_quantize { "on" } else { "off" }
-        )));
-        let g = lanes(m, i, 40, 6);
-        if g.rows.is_empty() {
-            out.push(Line(vec![Span::new(
-                "no events: SEQ REC then PLAY records the pads",
-                Tone::Dim,
-            )]));
-        } else {
-            grid_lines(&g, out);
-        }
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -547,27 +413,6 @@ impl Screen for SeqScreen {
         (!pads_play(m)).then(|| seq_pad_look(m, local, current(m)))
     }
 
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let values = (0..3)
-            .flat_map(|k| [(k, false), (k, true)])
-            .filter_map(|(k, s)| {
-                seq_knob(m, k, s).map(|knob| Value {
-                    label: knob.label,
-                    display: knob.display,
-                    meter: knob.meter,
-                    selected: false,
-                    shift: s,
-                })
-            })
-            .collect();
-        ScreenData {
-            page: if m.ui.seq.bpm_window { "BPM" } else { "SEQ" }.into(),
-            values,
-            grid: Some(lanes(m, current(m), 64, 16)),
-            ..ScreenData::default()
-        }
-    }
-
     fn enter(&self, m: &mut EngineModel) {
         m.ui.seq.bpm_window = false;
     }
@@ -582,7 +427,7 @@ impl Screen for SeqScreen {
 pub struct TcScreen;
 pub static TIME_CORRECT: TcScreen = TcScreen;
 
-fn tc_count(m: &EngineModel) -> String {
+pub(super) fn tc_count(m: &EngineModel) -> String {
     if m.ui.seq.tc_all {
         "ALL pads".into()
     } else {
@@ -619,43 +464,6 @@ fn do_time_correct(m: &mut EngineModel) {
 impl Screen for TcScreen {
     fn title(&self, m: &EngineModel) -> String {
         format!("TIME CORRECT  SEQ {:02}", current(m) + 1)
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let p = &m.session.project;
-        out.push(Line::plain(format!(
-            "Q {}  SHIFT {:+}  SWING {}%  {}",
-            p.q.name(),
-            m.ui.seq.tc_shift,
-            p.swing,
-            tc_count(m)
-        )));
-        out.push(Line::default());
-        let seq = &p.sequences[current(m)];
-        for row in (0..4).rev() {
-            let mut spans = Vec::new();
-            for col in 0..4 {
-                let local = row * 4 + col;
-                let pad = m.bank * PADS + local;
-                let picked = m.ui.seq.tc_all || m.ui.seq.tc_pads.contains(&(pad as u8));
-                let used = seq.events.iter().any(|e| e.pad as usize == pad);
-                let name = m.sample_name(pad).unwrap_or("");
-                let cell = super::view::fit(&format!("{} {name}", m.pad_label(pad)), 11);
-                let span = Span::new(
-                    cell,
-                    if picked {
-                        Tone::Black
-                    } else if used {
-                        Tone::Text
-                    } else {
-                        Tone::Faint
-                    },
-                );
-                spans.push(if picked { span.on(Tone::Cyan) } else { span });
-                spans.push(Span::new(" ", Tone::Text));
-            }
-            out.push(Line(spans));
-        }
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {

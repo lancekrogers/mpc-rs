@@ -5,8 +5,6 @@ use std::collections::BTreeMap;
 
 use egui::Key;
 
-pub use super::data::ScreenData;
-
 pub type ControlId = &'static str;
 
 /// What a model gives the panel to draw, and how it is told what the hands did.
@@ -246,8 +244,6 @@ pub struct PanelView {
     pub power: bool,
     pub project: String,
     pub status: String,
-    /// What the display shows, as data for a graphical display.
-    pub screen: ScreenData,
     /// The display drawn as graphics; None draws [`Self::display`] as text.
     pub gfx: Option<super::gfx::Screen>,
 }

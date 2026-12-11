@@ -17,8 +17,7 @@ use mpc_core::fx::params::{EffectSpec, format_param};
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen};
-use crate::panel::data::{List, ScreenData, Value};
-use crate::panel::model::{Line, PadLook, Span, Tone};
+use crate::panel::model::{PadLook, Tone};
 
 const STEP: f64 = 0.01;
 
@@ -158,39 +157,12 @@ pub fn sync_all(m: &mut EngineModel) {
     m.backlog.extend(out);
 }
 
-fn values(spec: &EffectSpec, params: &[f64], selected: Option<usize>) -> Vec<Value> {
-    (0..6)
-        .filter_map(|i| {
-            let knob = knob_of(spec, i, *params.get(i)?, Some(params))?;
-            Some(Value {
-                label: knob.label,
-                display: knob.display,
-                meter: knob.meter,
-                selected: selected == Some(i),
-                shift: i >= 3,
-            })
-        })
-        .collect()
-}
-
-fn value_lines(spec: &EffectSpec, params: &[f64], out: &mut Vec<Line>) {
-    for v in values(spec, params, None) {
-        out.push(Line(vec![
-            Span::new(
-                format!("  {}{:<12}", if v.shift { "^" } else { " " }, v.label),
-                Tone::Dim,
-            ),
-            Span::new(v.display, Tone::Text).bold(),
-        ]));
-    }
-}
-
 // ---- Pad FX ----
 
 pub struct PadFxScreen;
 pub static PAD_FX: PadFxScreen = PadFxScreen;
 
-fn pad_spec(i: usize) -> EffectSpec {
+pub(super) fn pad_spec(i: usize) -> EffectSpec {
     pad_fx_specs().swap_remove(i.min(15))
 }
 
@@ -198,37 +170,6 @@ impl Screen for PadFxScreen {
     fn title(&self, m: &EngineModel) -> String {
         let i = m.ui.fx.pad_sel;
         format!("PAD FX  {:02} {}", i + 1, pad_spec(i).name)
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let i = m.ui.fx.pad_sel;
-        let latch = m.session.fx.pad_fx.latch;
-        out.push(Line(vec![Span::new(
-            format!(
-                "hold a pad: its effect until let go{}",
-                if latch {
-                    " (LATCH: tap to release)"
-                } else {
-                    ""
-                }
-            ),
-            Tone::Dim,
-        )]));
-        out.push(Line::default());
-        let params = m.session.fx.pad_fx.params[i];
-        value_lines(&pad_spec(i), &params, out);
-        let held: Vec<String> =
-            m.ui.fx
-                .held
-                .iter()
-                .map(|p| pad_spec(*p).name.to_string())
-                .collect();
-        out.push(Line::default());
-        out.push(Line::plain(if held.is_empty() {
-            "engaged: none".to_string()
-        } else {
-            format!("engaged: {}", held.join(", "))
-        }));
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -314,15 +255,6 @@ impl Screen for PadFxScreen {
         })
     }
 
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let i = m.ui.fx.pad_sel;
-        ScreenData {
-            page: pad_spec(i).name.into(),
-            values: values(&pad_spec(i), &m.session.fx.pad_fx.params[i], None),
-            ..ScreenData::default()
-        }
-    }
-
     fn leave(&self, m: &mut EngineModel) {
         if !m.session.fx.pad_fx.latch {
             let held: Vec<usize> = std::mem::take(&mut m.ui.fx.held).into_iter().collect();
@@ -351,21 +283,6 @@ fn flex_mode_knob(m: &EngineModel) -> Knob {
 impl Screen for FlexScreen {
     fn title(&self, m: &EngineModel) -> String {
         format!("FLEX BEAT  {}", flex_pads()[m.ui.fx.flex_pad])
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let f = &m.session.fx.flex_beat;
-        out.push(Line(vec![Span::new(
-            "pads pick a time effect; pad 1 is Empty",
-            Tone::Dim,
-        )]));
-        out.push(Line::default());
-        out.push(Line::plain(format!(
-            "MODE {}   MIX {:.0}%   QUANTIZE {}",
-            flex_mode_knob(m).display,
-            f.mix * 100.0,
-            if f.quantize { "on (1/16)" } else { "off" }
-        )));
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -453,23 +370,6 @@ impl Screen for FxSelectScreen {
         format!("FX SELECT  {}{}", k.kind, if k.on { " (on)" } else { "" })
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let names = knob_fx_names();
-        let at = m.ui.fx.at.min(names.len() - 1);
-        let first = at.saturating_sub(3);
-        for (i, name) in names.iter().enumerate().skip(first).take(7) {
-            let loaded = *name == m.session.fx.knob_fx.kind;
-            let text = super::view::fit(&format!("{} {name}", if loaded { "*" } else { " " }), 22);
-            let span = Span::new(text, Tone::Text);
-            out.push(Line(vec![if i == at { span.on(Tone::Cyan) } else { span }]));
-        }
-        let fed = m.session.fx.knob_fx.pads.iter().filter(|p| **p).count();
-        out.push(Line(vec![Span::new(
-            format!("push loads; pads feed it ({fed} on)"),
-            Tone::Dim,
-        )]));
-    }
-
     fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
         let k = &m.session.fx.knob_fx;
         match b {
@@ -542,28 +442,6 @@ impl Screen for FxSelectScreen {
         })
     }
 
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let names = knob_fx_names();
-        let spec = knob_spec(m);
-        ScreenData {
-            page: m.session.fx.knob_fx.kind.clone(),
-            list: Some(List {
-                title: "FX SELECT".into(),
-                rows: names.iter().map(|n| n.to_string()).collect(),
-                selected: Some(m.ui.fx.at),
-                marked: names
-                    .iter()
-                    .position(|n| *n == m.session.fx.knob_fx.kind)
-                    .into_iter()
-                    .collect(),
-            }),
-            values: spec
-                .map(|s| values(&s, &m.session.fx.knob_fx.params, None))
-                .unwrap_or_default(),
-            ..ScreenData::default()
-        }
-    }
-
     fn enter(&self, m: &mut EngineModel) {
         let kind = m.session.fx.knob_fx.kind.clone();
         m.ui.fx.at = knob_fx_names().iter().position(|n| *n == kind).unwrap_or(0);
@@ -601,16 +479,6 @@ impl Screen for CompScreen {
                 ""
             }
         )
-    }
-
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let c = &m.session.fx.compressor;
-        out.push(Line::plain(format!(
-            "COLOR {}   make-up gain automatic",
-            if c.color { "on" } else { "off" }
-        )));
-        out.push(Line::default());
-        value_lines(&compressor_spec(), &comp_params(m), out);
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
@@ -666,13 +534,5 @@ impl Screen for CompScreen {
             if c.bypass { "bypassed" } else { "engaged" },
             if c.color { "on" } else { "off" }
         ));
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        ScreenData {
-            page: "COMPRESSOR".into(),
-            values: values(&compressor_spec(), &comp_params(m), None),
-            ..ScreenData::default()
-        }
     }
 }

@@ -3,7 +3,6 @@
 //! `--panel-demo` shows a demo model.
 
 mod controls;
-pub mod data;
 mod demo;
 mod display;
 mod draw;
@@ -19,7 +18,7 @@ pub mod table;
 #[cfg(test)]
 mod input_tests;
 #[cfg(test)]
-mod render;
+pub(crate) mod render;
 
 use std::process::ExitCode;
 

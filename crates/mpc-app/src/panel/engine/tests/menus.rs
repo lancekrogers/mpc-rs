@@ -1,5 +1,6 @@
 use super::{Rig, peak, scratch};
 use crate::panel::engine::screen::ScreenId;
+use crate::panel::gfx;
 use crate::panel::model::PanelAction;
 
 #[test]
@@ -38,7 +39,10 @@ fn sample_select_puts_a_project_sample_on_the_pad() {
     assert_eq!(r.m.sel, 10);
     r.tap("sampleselect");
     assert_eq!(r.m.screen, ScreenId::Browser);
-    let rows = r.view().screen.list.unwrap().rows;
+    let Some(gfx::Screen::List(list)) = r.view().gfx else {
+        panic!("SAMPLE SELECT is a list");
+    };
+    let rows: Vec<String> = list.rows.into_iter().map(|x| x.label).collect();
     let at = rows.iter().position(|x| x.contains("extra")).unwrap();
     r.turn("encoder", at as i32);
     r.tap("encoder");

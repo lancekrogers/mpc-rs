@@ -12,6 +12,7 @@ mod seq;
 mod song;
 mod transport;
 
+use crate::panel::gfx;
 use std::path::PathBuf;
 
 use mpc_audio::NullBackend;
@@ -188,13 +189,30 @@ impl Rig {
         self.m.session.message.clone()
     }
 
+    /// The label of the B1-B3 tab `b` on the display.
+    pub fn tab(&self, b: usize) -> String {
+        fn of(s: &gfx::Screen, b: usize) -> String {
+            match s {
+                gfx::Screen::Sample(s) => s.tabs[b].label.clone(),
+                gfx::Screen::List(s) => s.buttons[b]
+                    .as_ref()
+                    .map_or(String::new(), |x| x.label.clone()),
+                gfx::Screen::Grid(s) => s.buttons[b]
+                    .as_ref()
+                    .map_or(String::new(), |x| x.label.clone()),
+                gfx::Screen::NameEntry(s) => s.buttons[b]
+                    .as_ref()
+                    .map_or(String::new(), |x| x.label.clone()),
+                gfx::Screen::Popup { under, .. } => of(under, b),
+                _ => String::new(),
+            }
+        }
+        of(&self.view().gfx.expect("every screen is drawn"), b)
+    }
+
+    /// Every word the graphical display is given.
     pub fn text(&self) -> String {
-        let d = self.view().display;
-        d.lines
-            .iter()
-            .map(|l| l.0.iter().map(|s| s.text.as_str()).collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
+        format!("{:?}", self.view().gfx.expect("every screen is drawn"))
     }
 
     pub fn healthy(&self) {

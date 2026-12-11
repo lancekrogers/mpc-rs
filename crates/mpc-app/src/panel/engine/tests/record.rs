@@ -15,7 +15,7 @@ fn sample_record_takes_a_fake_input_onto_a_tapped_pad() {
     r.m.sampling = Some(sampling);
     r.tap("samplerecord");
     assert_eq!(r.m.screen, ScreenId::Record);
-    assert!(r.text().contains("tap a pad"), "{}", r.text());
+    assert!(r.text().contains("state: Waiting"), "{}", r.text());
     r.hit(12, 100);
     assert!(r.status().contains("recording to A13"), "{}", r.status());
     let tone: Vec<f32> = (0..9_600).map(|i| 0.5 * (i as f32 * 0.05).sin()).collect();

@@ -24,7 +24,7 @@ fn sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing() {
     r.run(0.02);
     assert_eq!(r.m.t().sequence, 2);
     assert!(r.status().contains("SEQ 3 (empty)"), "{}", r.status());
-    assert!(r.text().contains("SEQUENCE 03"), "{}", r.text());
+    assert!(r.text().contains("Sequence 03"), "{}", r.text());
     r.turn("k1", 1);
     assert_eq!(r.m.session.project.sequences[2].bars, 2);
     r.turn("k1", 1);
@@ -52,7 +52,7 @@ fn sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing() {
         mpc_core::project::BpmMode::Seq
     );
     r.press("b1");
-    assert!(r.text().contains("BPM"), "{}", r.text());
+    assert!(r.text().contains("title: \"Tempo\""), "{}", r.text());
     r.turn("encoder", 3);
     r.tap("encoder");
     r.turn("encoder", 5);

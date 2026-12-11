@@ -15,11 +15,9 @@ use mpc_core::sample_edit::extract_slice;
 use mpc_core::{PAD_COUNT, PADS};
 
 use super::EngineModel;
-use super::sample::{put_sample, wave, wave_lines};
+use super::sample::put_sample;
 use super::screen::{Button, Knob, PadUse, Screen};
-use super::view::COLS;
-use crate::panel::data::{ScreenData, Value};
-use crate::panel::model::{Line, PadLook, Span, Tone};
+use crate::panel::model::{PadLook, Tone};
 
 const TYPES: [ChopType; 5] = [
     ChopType::Threshold,
@@ -195,31 +193,6 @@ impl Screen for ChopScreen {
         )
     }
 
-    fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
-        let c = chop(m);
-        out.push(Line(vec![
-            Span::new(type_name(c.kind), Tone::Cyan).bold(),
-            Span::new(format!("  threshold {:.0}%", c.threshold), Tone::Text),
-        ]));
-        let Some(mut w) = wave(m, COLS, &c.points) else {
-            out.push(Line(vec![Span::new(
-                "no sample on this pad: nothing to chop",
-                Tone::Dim,
-            )]));
-            return;
-        };
-        w.selected_slice = Some(m.ui.chop.slice);
-        wave_lines(&w, 5, out, Some(m.ui.chop.slice));
-        out.push(Line(vec![Span::new(
-            if c.kind == ChopType::Manual {
-                "PAD 1 plays, other pads drop slice points"
-            } else {
-                "pads play slices; ERASE + pad removes one"
-            },
-            Tone::Dim,
-        )]));
-    }
-
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
         let p = points(m);
         let i = m.ui.chop.slice.min(p.len().saturating_sub(1));
@@ -346,32 +319,6 @@ impl Screen for ChopScreen {
             muted: false,
             tags: String::new(),
         })
-    }
-
-    fn data(&self, m: &EngineModel) -> ScreenData {
-        let c = chop(m);
-        let mut w = wave(m, 512, &c.points);
-        if let Some(w) = w.as_mut() {
-            w.selected_slice = Some(m.ui.chop.slice);
-        }
-        let values = (0..3)
-            .flat_map(|k| [(k, false), (k, true)])
-            .filter_map(|(k, s)| {
-                self.knob(m, k, s).map(|knob| Value {
-                    label: knob.label,
-                    display: knob.display,
-                    meter: knob.meter,
-                    selected: false,
-                    shift: s,
-                })
-            })
-            .collect();
-        ScreenData {
-            page: type_name(c.kind).into(),
-            wave: w,
-            values,
-            ..ScreenData::default()
-        }
     }
 
     fn enter(&self, m: &mut EngineModel) {

@@ -12,7 +12,8 @@ fn a_pad_plays_its_sample_lights_while_sounding_and_selects_itself() {
     assert!(v.pads[1].flash > 0.0, "lit while sounding");
     assert!(v.pads[1].selected);
     assert_eq!(v.pads[1].name, "snare");
-    assert!(r.text().contains("A02 snare"), "{}", r.text());
+    let t = r.text();
+    assert!(t.contains("pad: \"A02\", name: \"snare\""), "{t}");
     r.pad_up(1, c);
     let soft = {
         let mut q = Rig::bundled();

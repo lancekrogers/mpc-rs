@@ -138,11 +138,11 @@ fn note_repeat_latches_holds_and_b_buttons_pick_divisions() {
     let mut r = Rig::bundled();
     r.tap("noterepeat");
     assert!(r.m.note_repeat);
-    assert_eq!(r.view().display.tabs[1].label, "1/16");
+    assert_eq!(r.tab(1), "1/16");
     r.tap("b3");
     assert_eq!(r.m.division, mpc_core::timing::Division::Q32);
     r.press("shift");
-    assert_eq!(r.view().display.tabs[0].label, "1/8T");
+    assert_eq!(r.tab(0), "1/8T");
     r.tap("b1");
     r.release("shift");
     assert_eq!(r.m.division, mpc_core::timing::Division::Q8T);

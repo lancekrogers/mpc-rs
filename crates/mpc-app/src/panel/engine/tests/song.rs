@@ -62,7 +62,7 @@ fn make_a_song_from_pads_and_export_it_as_the_core_renders_it() {
     r.run(0.05);
 
     r.tap("b1");
-    assert!(r.text().contains("audio mixdown"), "{}", r.text());
+    assert!(r.text().contains("\"AUDIO\""), "{}", r.text());
     r.tap("b1");
     assert!(r.status().contains("cancelled"));
     r.tap("b1");

@@ -1,0 +1,226 @@
+//! The graphical display's lists (Song, Project, SAMPLE SELECT, Fader, MIDI Config, FX
+//! SELECT, Resample), pad grids (Pad FX, Flex Beat, Time Correct) and name entry.
+
+use mpc_core::fx::flex_beat::flex_pads;
+use mpc_core::fx::knob::knob_fx_names;
+
+use super::EngineModel;
+use super::paint::{bank_pads, params, status};
+use super::screen::{self, ScreenId};
+use crate::panel::gfx::{
+    self, Button, Cell, CellState, Footer, GridScreen, Icon, Ink, ListScreen, NameScreen, Row,
+};
+
+pub fn screen(m: &EngineModel, shift: bool) -> Option<gfx::Screen> {
+    Some(match m.screen {
+        ScreenId::Name => gfx::Screen::NameEntry(name(m, shift)),
+        ScreenId::PadFx | ScreenId::FlexBeat | ScreenId::TimeCorrect => {
+            gfx::Screen::Grid(grid(m, shift))
+        }
+        _ => gfx::Screen::List(list(m, shift)?),
+    })
+}
+
+fn buttons(m: &EngineModel, shift: bool) -> [Option<Button>; 3] {
+    std::array::from_fn(|b| {
+        screen::button_for(m, b, shift).map(|btn| Button::boxed(btn.label, btn.active))
+    })
+}
+
+fn plain(icon: Icon, rows: Vec<String>) -> Vec<Row> {
+    rows.into_iter().map(|r| Row::new(icon, r, "")).collect()
+}
+
+fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
+    let p = &m.session.project;
+    let (rows, selected, footer, with_params) = match m.screen {
+        ScreenId::Song => {
+            let live = m.controller().and_then(|c| c.status().song_pos());
+            let rows = p
+                .song
+                .iter()
+                .enumerate()
+                .map(|(i, &s)| Row {
+                    icon: if live == Some(i) {
+                        Icon::Note
+                    } else {
+                        Icon::None
+                    },
+                    label: format!("{:>2}  Seq {:02}", i + 1, s + 1),
+                    middle: format!("{} bars", p.sequences[s].bars),
+                    value: format!("{:.1}", p.sequence_bpm(s)),
+                    ..Row::default()
+                })
+                .collect();
+            let footer = Footer {
+                dim: "picked ".into(),
+                bright: format!("Seq {:02}", m.ui.song.pick + 1),
+            };
+            (
+                rows,
+                (!p.song.is_empty()).then_some(m.ui.song.cursor),
+                Some(footer),
+                false,
+            )
+        }
+        ScreenId::Project => {
+            let footer = Footer {
+                dim: String::new(),
+                bright: super::project::storage(m),
+            };
+            (
+                plain(Icon::Project, super::project::rows(m)),
+                Some(m.ui.project.at),
+                Some(footer),
+                false,
+            )
+        }
+        ScreenId::Browser => {
+            let (rows, on) = super::menus::browser_rows(m);
+            let rows = rows
+                .into_iter()
+                .enumerate()
+                .map(|(i, r)| Row {
+                    ink: if Some(i) == on { Ink::Green } else { Ink::Text },
+                    ..Row::new(Icon::File, r, "")
+                })
+                .collect();
+            let footer = Footer {
+                dim: "pad ".into(),
+                bright: m.pad_label(m.sel),
+            };
+            (rows, Some(m.ui.menus.at), Some(footer), false)
+        }
+        ScreenId::Fader => {
+            let pad = m.pad(m.sel);
+            let rows = super::menus::FADER_TARGETS
+                .iter()
+                .map(|t| Row::new(Icon::None, t.label(pad), ""))
+                .collect();
+            (rows, Some(m.ui.menus.fader_target), None, false)
+        }
+        ScreenId::MidiConfig => (
+            plain(
+                Icon::Midi,
+                vec![
+                    m.midi.probe_line(),
+                    "port and channel: launch flags".into(),
+                    "MIDI out and sync: not in this app yet".into(),
+                ],
+            ),
+            None,
+            None,
+            false,
+        ),
+        ScreenId::FxSelect => {
+            let rows = knob_fx_names()
+                .into_iter()
+                .map(|n| Row {
+                    ink: if n == m.session.fx.knob_fx.kind {
+                        Ink::Magenta
+                    } else {
+                        Ink::Text
+                    },
+                    ..Row::new(Icon::Fx, n, "")
+                })
+                .collect();
+            (rows, Some(m.ui.fx.at), None, true)
+        }
+        ScreenId::Resample => (
+            plain(
+                Icon::Input,
+                vec![
+                    format!("Seq {:02} onto a tapped pad", super::seq::current(m) + 1),
+                    if m.session.dir.is_some() {
+                        "written to samples/".into()
+                    } else {
+                        "needs a project folder".into()
+                    },
+                ],
+            ),
+            None,
+            None,
+            false,
+        ),
+        _ => return None,
+    };
+    Some(ListScreen {
+        status: status(m),
+        buttons: buttons(m, shift),
+        rows,
+        selected,
+        top: 0,
+        footer,
+        params: with_params.then(|| params(m, shift, None)),
+        select_ink: None,
+    })
+}
+
+fn grid(m: &EngineModel, shift: bool) -> GridScreen {
+    let cells = match m.screen {
+        ScreenId::PadFx => (0..16)
+            .map(|i| Cell {
+                label: super::fx::pad_spec(i).name.to_string(),
+                state: if m.ui.fx.held.contains(&i) {
+                    CellState::On
+                } else if i == m.ui.fx.pad_sel {
+                    CellState::Selected
+                } else {
+                    CellState::Off
+                },
+                ink: Ink::Amber,
+                ..Cell::default()
+            })
+            .collect(),
+        ScreenId::FlexBeat => flex_pads()
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Cell {
+                label: name.to_string(),
+                state: if i == m.ui.fx.flex_pad {
+                    CellState::On
+                } else {
+                    CellState::Off
+                },
+                ink: Ink::Amber,
+                ..Cell::default()
+            })
+            .collect(),
+        _ => bank_pads(m)
+            .map(|pad| {
+                let picked = m.ui.seq.tc_all || m.ui.seq.tc_pads.contains(&(pad as u8));
+                Cell {
+                    label: m.sample_name(pad).unwrap_or(&m.pad_label(pad)).to_string(),
+                    state: if picked {
+                        CellState::On
+                    } else {
+                        CellState::Off
+                    },
+                    ink: Ink::Blue,
+                    ..Cell::default()
+                }
+            })
+            .collect(),
+    };
+    let big = (m.screen == ScreenId::TimeCorrect).then(|| m.session.project.q.name().to_string());
+    GridScreen {
+        status: status(m),
+        buttons: buttons(m, shift),
+        cells,
+        big,
+        params: Some(params(m, shift, None)),
+    }
+}
+
+fn name(m: &EngineModel, shift: bool) -> NameScreen {
+    let n = &m.ui.name;
+    NameScreen {
+        status: status(m),
+        buttons: buttons(m, shift),
+        prompt: n.title.clone(),
+        name: n.chars.iter().collect(),
+        cursor: n.pos,
+        target: n.hint.clone(),
+        shift,
+    }
+}

@@ -10,20 +10,12 @@ use mpc_core::{PADS, Warp};
 use super::EngineModel;
 use super::screen::{self, ScreenId};
 use crate::panel::model::{
-    DialLook, Display, Light, Line, Meters, PadLook, PanelView, Span, Tab, Tone, Transport,
-    TransportState,
+    DialLook, Light, Meters, PadLook, PanelView, Tone, Transport, TransportState,
 };
-
-pub const COLS: usize = 48;
-pub const ROWS: usize = 12;
 
 pub fn build(m: &EngineModel) -> PanelView {
     let shift = m.shift();
-    let s = screen::get(m.screen);
-    let mut data = s.data(m);
-    data.screen = m.screen.id();
     PanelView {
-        display: display(m, shift),
         pads: std::array::from_fn(|i| pad_look(m, i)),
         lights: lights(m, shift),
         dials: dials(m, shift),
@@ -38,90 +30,9 @@ pub fn build(m: &EngineModel) -> PanelView {
             if m.session.dirty { " *" } else { "" }
         ),
         status: m.session.message.clone(),
-        screen: data,
-        gfx: None,
+        gfx: super::paint::screen(m, shift),
+        display: Default::default(),
     }
-}
-
-/// Text cut or padded to `width` characters.
-pub fn fit(text: &str, width: usize) -> String {
-    let mut s: String = text.chars().take(width).collect();
-    let n = s.chars().count();
-    s.extend(std::iter::repeat_n(' ', width - n));
-    s
-}
-
-fn display(m: &EngineModel, shift: bool) -> Display {
-    let s = screen::get(m.screen);
-    let title = s.title(m);
-    let mut flags: Vec<(String, Tone)> = Vec::new();
-    if m.copy.is_some() {
-        flags.push(("COPY".into(), Tone::Red));
-    }
-    if m.holds.is_down("erase") {
-        flags.push(("ERASE".into(), Tone::Red));
-    }
-    if m.mute_mode {
-        flags.push(("MUTE".into(), Tone::Yellow));
-    }
-    if m.note_repeat {
-        flags.push((format!("NR {}", m.division.name()), Tone::Cyan));
-    }
-    if m.holds.is_down("taptempo") {
-        flags.push((format!("{:.1} BPM", m.t().bpm.max(1.0)), Tone::Green));
-    }
-    if shift {
-        flags.push(("SHIFT".into(), Tone::Red));
-    }
-    let flag_text: usize = flags.iter().map(|(t, _)| t.chars().count() + 3).sum();
-    let room = COLS.saturating_sub(flag_text);
-    let mut head = vec![Span::new(fit(&title, room), Tone::Yellow).bold()];
-    for (text, tone) in flags {
-        head.push(Span::new(" ", Tone::Text));
-        head.push(Span::new(format!(" {text} "), Tone::White).on(tone).bold());
-    }
-    let mut lines = vec![Line(head)];
-    let mut body = Vec::new();
-    s.body(m, &mut body);
-    body.truncate(ROWS - 2);
-    lines.extend(body);
-    while lines.len() < ROWS - 1 {
-        lines.push(Line::default());
-    }
-    lines.push(knob_row(m, shift));
-    let tabs = std::array::from_fn(|b| match screen::button_for(m, b, shift) {
-        Some(btn) => Tab {
-            label: btn.label,
-            active: btn.active,
-        },
-        None => Tab::default(),
-    });
-    Display {
-        tabs,
-        cols: COLS,
-        rows: ROWS,
-        lines,
-    }
-}
-
-fn knob_row(m: &EngineModel, shift: bool) -> Line {
-    let w = COLS / 3;
-    let mut spans = Vec::new();
-    for k in 0..3 {
-        match screen::knob_for(m, k, shift) {
-            Some(knob) => {
-                let value = fit(&knob.display, 7.min(w - 2));
-                let value = value.trim_end();
-                let room = w - 1 - value.chars().count();
-                let label = fit(&knob.label, room);
-                let sel = m.ui.menus.knob_sel == k;
-                let span = Span::new(format!("{label}{value} "), Tone::Text);
-                spans.push(if sel { span.bold() } else { span });
-            }
-            None => spans.push(Span::new(fit("", w), Tone::Dim)),
-        }
-    }
-    Line(spans)
 }
 
 fn pad_look(m: &EngineModel, local: usize) -> PadLook {

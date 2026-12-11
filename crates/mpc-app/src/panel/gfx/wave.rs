@@ -1,5 +1,8 @@
 //! The waveform editor: peaks per pixel column, the zoomed view, markers, slices and curves.
 
+use std::cell::RefCell;
+use std::sync::{Arc, Weak};
+
 use egui::{Align2, Color32, Mesh, Rect, Shape, Stroke, pos2, vec2};
 use mpc_core::sample_edit::{self, Channel};
 use mpc_core::wav::Sample;
@@ -27,6 +30,54 @@ pub fn peaks(
 ) -> Peaks {
     let (min, max) = sample_edit::peaks(sample, from, to, width, channel);
     Peaks { min, max }
+}
+
+struct CachedPeaks {
+    sample: Weak<Sample>,
+    view: (usize, usize),
+    width: usize,
+    channel: Channel,
+    peaks: Peaks,
+}
+
+thread_local! {
+    static PEAK_CACHE: RefCell<Vec<CachedPeaks>> = const { RefCell::new(Vec::new()) };
+}
+
+/// [`peaks`] for the editor's lanes, kept while the same sample, range and width are drawn:
+/// a minute of stereo audio costs about 4 ms a frame to reduce again.
+pub(super) fn cached_peaks(
+    sample: &Arc<Sample>,
+    view: (usize, usize),
+    width: usize,
+    channel: Channel,
+    draw: impl FnOnce(&Peaks),
+) {
+    PEAK_CACHE.with_borrow_mut(|cache| {
+        let hit = cache.iter().position(|e| {
+            e.view == view
+                && e.width == width
+                && e.channel == channel
+                && e.sample.upgrade().is_some_and(|s| Arc::ptr_eq(&s, sample))
+        });
+        let at = match hit {
+            Some(i) => i,
+            None => {
+                if cache.len() >= 4 {
+                    cache.remove(0);
+                }
+                cache.push(CachedPeaks {
+                    sample: Arc::downgrade(sample),
+                    view,
+                    width,
+                    channel,
+                    peaks: peaks(sample, view.0, view.1, width, Some(channel)),
+                });
+                cache.len() - 1
+            }
+        };
+        draw(&cache[at].peaks);
+    });
 }
 
 pub fn frames(sample: Option<&Sample>) -> usize {
@@ -250,8 +301,10 @@ pub fn draw(c: &Ctx, s: &SampleScreen) {
         } else {
             Channel::Right
         };
-        let pk = peaks(sample, view.0, view.1, cols, Some(ch));
-        draw_peaks(c, *lane, &pk, wave_col);
+        let wave = s.wave.as_ref().expect("checked above");
+        cached_peaks(wave, view, cols, ch, |pk| {
+            draw_peaks(c, *lane, pk, wave_col)
+        });
     }
     let left_of_start = x_clamped(s.start);
     let right_of_end = x_clamped(s.end);
