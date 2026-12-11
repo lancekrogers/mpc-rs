@@ -99,6 +99,12 @@
    "vsDefault": 0.95887
   },
   {
+   "name": "loop_lock_ignores_loop_point",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.868861
+  },
+  {
    "name": "loop_retrigger_stops",
    "frames": 6144,
    "peak": 0.5,
@@ -277,6 +283,18 @@
    "frames": 3584,
    "peak": 0.250405,
    "vsDefault": 0.786538
+  },
+  {
+   "name": "voice_pool_burst_48",
+   "frames": 2048,
+   "peak": 0.100892,
+   "vsDefault": 0.980282
+  },
+  {
+   "name": "params_change_mid_voice",
+   "frames": 3584,
+   "peak": 0.499281,
+   "vsDefault": 0.891774
   },
   {
    "name": "voice_steal_40",

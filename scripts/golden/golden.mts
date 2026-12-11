@@ -19,7 +19,8 @@ const mod = (p: string) => import(pathToFileURL(join(term, "src", p)).href);
 
 const git = (...args: string[]) => execFileSync("git", ["-C", term, ...args], { encoding: "utf8" }).trim();
 const commit = git("rev-parse", "HEAD");
-if (git("status", "--porcelain") !== "" && !process.argv.includes("--allow-dirty")) {
+const dirty = git("status", "--porcelain") !== "";
+if (dirty && !process.argv.includes("--allow-dirty")) {
   console.error(`term-mpc checkout has local changes; commit them or pass --allow-dirty`);
   process.exit(1);
 }
@@ -84,6 +85,7 @@ function render(c: Case, pads: Case["pads"], fx: boolean): Stereo {
   const bl = new Float32Array(BLOCK);
   const br = new Float32Array(BLOCK);
   for (let done = 0; done < c.frames; done += BLOCK) {
+    for (const ch of c.changes ?? []) if (ch.frame === done) e.apply({ type: "setPad", pad: ch.pad, params: ch.set });
     const n = Math.min(BLOCK, c.frames - done);
     e.process(bl, br, n);
     l.set(bl.subarray(0, n), done);
@@ -134,6 +136,7 @@ for (const [id, s] of Object.entries(synthetic)) writeFileSync(join(out, "sample
 const index = [];
 for (const c of CASES) {
   if (c.frames % 256 !== 0) throw new Error(`${c.name}: frames must be a multiple of 256`);
+  if ((c.changes ?? []).some((ch) => ch.frame % BLOCK !== 0)) throw new Error(`${c.name}: changes must fall on block starts`);
   const withFx = render(c, c.pads, true);
   const bare = render(c, c.pads, false);
   if (maxDiff(withFx, bare) !== 0) throw new Error(`${c.name}: the effect slots change the render`);
@@ -142,7 +145,7 @@ for (const c of CASES) {
   if (c.silent && p !== 0) throw new Error(`${c.name}: expected silence, peak ${p}`);
   const plain = Object.fromEntries(Object.entries(c.pads).map(([i, pad]) => [i, { sample: pad.sample }]));
   const fullVel = c.events.map((e) => (e.up ? e : { ...e, vel: 127 }));
-  const baseline = render({ ...c, events: fullVel, bpm: undefined, kitVolumeDb: undefined, mainVolume: undefined }, plain, true);
+  const baseline = render({ ...c, events: fullVel, changes: undefined, bpm: undefined, kitVolumeDb: undefined, mainVolume: undefined }, plain, true);
   const effect = maxDiff(withFx, baseline);
   if (!c.name.startsWith("sine_default") && !c.name.startsWith("kit_bank") && !c.name.startsWith("poly") && effect < 1e-3) {
     throw new Error(`${c.name}: indistinguishable from default pads (${effect})`);
@@ -159,6 +162,7 @@ for (const c of CASES) {
     samples: sampleFiles,
     pads: c.pads,
     events: c.events,
+    changes: c.changes ?? [],
   };
   writeFileSync(join(out, "cases", `${c.name}.json`), JSON.stringify(json, null, 1) + "\n");
   writeFileSync(join(out, "cases", `${c.name}.f32`), interleaved(withFx));
@@ -166,7 +170,7 @@ for (const c of CASES) {
 }
 
 const doc = {
-  source: { project: "term-mpc", commit },
+  source: dirty ? { project: "term-mpc", commit, dirty: true } : { project: "term-mpc", commit },
   sampleRate: SR,
   block: BLOCK,
   format: "raw little-endian f32, stereo interleaved",

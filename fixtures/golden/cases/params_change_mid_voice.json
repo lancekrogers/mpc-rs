@@ -1,0 +1,50 @@
+{
+ "name": "params_change_mid_voice",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "noise": "samples/noise.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "noise",
+   "filterType": "lpf2",
+   "cutoff": 90,
+   "reso": 40
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ],
+ "changes": [
+  {
+   "frame": 768,
+   "pad": 0,
+   "set": {
+    "volumeDb": -8,
+    "pan": 35
+   }
+  },
+  {
+   "frame": 1536,
+   "pad": 0,
+   "set": {
+    "cutoff": 40
+   }
+  },
+  {
+   "frame": 2304,
+   "pad": 0,
+   "set": {
+    "filterType": "hpf2",
+    "pan": -20
+   }
+  }
+ ]
+}

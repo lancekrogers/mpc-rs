@@ -47,6 +47,8 @@ struct Case {
     name: String,
     mixer: Mixer,
     events: Vec<Event>,
+    /// Pad parameter changes applied at a frame, before that frame's events.
+    changes: Vec<(usize, usize, PadParams)>,
     frames: usize,
     want: Vec<f32>,
 }
@@ -73,6 +75,18 @@ fn load_case(golden: &Path, name: &str, rate: u32) -> Case {
         p.sample = kit.sample_names.iter().position(|n| n == id);
         kit.pads[pad.parse::<usize>().unwrap()] = p;
     }
+    let mut raw_pads = doc["pads"].clone();
+    let mut changes = Vec::new();
+    for c in doc["changes"].as_array().map_or(&[][..], Vec::as_slice) {
+        let pad = c["pad"].as_u64().unwrap() as usize;
+        let raw = &mut raw_pads[pad.to_string()];
+        for (k, v) in c["set"].as_object().unwrap() {
+            raw[k] = v.clone();
+        }
+        let mut p = PadParams::from_json(raw);
+        p.sample = kit.pads[pad].sample;
+        changes.push((c["frame"].as_u64().unwrap() as usize, pad, p));
+    }
     let events = doc["events"]
         .as_array()
         .unwrap()
@@ -98,9 +112,50 @@ fn load_case(golden: &Path, name: &str, rate: u32) -> Case {
         name: name.to_string(),
         mixer,
         events,
+        changes,
         frames: doc["frames"].as_u64().unwrap() as usize,
         want: read_f32(&golden.join(format!("cases/{name}.f32"))),
     }
+}
+
+/// Renders up to each parameter change, applies it, and goes on.
+fn render(case: &mut Case) -> (Vec<f32>, Vec<f32>) {
+    let (mut l, mut r) = (Vec::new(), Vec::new());
+    let mut at = 0;
+    let mut stops: Vec<usize> = case.changes.iter().map(|c| c.0).collect();
+    stops.push(case.frames);
+    for stop in stops {
+        let events: Vec<Event> = case
+            .events
+            .iter()
+            .filter(|e| e.frame() >= at && e.frame() < stop)
+            .map(|e| match *e {
+                Event::Hit {
+                    frame,
+                    pad,
+                    velocity,
+                } => Event::Hit {
+                    frame: frame - at,
+                    pad,
+                    velocity,
+                },
+                Event::Release { frame, pad } => Event::Release {
+                    frame: frame - at,
+                    pad,
+                },
+            })
+            .collect();
+        let (bl, br) = render_offline(&mut case.mixer, &events, stop - at);
+        l.extend(bl);
+        r.extend(br);
+        for (frame, pad, p) in &case.changes {
+            if *frame == stop {
+                case.mixer.set_pad(*pad, p.clone());
+            }
+        }
+        at = stop;
+    }
+    (l, r)
 }
 
 struct Diff {
@@ -147,8 +202,8 @@ fn index() -> (PathBuf, u32, Vec<String>) {
     (golden, rate, names)
 }
 
-/// Each group is one requirement; every case in it differs from a default pad by more than 1e-3
-/// in term-mpc's own render, so ignoring the parameter fails the group.
+/// Each group is one requirement. In term-mpc's own render every case except the default,
+/// poly and kit cases differs from a default pad by more than 1e-3.
 const GROUPS: [(&str, &[&str]); 7] = [
     (
         "region",
@@ -157,7 +212,7 @@ const GROUPS: [(&str, &[&str]); 7] = [
     (
         "level",
         &[
-            "velocity", "vel_sens", "volume_", "pan_", "amp_", "tune_", "offset",
+            "velocity", "vel_sens", "volume_", "pan_", "amp_", "tune_", "offset", "params_",
         ],
     ),
     ("filter", &["filter_"]),
@@ -171,6 +226,7 @@ const GROUPS: [(&str, &[&str]); 7] = [
             "pad_link",
             "pad_mute",
             "voice_steal",
+            "voice_pool",
         ],
     ),
     (
@@ -193,7 +249,7 @@ fn check(group: &str) {
     let mut ran = 0;
     for name in names.iter().filter(|n| group_of(n) == group) {
         let mut case = load_case(&golden, name, rate);
-        let (l, r) = render_offline(&mut case.mixer, &case.events, case.frames);
+        let (l, r) = render(&mut case);
         let d = compare(&l, &r, &case.want);
         ran += 1;
         println!("{:<28} max {:.3e}  rms {:.3e}", case.name, d.max_abs, d.rms);

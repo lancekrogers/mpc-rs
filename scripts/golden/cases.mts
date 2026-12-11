@@ -14,6 +14,8 @@ export interface Case {
   /** Pad index -> term-mpc pad fields. */
   pads: Record<number, Record<string, unknown>>;
   events: Event[];
+  /** Pad parameter changes applied before the block starting at `frame` (a multiple of 256). */
+  changes?: { frame: number; pad: number; set: Record<string, unknown> }[];
   /** Intended silence: skips the non-silence check. */
   silent?: boolean;
 }
@@ -102,6 +104,7 @@ export const CASES: Case[] = [
   one("loop_point", { loop: true, loopLock: false, loopPoint: 0.5, end: 0.8 }, 6144),
   one("loop_lock", { loop: true, start: 0.25, end: 0.75 }, 6144),
   one("loop_reverse", { loop: true, loopLock: false, loopPoint: 0.3, reverse: true }, 6144),
+  one("loop_lock_ignores_loop_point", { loop: true, loopPoint: 0.6, start: 0.1, end: 0.7 }, 6144),
   one("loop_retrigger_stops", { loop: true }, 6144, [hit(0), hit(3000)]),
   one("note_on_release", { noteOn: true, ampDecay: 50 }, 3584, [hit(0), up(1500)]),
   one("note_on_loop_release", { noteOn: true, loop: true, ampDecay: 45 }, 6144, [hit(0), up(4000)]),
@@ -151,6 +154,23 @@ export const CASES: Case[] = [
     frames: 3584,
     pads: { 0: { sample: "sine", mute: true }, 1: { sample: "noise", volumeDb: -6 } },
     events: [hit(0, 0), hit(0, 1), hit(500, 0)],
+  },
+  {
+    name: "voice_pool_burst_48",
+    frames: 2048,
+    pads: { 0: { sample: "sine", volumeDb: -30 } },
+    events: Array.from({ length: 48 }, (_, i) => hit(i * 2, 0, 50 + i)),
+  },
+  {
+    name: "params_change_mid_voice",
+    frames: 3584,
+    pads: { 0: { sample: "noise", filterType: "lpf2", cutoff: 90, reso: 40 } },
+    events: [hit(0, 0)],
+    changes: [
+      { frame: 768, pad: 0, set: { volumeDb: -8, pan: 35 } },
+      { frame: 1536, pad: 0, set: { cutoff: 40 } },
+      { frame: 2304, pad: 0, set: { filterType: "hpf2", pan: -20 } },
+    ],
   },
   {
     name: "voice_steal_40",
