@@ -220,7 +220,7 @@ impl Screen for ProjectScreen {
     }
 
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
-        self.turn_encoder(m, dir, false);
+        self.turn_encoder(m, super::screen::list_step(dir), false);
         true
     }
 

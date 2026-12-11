@@ -42,7 +42,7 @@ fn make_a_song_from_pads_and_export_it_as_the_core_renders_it() {
     }
     assert_eq!(r.m.session.project.song, vec![0, 1, 0]);
     assert!(r.view().pads[0].lit && r.view().pads[1].lit && !r.view().pads[2].lit);
-    r.tap("minus");
+    r.tap("plus");
     r.tap("b2");
     assert_eq!(
         r.m.session.project.song,

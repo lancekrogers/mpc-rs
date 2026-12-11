@@ -294,7 +294,7 @@ impl Screen for SongScreen {
     }
 
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
-        browse(m, dir);
+        browse(m, super::screen::list_step(dir));
         true
     }
 
