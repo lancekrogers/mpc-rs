@@ -5,6 +5,7 @@ mod input;
 mod kit;
 mod layout;
 mod midi;
+mod panel;
 mod session;
 mod touch;
 mod transport;
@@ -87,6 +88,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = panel::run_from_args(std::env::args().skip(1)) {
+        return code;
+    }
     let (midi_args, argv) = match midi::split_args(std::env::args().skip(1)) {
         Ok(x) => x,
         Err(e) => {

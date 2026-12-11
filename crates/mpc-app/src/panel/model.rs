@@ -1,0 +1,250 @@
+//! The only interface between the panel and whatever plays the sounds: the panel draws a
+//! [`PanelView`] and sends [`PanelAction`]s. Controls are named by their table id.
+
+use std::collections::BTreeMap;
+
+use egui::Key;
+
+pub type ControlId = &'static str;
+
+/// What a model gives the panel to draw, and how it is told what the hands did.
+pub trait PanelModel {
+    fn view(&self) -> PanelView;
+    fn act(&mut self, action: PanelAction);
+    /// Called once a frame with the clock in seconds; true asks for another frame soon.
+    fn tick(&mut self, _now: f64) -> bool {
+        false
+    }
+}
+
+/// Which finger, the mouse, or which key holds a pad or control down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Contact {
+    Touch(u64),
+    Mouse,
+    Key(Key),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PanelAction {
+    /// A pad of the current bank (0 = pad 1). `shift`: SHIFT is on or the key was shifted.
+    PadDown {
+        pad: usize,
+        velocity: u8,
+        contact: Contact,
+        shift: bool,
+    },
+    PadUp {
+        pad: usize,
+        contact: Contact,
+    },
+    /// A button, the encoder's push, or a keyboard-only control.
+    Press {
+        control: ControlId,
+        contact: Contact,
+        shift: bool,
+    },
+    Release {
+        control: ControlId,
+        contact: Contact,
+    },
+    /// Knobs, the encoder, MAIN VOLUME, the fader by key and the arrows: whole steps, up positive.
+    Turn {
+        control: ControlId,
+        steps: i32,
+        shift: bool,
+    },
+    /// The fader dragged to a position, 0 bottom to 1 top.
+    Set {
+        control: ControlId,
+        value: f32,
+    },
+    /// A control drawn dead was pressed or turned; the model says why.
+    Dead {
+        control: ControlId,
+        shift: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Light {
+    /// In effect.
+    Lit,
+    /// Does something here.
+    #[default]
+    On,
+    /// Does nothing on this screen: drawn dim, a press only says so.
+    Dead,
+}
+
+/// Named colours; the panel's palette turns them into pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tone {
+    #[default]
+    Text,
+    Dim,
+    Faint,
+    Black,
+    White,
+    Red,
+    Green,
+    Yellow,
+    Orange,
+    Blue,
+    Cyan,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Span {
+    pub text: String,
+    pub fg: Tone,
+    pub bg: Option<Tone>,
+    pub bold: bool,
+}
+
+impl Span {
+    pub fn new(text: impl Into<String>, fg: Tone) -> Self {
+        Self {
+            text: text.into(),
+            fg,
+            ..Self::default()
+        }
+    }
+
+    pub fn on(mut self, bg: Tone) -> Self {
+        self.bg = Some(bg);
+        self
+    }
+
+    pub fn bold(mut self) -> Self {
+        self.bold = true;
+        self
+    }
+}
+
+/// One row of the display's character grid.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Line(pub Vec<Span>);
+
+impl Line {
+    pub fn plain(text: impl Into<String>) -> Self {
+        Self(vec![Span::new(text, Tone::Text)])
+    }
+
+    #[cfg(test)]
+    pub fn chars(&self) -> usize {
+        self.0.iter().map(|s| s.text.chars().count()).sum()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Tab {
+    pub label: String,
+    pub active: bool,
+}
+
+/// The display: B1-B3 tabs over a monospace grid of `cols` x `rows` characters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Display {
+    pub tabs: [Tab; 3],
+    pub cols: usize,
+    pub rows: usize,
+    pub lines: Vec<Line>,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self {
+            tabs: Default::default(),
+            cols: 48,
+            rows: 12,
+            lines: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PadLook {
+    pub name: String,
+    /// The pad's colour: its outline when lit, its fill on a hit.
+    pub color: Tone,
+    /// Holds something (a sample, a sequence with notes).
+    pub lit: bool,
+    /// 0..1, the hit flash.
+    pub flash: f32,
+    pub selected: bool,
+    pub muted: bool,
+    /// Short flags drawn in a corner (M, L, R, H).
+    pub tags: String,
+}
+
+/// A knob, the fader, MAIN VOLUME or the encoder.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DialLook {
+    pub label: String,
+    pub display: String,
+    /// 0..1 (unused for the encoder).
+    pub value: f32,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TransportState {
+    #[default]
+    Stopped,
+    Playing,
+    /// SEQ REC pressed, waiting for PLAY.
+    Armed,
+    /// Counting in before recording: beat `beat` of `of`.
+    CountIn {
+        beat: u8,
+        of: u8,
+    },
+    Recording,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Transport {
+    pub state: TransportState,
+    /// Bar, beat, tick: "001.01.000".
+    pub position: String,
+    pub sequence: String,
+    pub bpm: String,
+}
+
+/// Peaks 0..1; `input` replaces L/R while sampling.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Meters {
+    pub left: f32,
+    pub right: f32,
+    pub input: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PanelView {
+    pub display: Display,
+    pub pads: [PadLook; 16],
+    /// Lights by control id; a control not listed is [`Light::On`].
+    pub lights: BTreeMap<ControlId, Light>,
+    /// k1-k3, fader, mainvolume, encoder.
+    pub dials: BTreeMap<ControlId, DialLook>,
+    pub meters: Meters,
+    pub transport: Transport,
+    /// 0 = bank A.
+    pub bank: u8,
+    pub shift: bool,
+    /// The audio output runs (the LED under the bank letter).
+    pub power: bool,
+    pub project: String,
+    pub status: String,
+}
+
+impl PanelView {
+    pub fn light(&self, id: &str) -> Light {
+        self.lights.get(id).copied().unwrap_or_default()
+    }
+
+    pub fn dial(&self, id: &str) -> DialLook {
+        self.dials.get(id).cloned().unwrap_or_default()
+    }
+}
