@@ -37,7 +37,8 @@ dedicated hardware.
 ## Status
 
 Early: a pad grid that plays a kit the way term-mpc does, opens and saves
-term-mpc projects, and records and plays sequences.
+term-mpc projects, records and plays sequences, and runs term-mpc's effects.
+Song, sampling, chop and MIDI work in the engine; most have no screen yet.
 
 What the code does today:
 
@@ -62,21 +63,39 @@ What the code does today:
   clock, less the output latency the device reports. `fixtures/sessions`
   holds scripted term-mpc sessions (audio, recorded notes, transport) that
   the tests replay; they match sample for sample.
+- Chop: a pad's slices from the project play as their own slices; Full
+  Level and 16 Levels follow the project. Slice playback and the sample
+  edits behind chop match term-mpc (`fixtures/golden-chop`).
+- Effects: Knob FX (28 types), Pad FX, Flex Beat and the bus compressor,
+  set from the project and saved back with it. They match term-mpc's
+  renders (`fixtures/golden-fx`). There are no effect controls yet.
+- Song and export: songs play and export to 24-bit WAV byte for byte as
+  term-mpc does, effects included (`fixtures/golden-song`). Resample
+  renders a sequence onto a pad. No song screen yet.
+- Sampling: `--input` picks the input; a finished take is written to the
+  project's `samples/` and plays from its pad at once. Nothing in the
+  window starts sampling yet.
+- MIDI input plays pads (`--midi`), and its hits record into sequences.
+- New or changed samples reach the running engine without reopening the
+  project.
 
-What has been checked: it builds and runs on a Linux touchscreen laptop
+What has been checked: it builds, and its tests pass, on macOS and on a
+Linux touchscreen laptop. Earlier builds ran on that laptop
 (after updating Rust to 1.95). Two fingers on two pads at once work there
 through the window. A third finger did not: KDE Plasma's compositor keeps
 three-finger touchscreen gestures for itself and cancels every touch the
 window has. On Linux the app now also reads the touchscreen directly (see
 below); that it plays three and four fingers has not been tried on the
-laptop yet. Sound feels immediate; latency has not been measured. The
-sequencer and its transport bar have not been tried on a device yet.
+laptop yet. Sound feels immediate; latency has not been measured. Not
+tried on a device yet: the sequencer and its transport bar, MIDI from a
+real controller, sampling from a real input, effects, and the panel.
 Windows has not been built. The tests run without a window or an audio
 device.
 
-What is not built yet: song, sampling, chop slices (a sliced pad plays
-whole), effects, MIDI, Note Repeat and Time Correct controls (the engine
-has them), tap tempo. Only bank A is on the grid.
+What is not built yet: screens for song, sampling, chop and effects; Note
+Repeat and Time Correct controls (the engine has them). Only bank A is on
+the grid. `--panel` shows the full panel over a demo; it does not play the
+engine yet.
 
 The plan, in order:
 
@@ -133,7 +152,8 @@ just probe            # pad grid with the touch probe readout
 just run              # pad grid only
 just run --project DIR  # open a term-mpc project folder, SAVE writes it back
 just run --kit DIR    # play another kit (not saved)
-just run --help       # all flags (--buffer, --fullscreen, --touch)
+just run --help       # all flags (--buffer, --fullscreen, --touch, --midi, --input)
+just run --panel      # the full panel over a demo, not the engine
 just test             # tests; no window, no sound
 just check all        # fmt, clippy, tests
 ```
@@ -177,6 +197,17 @@ The banner above the bar shows the state in words and colour: ARMED
 engine could not record are counted on the line under the bar. On a
 narrow screen the bar wraps to two or three rows.
 
+**MIDI.** `--midi <port>` plays pads from a MIDI input: a port name, part
+of one, or an index; `--midi list` prints the ports. `--midi-channel 1-16`
+(default all), `--midi-note <n>` the note of pad 1 (default 36, pads 2-16
+follow), `--midi-velocity linear|soft|hard|full`. MIDI hits play and record
+but do not take part in ERASE. The probe shows a `MIDI` line.
+
+**Sampling.** `--input <name|default|index>` chooses the input to sample
+from; `--input list` prints them. The device is opened only when sampling
+starts, and a missing one is never swapped for another. Takes are 44.1 kHz
+24-bit WAVs in the project's `samples/`, saved into the project on SAVE.
+
 `--kit DIR` takes a folder with a term-mpc `project.json`, or a folder of
 `.wav` files on pads 1 to 16 in name order. It is not saved.
 
@@ -187,7 +218,10 @@ project fixture from mpc-rs and checks that term-mpc reads it back the same.
 `just crossrender ../term-mpc` records a take in mpc-rs, saves it, and
 checks that term-mpc renders the saved project the same. Session fixtures
 store audio as runs of zeros and samples (`[zeros u32][n u32][n stereo
-f32]`).
+f32]`). `just golden-chop`, `just golden-fx` and `just song golden` (each
+with `../term-mpc`) regenerate the chop, effects and song fixtures; `just
+song demos ../term-mpc` exports term-mpc's demo songs and compares the
+WAVs byte for byte.
 
 ## The pads
 
@@ -206,6 +240,6 @@ Same layout as term-mpc. Keys play at a fixed velocity of 100. With
 
 | Crate | What it does |
 | --- | --- |
-| `mpc-core` | Samples, kits, the voice mixer, the sequencer and the term-mpc project file. No UI, no audio device, no threads. Renders offline for tests. |
-| `mpc-audio` | Real-time output with cpal, fed from the UI through a lock-free queue. A null backend for tests. |
+| `mpc-core` | Samples, kits, the voice mixer, the sequencer, effects, song export and the term-mpc project file. No UI, no audio device, no threads. Renders offline for tests. |
+| `mpc-audio` | Real-time output with cpal, fed from the UI through a lock-free queue and applied between 256-frame blocks as in term-mpc. MIDI and sample input. A null backend for tests. |
 | `mpc-app` | The egui pad window. The binary is `mpc-rs`. |
