@@ -40,7 +40,7 @@ fn a_file_is_never_replaced() {
 
 #[test]
 fn wav24_rounds_and_clamps_as_term_mpc() {
-    let bytes = encode_wav24(&[0.5, -1.5, f32::NAN], &[-0.5, 2.0, 1.0], 44_100);
+    let bytes = encode_wav24(44_100, &[0.5, -1.5, f32::NAN], &[-0.5, 2.0, 1.0]);
     assert_eq!(bytes.len(), 44 + 18);
     assert_eq!(&bytes[0..4], b"RIFF");
     assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 36 + 18);

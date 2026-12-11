@@ -13,6 +13,7 @@ use crate::mixer::BLOCK;
 use crate::params::js_round;
 use crate::player::Player;
 use crate::project::{Metronome, Project};
+use crate::sample_file::encode_wav24;
 use crate::timing::{ticks_per_bar, ticks_per_frame};
 
 /// -96 dBFS: below this the tail counts as silence.
@@ -158,35 +159,6 @@ pub fn resample_name(index: usize) -> String {
     format!("resample-seq{}", index + 1)
 }
 
-/// Stereo float audio as a 24-bit PCM WAV, byte for byte as term-mpc's `encodeWav24`.
-pub fn encode_wav24(l: &[f32], r: &[f32], rate: u32) -> Vec<u8> {
-    let frames = l.len().min(r.len());
-    let data = (frames * 6) as u32;
-    let mut out = Vec::with_capacity(44 + frames * 6);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&rate.to_le_bytes());
-    out.extend_from_slice(&(rate * 6).to_le_bytes());
-    out.extend_from_slice(&6u16.to_le_bytes());
-    out.extend_from_slice(&24u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data.to_le_bytes());
-    let q = |v: f32| {
-        let v = v as f64;
-        let x = js_round(v.clamp(-1.0, 1.0) * 8_388_607.0);
-        if x.is_nan() { 0 } else { x as i32 }
-    };
-    for i in 0..frames {
-        out.extend_from_slice(&q(l[i]).to_le_bytes()[..3]);
-        out.extend_from_slice(&q(r[i]).to_le_bytes()[..3]);
-    }
-    out
-}
-
 /// `<dir>/<name>.wav` for a typed name: characters other than letters, digits, space, `_`,
 /// `.` and `-` become `-`, leading dots go, 64 characters at most, `fallback` when nothing
 /// is left; `-2`, `-3`… when the name is taken.
@@ -296,7 +268,7 @@ pub fn export(
     progress: Option<&mut dyn FnMut(usize, usize)>,
 ) -> Result<PathBuf, ExportError> {
     let out = render(kit, project, opts, rate, progress);
-    write_new(dir, name, "song", &encode_wav24(&out.l, &out.r, rate))
+    write_new(dir, name, "song", &encode_wav24(rate, &out.l, &out.r))
 }
 
 /// Song export (audio mixdown): the song with its tail.

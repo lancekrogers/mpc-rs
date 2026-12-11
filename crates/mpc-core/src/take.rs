@@ -9,6 +9,7 @@ use crate::kit::{Kit, PADS};
 use crate::mixer::{Event, Mixer, render_offline};
 use crate::project::{self, Chop, LibraryEntry, Project, ProjectError, library_id};
 use crate::record::{StopReason, Take};
+use crate::sample_file::encode_wav24;
 use crate::wav::{Sample, read_wav};
 
 /// term-mpc's engine rate; its loader reads WAVs at this rate without ffmpeg.
@@ -19,36 +20,6 @@ const BANK_NAMES: &[u8; 8] = b"ABCDEFGH";
 pub fn pad_name(pad: usize) -> String {
     let bank = BANK_NAMES.get(pad / PADS).map_or('?', |&b| b as char);
     format!("{bank}{}", pad % PADS + 1)
-}
-
-/// term-mpc's `encodeWav24`: 44-byte header, PCM, 2 channels, 24-bit, `round(clamp(v) * 8388607)`.
-pub fn encode_wav24(l: &[f32], r: &[f32]) -> Vec<u8> {
-    let frames = l.len().min(r.len());
-    let data = (frames * 6) as u32;
-    let mut out = Vec::with_capacity(44 + data as usize);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&TAKE_RATE.to_le_bytes());
-    out.extend_from_slice(&(TAKE_RATE * 6).to_le_bytes());
-    out.extend_from_slice(&6u16.to_le_bytes());
-    out.extend_from_slice(&24u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data.to_le_bytes());
-    let q = |v: f32| -> [u8; 3] {
-        let x = (v as f64).clamp(-1.0, 1.0) * 8_388_607.0;
-        let n = (x + 0.5).floor() as i32;
-        let b = n.to_le_bytes();
-        [b[0], b[1], b[2]]
-    };
-    for i in 0..frames {
-        out.extend_from_slice(&q(l[i]));
-        out.extend_from_slice(&q(r[i]));
-    }
-    out
 }
 
 /// `<dir>/<name>.wav`, unsafe characters made "-", then "-2", "-3"... while the name is taken.
@@ -124,7 +95,7 @@ pub fn place_on_kit(kit: &mut Kit, pad: usize, sample: Sample, name: &str) -> us
 /// exactly what the file holds.
 pub fn take_wav(take: &Take) -> (Vec<u8>, Sample) {
     let (l, r) = take.at_rate(TAKE_RATE);
-    let bytes = encode_wav24(&l, &r);
+    let bytes = encode_wav24(TAKE_RATE, &l, &r);
     let sample = read_wav(Cursor::new(&bytes)).expect("own encoding decodes");
     (bytes, sample)
 }
@@ -211,7 +182,7 @@ mod tests {
 
     #[test]
     fn wav24_matches_term_mpc_bytes_and_reads_back() {
-        let bytes = encode_wav24(&[0.0, 1.0, -1.0, 0.5], &[2.0, -2.0, 1e-9, -0.5]);
+        let bytes = encode_wav24(TAKE_RATE, &[0.0, 1.0, -1.0, 0.5], &[2.0, -2.0, 1e-9, -0.5]);
         assert_eq!(bytes.len(), 44 + 4 * 6);
         assert_eq!(&bytes[..4], b"RIFF");
         assert_eq!(
