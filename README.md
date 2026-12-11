@@ -54,8 +54,9 @@ What the code does today:
   term-mpc renders that the tests compare against.
 
 What has been checked: it builds and runs on a Linux touchscreen laptop
-(after updating Rust to 1.95). Multi-touch counts and audio latency there
-have not been measured yet. The tests run without a window or an audio
+(after updating Rust to 1.95). Two fingers on two pads at once work there;
+a third finger does not register yet, and the cause is not known. Sound
+feels immediate; latency has not been measured. The tests run without a window or an audio
 device.
 
 What is not built yet: sequencer, song, sampling, effects, MIDI, saving
