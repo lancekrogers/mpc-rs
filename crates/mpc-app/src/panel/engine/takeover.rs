@@ -154,7 +154,7 @@ pub fn move_knob(m: &mut EngineModel, from: From, k: usize, to: f64) -> bool {
     true
 }
 
-fn fader_target(m: &EngineModel) -> P {
+pub(super) fn fader_target(m: &EngineModel) -> P {
     super::menus::FADER_TARGETS[m
         .ui
         .menus

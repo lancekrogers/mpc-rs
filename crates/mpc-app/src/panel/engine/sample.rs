@@ -73,7 +73,7 @@ pub(super) fn page(m: &EngineModel) -> &'static super::params::Page {
     &PAGES[m.ui.sample.page.min(PAGES.len() - 1)]
 }
 
-fn param(m: &EngineModel, k: usize, shift: bool) -> Option<P> {
+pub(super) fn param(m: &EngineModel, k: usize, shift: bool) -> Option<P> {
     let pg = page(m);
     if shift { pg.shift[k] } else { pg.knobs[k] }
 }

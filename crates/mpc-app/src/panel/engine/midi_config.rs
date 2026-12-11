@@ -1,5 +1,6 @@
 //! MIDI Configuration (SHIFT+PAD 8): one row per setting. The ENCODER picks a row, -/+ or
-//! K1 changes it, B1 goes back. The MIDI rows are kept in the project's app settings.
+//! K1 changes it, B1 goes back. The MIDI rows are kept in the project's app settings. The
+//! last row resets them and the takeover modes: B3 YES, B1 NO.
 
 use mpc_core::control::{TakeoverMode, TakeoverModes};
 use mpc_core::midi_sync::MidiSettings;
@@ -22,7 +23,11 @@ enum Row {
     Params,
     KnobFx,
     Fader,
+    Reset,
 }
+
+const RESET_ASK: &str =
+    "Reset Factory Settings: B3 YES resets every MIDI and takeover setting, B1 NO";
 
 const CHANNELS: [&str; 16] = [
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
@@ -33,7 +38,7 @@ const IN_CHANNELS: [&str; 17] = [
 const SYNC: [&str; 3] = ["Off", "Midi Clock", "MTC"];
 const ON_OFF: [&str; 2] = ["Off", "On"];
 
-const ROWS: [Row; 13] = [
+const ROWS: [Row; 14] = [
     Row::Port,
     Row::Midi("MIDI Port", &["External", "USB"]),
     Row::Midi("MIDI In Channel", &IN_CHANNELS),
@@ -47,6 +52,7 @@ const ROWS: [Row; 13] = [
     Row::Params,
     Row::KnobFx,
     Row::Fader,
+    Row::Reset,
 ];
 
 /// The MIDI rows as saved in the project.
@@ -91,7 +97,7 @@ fn change_midi(m: &mut EngineModel, name: &str, values: &[&str], dir: i32) {
     m.say(format!("{name}: {next}{note}"));
 }
 
-fn modes(m: &EngineModel) -> TakeoverModes {
+pub(super) fn modes(m: &EngineModel) -> TakeoverModes {
     m.ui.takeover.panel.modes
 }
 
@@ -117,6 +123,7 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
             Row::Params => ("Param Takeover".into(), t.params.label().into()),
             Row::KnobFx => ("Knob FX Takeover".into(), t.knob_fx.label().into()),
             Row::Fader => ("Fader Takeover".into(), t.fader.label().into()),
+            Row::Reset => ("Reset Factory Settings".into(), "B3 YES / B1 NO".into()),
         })
         .collect()
 }
@@ -133,6 +140,7 @@ fn change(m: &mut EngineModel, dir: i32) {
             return;
         }
         Row::Midi(name, values) => return change_midi(m, name, values, dir),
+        Row::Reset => return m.say(RESET_ASK),
         Row::Params => {
             t.params = cycle(t.params, dir);
             ("Param Takeover", t.params)
@@ -171,6 +179,7 @@ impl Screen for MidiConfigScreen {
             Row::Params => t.params,
             Row::KnobFx => t.knob_fx,
             Row::Fader => t.fader,
+            Row::Reset => return None,
         };
         (k == 0).then(|| {
             let (label, value) = rows(m).swap_remove(selected(m));
@@ -186,15 +195,27 @@ impl Screen for MidiConfigScreen {
         change(m, dir.signum());
     }
 
-    fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
-        match b {
-            0 => Some(Button::new("BACK", false)),
-            2 => Some(Button::new("SETTINGS", false)),
+    fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
+        let reset = ROWS[selected(m)] == Row::Reset;
+        match (b, reset) {
+            (0, false) => Some(Button::new("BACK", false)),
+            (2, false) => Some(Button::new("SETTINGS", false)),
+            (0, true) => Some(Button::new("NO", false)),
+            (2, true) => Some(Button::new("YES", true)),
             _ => None,
         }
     }
 
     fn press(&self, m: &mut EngineModel, b: usize, _shift: bool) {
+        if ROWS[selected(m)] == Row::Reset {
+            m.ui.midi_config.at = selected(m) - 1;
+            if b == 2 {
+                reset(m);
+            } else {
+                m.say("nothing was reset");
+            }
+            return;
+        }
         if b == 2 {
             m.set_screen(super::screen::ScreenId::Settings);
         } else {
@@ -209,10 +230,31 @@ impl Screen for MidiConfigScreen {
     fn turn_encoder(&self, m: &mut EngineModel, dir: i32, _shift: bool) {
         let n = ROWS.len() as i32;
         m.ui.midi_config.at = (selected(m) as i32 + dir).clamp(0, n - 1) as usize;
+        if ROWS[selected(m)] == Row::Reset {
+            m.say(RESET_ASK);
+        }
     }
 
     fn minus_plus(&self, m: &mut EngineModel, dir: i32) -> bool {
         change(m, dir);
         true
     }
+}
+
+/// Every MIDI row and takeover mode back to its default; the audio input, the touch
+/// calibration and the projects are kept.
+fn reset(m: &mut EngineModel) {
+    let s = MidiSettings::default();
+    m.session
+        .project
+        .app
+        .get_or_insert_with(Default::default)
+        .insert(SETTINGS_KEY.into(), s.to_json());
+    if let Some(link) = m.link.as_mut() {
+        link.apply(s);
+    }
+    super::takeover::set_modes(m, TakeoverModes::default());
+    m.ui.menus.fader_target = 0;
+    m.ui.menus.fader_on = true;
+    m.say("factory settings restored: MIDI and takeover");
 }

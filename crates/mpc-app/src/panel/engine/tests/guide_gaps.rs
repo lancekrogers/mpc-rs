@@ -405,3 +405,105 @@ fn midi_sync_in_mtc_locates_starts_and_stops_the_transport() {
         "time code stopped coming: the transport stops"
     );
 }
+
+#[test]
+fn erase_and_a_knob_erase_that_parameters_automation_after_b3() {
+    use mpc_core::project::{AutoEvent, AutoParam};
+    let mut r = Rig::bundled();
+    let seq = &mut r.m.session.project.sequences[0];
+    for (tick, pad, param) in [
+        (0, 0, AutoParam::Volume),
+        (480, 0, AutoParam::Volume),
+        (0, 0, AutoParam::Pan),
+        (0, 1, AutoParam::Volume),
+    ] {
+        seq.automation.push(AutoEvent {
+            tick,
+            pad,
+            param,
+            value: -3.0,
+            extra: None,
+        });
+    }
+    r.m.sequence_changed(0);
+    r.tap("sample");
+    r.tap("b1");
+    assert_eq!(r.view().dials["k1"].label, "VOLUME", "the MIX page");
+    let volume_before = r.m.pad(0).volume_db;
+    let autos = |r: &Rig| r.m.session.project.sequences[0].automation.len();
+
+    r.press("erase");
+    r.turn("k1", 1);
+    r.release("erase");
+    assert!(r.status().contains("B3 Do It"), "{}", r.status());
+    assert_eq!(r.m.pad(0).volume_db, volume_before, "the knob did not move");
+    assert_eq!(r.tab(0), "CANCEL");
+    r.tap("b1");
+    assert_eq!(autos(&r), 4, "cancelled");
+    assert_ne!(r.tab(0), "CANCEL");
+
+    r.press("erase");
+    r.turn("k1", -1);
+    r.release("erase");
+    r.tap("b3");
+    let left: Vec<_> = r.m.session.project.sequences[0]
+        .automation
+        .iter()
+        .map(|a| (a.pad, a.param))
+        .collect();
+    assert_eq!(left, [(0, AutoParam::Pan), (1, AutoParam::Volume)]);
+    assert!(r.status().contains("2 VOLUME"), "{}", r.status());
+    r.shift_tap("minus");
+    assert_eq!(autos(&r), 4, "undo brings it back");
+
+    r.press("erase");
+    r.turn("k2", 1);
+    r.release("erase");
+    assert!(!r.status().contains("B3 Do It"), "{}", r.status());
+
+    let target = super::takeover::fader_target(&r.m);
+    assert_eq!(
+        target,
+        super::params::P::Volume,
+        "the FADER's default target"
+    );
+    r.press("erase");
+    r.set("fader", 0.2);
+    r.release("erase");
+    r.tap("b3");
+    assert_eq!(
+        r.m.session.project.sequences[0].automation.len(),
+        2,
+        "ERASE + the FADER erases what it controls"
+    );
+}
+
+#[test]
+fn reset_factory_settings_asks_then_restores_midi_and_takeover() {
+    use mpc_core::control::TakeoverModes;
+    use mpc_core::midi_sync::{MidiSettings, SyncMode};
+    let (mut r, _wire) = midi_rig(MidiSettings::default());
+    set_midi_row(&mut r, "MIDI Sync Out", "MTC");
+    set_midi_row(&mut r, "Param Takeover", "Instant");
+    let changed = super::midi_config::modes(&r.m);
+    assert_ne!(changed, TakeoverModes::default());
+    let last = super::midi_config::rows(&r.m).len() as i32 - 1;
+    let to_reset = |r: &mut Rig| {
+        r.turn("encoder", last - super::midi_config::selected(&r.m) as i32);
+        assert!(r.status().contains("B3 YES"), "{}", r.status());
+        assert_eq!((r.tab(0), r.tab(2)), ("NO".into(), "YES".into()));
+    };
+    to_reset(&mut r);
+    r.tap("b1");
+    assert_eq!(r.m.screen, super::screen::ScreenId::MidiConfig, "NO stays");
+    assert_eq!(super::midi_config::settings(&r.m).sync_out, SyncMode::Mtc);
+    assert_eq!(super::midi_config::modes(&r.m), changed);
+
+    to_reset(&mut r);
+    r.tap("b3");
+    assert_eq!(super::midi_config::settings(&r.m), MidiSettings::default());
+    assert_eq!(r.m.link.as_ref().unwrap().settings, MidiSettings::default());
+    assert_eq!(super::midi_config::modes(&r.m), TakeoverModes::default());
+    assert!(r.m.session.dirty);
+    assert_eq!(r.tab(0), "BACK");
+}

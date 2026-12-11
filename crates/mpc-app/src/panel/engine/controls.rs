@@ -464,6 +464,9 @@ impl EngineModel {
             }
             return;
         }
+        if super::erase_auto::press(self, b) {
+            return;
+        }
         if screen::get(self.screen).button(self, b, shift).is_some() {
             screen::get(self.screen).press(self, b, shift);
         } else {
@@ -563,7 +566,7 @@ impl EngineModel {
             "k1" | "k2" | "k3" => {
                 let k = usize::from(id.as_bytes()[1] - b'1');
                 if self.holds.is_down("erase") {
-                    self.say("erasing automation by knob is not in this app yet");
+                    super::erase_auto::ask(self, k, shifted);
                     return;
                 }
                 self.ui.menus.knob_sel = k;
@@ -599,6 +602,7 @@ impl EngineModel {
                 self.send([Command::MainVolume(v)]);
                 self.say(format!("MAIN VOLUME {:.0}%", v * 100.0));
             }
+            "fader" if self.holds.is_down("erase") => super::erase_auto::ask_fader(self),
             "fader" if !screen::get(self.screen).fader(self, steps) => {
                 super::menus::fader_step(self, steps);
             }
@@ -652,7 +656,13 @@ impl EngineModel {
 
     pub(super) fn set(&mut self, id: ControlId, value: f32) {
         self.holds.use_all();
+        let erase = self.holds.is_down("erase");
         match id {
+            "fader" if erase => super::erase_auto::ask_fader(self),
+            k @ ("k1" | "k2" | "k3") if erase => {
+                let shift = self.shift();
+                super::erase_auto::ask(self, usize::from(k.as_bytes()[1] - b'1'), shift);
+            }
             "fader" if self.screen == ScreenId::StepEdit => self.fader_steps(value as f64),
             "fader" => {
                 super::takeover::move_fader(self, super::takeover::From::Panel, value as f64)

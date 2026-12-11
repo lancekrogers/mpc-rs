@@ -5,6 +5,7 @@
 mod browser;
 mod chop;
 mod controls;
+mod erase_auto;
 mod fx;
 mod holds;
 mod menus;

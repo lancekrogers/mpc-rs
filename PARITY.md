@@ -26,12 +26,12 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 168 | 29 | 37 |
+| done | 170 | 29 | 37 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 0 | 0 | 0 |
 | approximated | 19 | 18 | 12 |
-| missing | 8 | 4 | 1 |
+| missing | 6 | 4 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
 
@@ -269,7 +269,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S31 | p.41 | Armed + pad erases the pad's events | **done** | mpc-app `transport` (main), mpc-core `seqedit::erase_pad` | test `sequence_edits_match_term_mpc` | — |
 | S32 | p.18 | Sequence Mode ERASE + pad erases the whole sequence | **done** | panel `engine::pads`; mpc-core `seqtools::erase_sequence` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` | — |
 | S33 | p.41 | Automation of K1-K3/fader recorded while recording (volume, tune, pan, envelopes, vel sens, offset) | **approximated** | panel `engine::params::automation`; mpc-core `seq` (main) | session `automation_recorded`, `off_automation` | K1-K3 and the fader on Sample Mode pages send automation while recording: Cutoff is recorded, Reso is not; the guide's list does not name Cutoff; no model test drives it |
-| S34 | p.41 | ERASE + move a control erases automation after a B3 confirm | **missing** | — | none | ERASE held while turning a knob says it is not built |
+| S34 | p.41 | ERASE + move a control erases automation after a B3 confirm | **done** | panel `engine::erase_auto` (main) | test `erase_and_a_knob_erase_that_parameters_automation_after_b3` | ERASE held while turning K1-K3 on a Sample Mode page, or moving the FADER set to a pad parameter, asks; B3 DO IT erases that parameter's automation for the selected pad in the current sequence (undoable), B1 CANCEL keeps it; the knob itself does not move |
 | S35 | p.19 | NOTE REPEAT toggle | **done** | panel; mpc-core `Seq::note_repeat` (main) | session `note_repeat_record`, `note_repeat_through_count_in`; test `note_repeat_latches_holds_and_b_buttons_pick_divisions` | — |
 | S36 | p.19 | NOTE REPEAT hold (temporary) | **done** | as S35 | test `note_repeat_latches_holds_and_b_buttons_pick_divisions` | a long hold is momentary |
 | S37 | p.19 | B1-B3 pick the repeat division | **done** | panel; mpc-core `timing::Division` (main) | test `note_repeat_latches_holds_and_b_buttons_pick_divisions` | -/+ shift which three divisions B1-B3 show |
@@ -386,8 +386,8 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **approximated** | panel SHIFT+SAMPLE SELECT; mpc-core `sample_file::save_sample` (main) | test `wav_bytes_match_and_save_never_replaces` | writes the selected pad's sample under its own name, never replacing a file; no name entry; no model test drives it |
 | J17 | p.60 | SHIFT+PAD 8 MIDI Config shows takeover settings | **done** | panel `engine::midi_config`; mpc-core `midi_sync` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | every MIDI row and the three takeover rows; the resets are missing (J19, J20); the CV rows need hardware (M10) |
 | J18 | p.61 | Takeover modes Pickup / Scaled / Instant with the guide's defaults | **done** | panel `engine::midi_config`, `takeover` (main) | test `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | Scaled for Parameter and Knob FX takeover, Pickup for the fader |
-| J19 | p.61 | Reset Settings with B3 YES / B1 NO | **missing** | — | none | — |
-| J20 | p.61 | Reset Data with B3 YES / B1 NO | **missing** | — | none | — |
+| J19 | p.61 | Reset Settings with B3 YES / B1 NO | **done** | panel `engine::midi_config` (main) | test `reset_factory_settings_asks_then_restores_midi_and_takeover` | the last MIDI Config row; B3 YES returns every MIDI row and takeover mode (and the FADER's target) to its default, B1 NO keeps them; the audio input, touch calibration and projects are kept, and nothing restarts |
+| J20 | p.61 | Reset Data with B3 YES / B1 NO | **missing** | — | none | not built on purpose: on a computer, user content is the person's own project folders, and a control that deletes them all cannot be undone |
 | J21 | p.36, 45, 62 | Name entry: ENCODER picks a character, push moves on, SHIFT for capitals, -/+ move, B2 erases one, SHIFT+B2 erases all, B3 Do It, B1 Cancel | **done** | panel `engine::name` (main) | tests `make_a_song_from_pads_and_export_it_as_the_core_renders_it`, `project_menu_saves_as_starts_new_and_loads_another` | the encoder picks a character, a push moves on, SHIFT+B2 clears and B3 does it (asserted) |
 | J22 | p.6, 62 | Power on loads the startup demo project the first time, then the last auto-saved state | **approximated** | mpc-app `session` (main) | test `a_term_mpc_demo_opens_with_its_samples` | starts with the bundled kit, or the folder given with `--project` |
 | J23 | p.36 | On the card, the browser opens a Samples folder it created and can go anywhere on the card | **missing** | — | none | the browser stays inside the project's `samples/`; there is no second, read-only library folder |
@@ -582,7 +582,7 @@ Sections run in order; each line names the rows it closes.
 10. Partly built: Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26) Built: the project's samples in folders, with a file menu and a trash. Not built: internal and card trees, auto-preview.
 11. Built: Import formats beyond WAV. (J25)
 12. Built: Song list browsing and export cancel. (G5 G6 G13)
-13. Reset Factory Settings and Reset Factory Data. (J19 J20)
+13. Partly built: Reset Factory Settings and Reset Factory Data. (J19 J20) Built: Reset Factory Settings. Not built: Reset Factory Data, which would delete the person's projects.
 14. Built: MIDI out, Out Channel, Pad MIDI Out (live and sequenced notes), Thru, Sync In and Out (MIDI Clock and MTC), Program Change to sequences. (M3 M5-M9 F6-9)
 15. Partly built: A virtual MIDI device for other software; an update path. (H3 H4 H1 F2) Built: virtual MIDI ports on macOS and Linux. Not built: an update path.
 

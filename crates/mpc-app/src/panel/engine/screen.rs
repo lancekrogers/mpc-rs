@@ -110,6 +110,8 @@ pub struct UiState {
     pub midi_config: super::midi_config::MidiConfigUi,
     pub midi_in: super::midi_in::MidiInUi,
     pub settings: super::settings::SettingsUi,
+    /// ERASE + knob asked to erase this pad's automation of this parameter.
+    pub erase_auto: Option<(u8, mpc_core::project::AutoParam)>,
 }
 
 #[allow(unused_variables)]
@@ -221,6 +223,9 @@ pub fn turn_knob(m: &mut EngineModel, k: usize, dir: i32, shift: bool) -> bool {
 pub fn button_for(m: &EngineModel, b: usize, shift: bool) -> Option<Button> {
     if m.note_repeat_engaged() {
         return Some(super::controls::repeat_button(m, b, shift));
+    }
+    if let Some(asking) = super::erase_auto::button(m, b) {
+        return asking;
     }
     get(m.screen).button(m, b, shift)
 }

@@ -1,0 +1,108 @@
+//! ERASE held while turning a pad-parameter knob in Sample Mode, or moving the FADER set to a
+//! pad parameter: asks, then erases that parameter's automation for the selected pad in the
+//! current sequence (guide p.41).
+
+use mpc_core::project::AutoParam;
+
+use super::EngineModel;
+use super::params::P;
+use super::screen::{Button, ScreenId};
+use super::seq::current;
+
+fn auto_param(p: P) -> Option<AutoParam> {
+    Some(match p {
+        P::Volume => AutoParam::Volume,
+        P::Pan => AutoParam::Pan,
+        P::Semi => AutoParam::Semi,
+        P::Fine => AutoParam::Fine,
+        P::AmpAttack => AutoParam::AmpAttack,
+        P::AmpDecay => AutoParam::AmpDecay,
+        P::FenvAttack => AutoParam::FenvAttack,
+        P::FenvDecay => AutoParam::FenvDecay,
+        P::FenvDepth => AutoParam::FenvDepth,
+        P::VelSens => AutoParam::VelSens,
+        P::Offset => AutoParam::Offset,
+        P::Cutoff => AutoParam::Cutoff,
+        P::Reso => AutoParam::Reso,
+        _ => None?,
+    })
+}
+
+fn count(m: &EngineModel, pad: u8, param: AutoParam) -> usize {
+    m.session.project.sequences[current(m)]
+        .automation
+        .iter()
+        .filter(|a| a.pad == pad && a.param == param)
+        .count()
+}
+
+/// K`k` turned with ERASE held.
+pub fn ask(m: &mut EngineModel, k: usize, shift: bool) {
+    let p = if m.screen == ScreenId::Sample && !super::fx::knob_fx_on(m) {
+        let shift = shift && super::sample::param(m, k, true).is_some();
+        super::sample::param(m, k, shift)
+    } else {
+        None
+    };
+    ask_for(m, p);
+}
+
+/// The FADER moved with ERASE held.
+pub fn ask_fader(m: &mut EngineModel) {
+    let p =
+        m.ui.menus
+            .fader_on
+            .then(|| super::takeover::fader_target(m));
+    ask_for(m, p);
+}
+
+fn ask_for(m: &mut EngineModel, p: Option<P>) {
+    let Some(param) = p.and_then(auto_param) else {
+        m.say("ERASE + a knob erases automation of a pad parameter in Sample Mode");
+        return;
+    };
+    let pad = m.sel as u8;
+    let (label, seq) = (m.pad_label(m.sel), current(m) + 1);
+    let name = format!("{param:?}").to_uppercase();
+    if count(m, pad, param) == 0 {
+        m.say(format!("no {name} automation on {label} in SEQ {seq:02}"));
+        return;
+    }
+    m.ui.erase_auto = Some((pad, param));
+    m.say(format!(
+        "erase {name} automation on {label} in SEQ {seq:02}? B3 Do It, B1 Cancel"
+    ));
+}
+
+/// The function buttons while asking: B1 Cancel, B3 Do It.
+pub fn button(m: &EngineModel, b: usize) -> Option<Option<Button>> {
+    m.ui.erase_auto?;
+    Some(match b {
+        0 => Some(Button::new("CANCEL", false)),
+        2 => Some(Button::new("DO IT", true)),
+        _ => None,
+    })
+}
+
+/// A function button while asking; false when not asking.
+pub fn press(m: &mut EngineModel, b: usize) -> bool {
+    let Some((pad, param)) = m.ui.erase_auto.take() else {
+        return false;
+    };
+    if b != 2 {
+        m.say("erase cancelled");
+        return true;
+    }
+    let n = count(m, pad, param);
+    let i = current(m);
+    m.undo_point();
+    m.session.project.sequences[i]
+        .automation
+        .retain(|a| !(a.pad == pad && a.param == param));
+    m.sequence_changed(i);
+    m.say(format!(
+        "{n} {} automation events erased",
+        format!("{param:?}").to_uppercase()
+    ));
+    true
+}
