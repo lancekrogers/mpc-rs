@@ -402,7 +402,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | --- | --- | --- | --- | --- | --- | --- |
 | H1 | p.4 | Firmware updates from a web page or the vendor's updater; manual upload | **missing** | — | none | the app has no update check |
 | H2 | p.15, 64 | USB-C power and battery charging (5 V, 2 A) | **needs hardware** | — | none | — |
-| H3 | p.15, 64 | USB-C audio in and out with a computer or phone (the device as an audio interface) | **missing** | — | none | — |
+| H3 | p.15, 64 | USB-C audio in and out with a computer or phone (the device as an audio interface) | **missing** | — | none | the app runs on the computer, so it is not that computer's audio interface; any device the system has can be the input (Settings) and the output |
 | H4 | p.15, 64 | USB-C MIDI in and out with a computer or phone | **approximated** | mpc-audio `midi`; app `midi_link` (main) | tests `hold_a_virtual_port`, `send_clock_from_a_virtual_port` | with MIDI Port set to USB the app opens its own virtual MIDI in and out ports on macOS and Linux, from the next launch; none on Windows |
 | H5 | p.15 | PHONES output follows MAIN VOLUME and mutes the speaker when plugged in | **approximated** | OS audio routing | none | the computer's own output switching |
 | H6 | p.17 | Speaker plays when nothing is connected to PHONES or AUDIO OUT | **approximated** | OS audio routing | none | as H5 |
