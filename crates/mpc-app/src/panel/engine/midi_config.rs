@@ -1,6 +1,6 @@
 //! MIDI Configuration (SHIFT+PAD 8): one row per setting. The ENCODER picks a row, -/+ or
 //! K1 changes it, B1 goes back. The MIDI rows are kept in the project's app settings. The
-//! last row resets them and the takeover modes: B3 YES, B1 NO.
+//! last row resets them, the takeover modes and the input settings: B3 YES, B1 NO.
 
 use mpc_core::control::{TakeoverMode, TakeoverModes};
 use mpc_core::midi_sync::MidiSettings;
@@ -26,8 +26,7 @@ enum Row {
     Reset,
 }
 
-const RESET_ASK: &str =
-    "Reset Factory Settings: B3 YES resets every MIDI and takeover setting, B1 NO";
+const RESET_ASK: &str = "Reset Factory Settings: B3 YES resets every setting, B1 NO";
 
 const CHANNELS: [&str; 16] = [
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
@@ -241,20 +240,27 @@ impl Screen for MidiConfigScreen {
     }
 }
 
-/// Every MIDI row and takeover mode back to its default; the audio input, the touch
-/// calibration and the projects are kept.
+/// Every MIDI row, takeover mode and input setting back to its default; the input goes
+/// back to the system default at the next launch. Touch calibration and projects are kept.
 fn reset(m: &mut EngineModel) {
     let s = MidiSettings::default();
-    m.session
-        .project
-        .app
-        .get_or_insert_with(Default::default)
-        .insert(SETTINGS_KEY.into(), s.to_json());
+    let app = m.session.project.app.get_or_insert_with(Default::default);
+    app.insert(SETTINGS_KEY.into(), s.to_json());
+    for key in [
+        crate::capture::INPUT_ID_KEY,
+        crate::capture::REC_GAIN_KEY,
+        "inputName",
+    ] {
+        app.remove(key);
+    }
     if let Some(link) = m.link.as_mut() {
         link.apply(s);
     }
     super::takeover::set_modes(m, TakeoverModes::default());
     m.ui.menus.fader_target = 0;
     m.ui.menus.fader_on = true;
-    m.say("factory settings restored: MIDI and takeover");
+    m.ui.record.threshold_db = mpc_core::record::THRESHOLD_MIN_DB;
+    super::record::set_monitor(m, super::record::Monitor::Off);
+    super::record::follow_listening(m);
+    m.say("factory settings restored; the system's default input is used from the next launch");
 }

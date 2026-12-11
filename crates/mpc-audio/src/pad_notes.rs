@@ -12,6 +12,7 @@ use crate::midi_out::PadNotes;
 use crate::sync::{ClockMsg, ClockOut, ClockShared};
 
 const NONE: u8 = 0xFF;
+pub(crate) const NO_NOTE: u8 = NONE;
 const ON: u32 = 1 << 31;
 
 /// The Pad MIDI Out setting and each pad's note, shared with the audio thread.
@@ -94,17 +95,34 @@ impl ClockOut {
                 continue;
             };
             let ch = out.channel & 0x0F;
+            let pad = (n.pad as usize).min(self.held.len() - 1);
             let (bytes, off_after) = if n.vel > 0 {
                 let off = match (n.held, n.len) {
                     (true, _) => 0,
                     (false, len) if len >= 1.0 => len as u32,
                     _ => gate,
                 };
+                if off == 0 {
+                    self.held[pad] = note;
+                    self.held_channel = ch;
+                }
                 ([0x90 | ch, note, n.vel.min(127)], off)
             } else {
+                self.held[pad] = NONE;
                 ([0x80 | ch, note, 0], 0)
             };
             self.push(ClockMsg::new(self.base + n.at as u64, &bytes, off_after));
+        }
+    }
+
+    /// Play stopped: Note Off for every sequenced Note On pad still sounding on the output.
+    pub(crate) fn release_held(&mut self) {
+        let (base, ch) = (self.base, self.held_channel);
+        for i in 0..self.held.len() {
+            let note = std::mem::replace(&mut self.held[i], NONE);
+            if note != NONE {
+                self.push(ClockMsg::new(base, &[0x80 | ch, note, 0], 0));
+            }
         }
     }
 }

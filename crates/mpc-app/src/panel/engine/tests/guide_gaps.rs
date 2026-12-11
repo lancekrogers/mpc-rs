@@ -457,6 +457,16 @@ fn erase_and_a_knob_erase_that_parameters_automation_after_b3() {
     assert_eq!(autos(&r), 4, "undo brings it back");
 
     r.press("erase");
+    r.turn("k1", 1);
+    r.release("erase");
+    assert_eq!(r.tab(2), "DO IT");
+    r.tap("seq");
+    assert_ne!(r.tab(2), "DO IT", "leaving the page drops the question");
+    r.tap("b3");
+    r.tap("sample");
+    assert_eq!(autos(&r), 4, "B3 elsewhere erases nothing");
+
+    r.press("erase");
     r.turn("k2", 1);
     r.release("erase");
     assert!(!r.status().contains("B3 Do It"), "{}", r.status());
@@ -499,8 +509,19 @@ fn reset_factory_settings_asks_then_restores_midi_and_takeover() {
     assert_eq!(super::midi_config::settings(&r.m).sync_out, SyncMode::Mtc);
     assert_eq!(super::midi_config::modes(&r.m), changed);
 
+    r.m.session
+        .project
+        .app
+        .get_or_insert_with(Default::default)
+        .insert(crate::capture::REC_GAIN_KEY.into(), 6.0.into());
+    assert_eq!(super::record::rec_gain_db(&r.m), 6.0);
     to_reset(&mut r);
     r.tap("b3");
+    assert_eq!(
+        super::record::rec_gain_db(&r.m),
+        0.0,
+        "REC GAIN back to 0 dB"
+    );
     assert_eq!(super::midi_config::settings(&r.m), MidiSettings::default());
     assert_eq!(r.m.link.as_ref().unwrap().settings, MidiSettings::default());
     assert_eq!(super::midi_config::modes(&r.m), TakeoverModes::default());
@@ -555,4 +576,47 @@ fn rec_gain_in_settings_scales_the_input_before_the_meter_and_the_take() {
         "kept with the project"
     );
     r.tap("stop");
+}
+
+#[test]
+fn a_held_sequenced_note_gets_its_note_off_when_play_stops() {
+    use mpc_core::midi_sync::{MidiSettings, PadMidiOut};
+    let settings = MidiSettings {
+        pad_out: PadMidiOut::Always,
+        ..MidiSettings::default()
+    };
+    let (mut r, wire) = midi_rig(settings);
+    r.tap("sample");
+    r.hit(0, 100);
+    r.shift_tap("chop");
+    assert!(r.m.pad(0).note_on);
+    let ppq = mpc_core::timing::PPQ;
+    let seq = &mut r.m.session.project.sequences[0];
+    seq.events
+        .push(mpc_core::project::NoteEvent::new(0, 0, 90, ppq * 3));
+    r.m.sequence_changed(0);
+    wait_for(&wire, 2);
+    wire.0.lock().unwrap().clear();
+    r.tap("play");
+    r.run(0.3);
+    r.tap("stop");
+    r.run(0.05);
+    wait_for(&wire, 2);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let got = wire.0.lock().unwrap().clone();
+    let note =
+        r.m.link
+            .as_ref()
+            .unwrap()
+            .map
+            .notes
+            .notes_for(0)
+            .next()
+            .unwrap();
+    assert_eq!(got.first(), Some(&vec![0x90, note, 90]), "{got:?}");
+    assert_eq!(
+        got.iter().filter(|m| m[..2] == [0x80, note]).count(),
+        1,
+        "STOP ends the held note: {got:?}"
+    );
 }

@@ -142,6 +142,9 @@ pub struct ClockOut {
     rendered: u64,
     /// The first frame of the block `block` saw last.
     pub(crate) base: u64,
+    /// Sequenced Note On pads sounding on the MIDI output: their note, or `NO_NOTE`.
+    pub(crate) held: [u8; mpc_core::PAD_COUNT],
+    pub(crate) held_channel: u8,
     anchored: bool,
 }
 
@@ -164,6 +167,8 @@ pub fn clock_pair(rate: u32) -> (ClockOut, ClockFeed) {
             rate,
             rendered: 0,
             base: 0,
+            held: [crate::pad_notes::NO_NOTE; mpc_core::PAD_COUNT],
+            held_channel: 0,
             anchored: false,
         },
         ClockFeed { rx, shared },

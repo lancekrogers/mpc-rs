@@ -308,6 +308,7 @@ impl EngineModel {
             return;
         }
         screen::get(self.screen).leave(self);
+        self.ui.erase_auto = None;
         if !id.is_menu() {
             self.back = id;
         } else if !self.screen.is_menu() {

@@ -237,6 +237,9 @@ impl EngineModel {
             self.holds.press(id, self.now);
             return;
         }
+        if !matches!(id, "b1" | "b2" | "b3") {
+            self.ui.erase_auto = None;
+        }
         let shifted = shift || self.shift();
         self.holds.press(id, self.now);
         let has_shift = by_id(id).and_then(|b| b.shift_action).is_some();

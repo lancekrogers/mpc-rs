@@ -132,13 +132,13 @@ pub fn tabs(m: &EngineModel, shift: bool) -> [TabCell; 3] {
 
 /// The take so far as a waveform: each envelope point drawn as a peak up and down.
 fn take_envelope(m: &EngineModel) -> Option<std::sync::Arc<mpc_core::Sample>> {
-    let env = m.sampling.as_ref()?.take_envelope();
+    let (env, frames) = m.sampling.as_ref()?.take_envelope(1024);
     if env.is_empty() {
         return None;
     }
     let wave: Vec<f32> = env.iter().flat_map(|&p| [p, -p]).collect();
     Some(std::sync::Arc::new(mpc_core::Sample {
-        rate: 2 * 48_000 / mpc_core::record::ENVELOPE_STEP as u32,
+        rate: (2 * 48_000 / frames.max(1)).max(1) as u32,
         l: wave.clone(),
         r: wave,
     }))

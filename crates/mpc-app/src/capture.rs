@@ -167,9 +167,16 @@ impl Sampling {
         self.lock().set_gain_db(db);
     }
 
-    /// The take so far, one peak per `record::ENVELOPE_STEP` frames.
-    pub fn take_envelope(&self) -> Vec<f32> {
-        self.lock().envelope().to_vec()
+    /// The take so far in at most `points` peaks, and how many frames each covers.
+    pub fn take_envelope(&self, points: usize) -> (Vec<f32>, usize) {
+        let c = self.lock();
+        let env = c.envelope();
+        let per = env.len().div_ceil(points.max(1)).max(1);
+        let peaks = env
+            .chunks(per)
+            .map(|c| c.iter().fold(0f32, |a, &b| a.max(b)))
+            .collect();
+        (peaks, per * mpc_core::record::ENVELOPE_STEP)
     }
 
     pub fn meter(&mut self) -> MeterReading {

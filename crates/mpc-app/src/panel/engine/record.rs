@@ -369,7 +369,7 @@ fn monitor_button(m: &mut EngineModel) {
     set_monitor(m, next);
 }
 
-fn set_monitor(m: &mut EngineModel, mode: Monitor) {
+pub(super) fn set_monitor(m: &mut EngineModel, mode: Monitor) {
     m.ui.record.monitor = mode;
     apply_monitor(m);
     let name = monitor_name(m.ui.record.monitor);

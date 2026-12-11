@@ -73,8 +73,8 @@ MIDI port) has never been compiled.
 On one Linux touchscreen laptop, earlier builds played two fingers at once
 and felt immediate.
 
-MIDI Sync In and Out take MIDI Clock or MTC (30 fps non-drop); Pad MIDI Out
-sends live and sequenced notes. [PARITY.md](PARITY.md) gives every row of
+MIDI Sync In and Out take MIDI Clock or MTC (sent at 30 fps non-drop,
+followed at any MTC rate); Pad MIDI Out sends live and sequenced notes. [PARITY.md](PARITY.md) gives every row of
 the guide a status.
 
 ## Your files
