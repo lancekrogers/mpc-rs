@@ -78,12 +78,42 @@ fn busy(m: &EngineModel) -> bool {
     matches!(state(m), RecState::Armed | RecState::Recording)
 }
 
-fn monitor_wanted(m: &EngineModel) -> bool {
+/// The input is a microphone: the guide's Mic source (the system's default input), or a
+/// device whose name says it is one.
+pub fn mic_like(m: &EngineModel) -> bool {
+    if GuideSource::ALL.get(m.ui.record.guide) == Some(&GuideSource::Mic) {
+        return true;
+    }
+    let label = m
+        .sampling
+        .as_ref()
+        .and_then(|s| s.selected())
+        .unwrap_or_default()
+        .to_lowercase();
+    label.contains("microphone")
+        || label
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| w == "mic")
+}
+
+/// What the Monitor setting asks for now: Auto while Sample Record is in focus (guide p.37).
+fn monitor_asked(m: &EngineModel) -> bool {
     match m.ui.record.monitor {
         Monitor::Off => false,
         Monitor::On => true,
-        Monitor::Auto => busy(m),
+        Monitor::Auto => m.screen == ScreenId::Record,
     }
+}
+
+/// A microphone is never monitored through the output, so the speakers cannot feed back
+/// into it; the guide turns the speaker off in that case.
+fn monitor_wanted(m: &EngineModel) -> bool {
+    monitor_asked(m) && !mic_like(m)
+}
+
+/// The speaker icon is crossed out: monitoring is asked for but held off for a microphone.
+pub fn speaker_off(m: &EngineModel) -> bool {
+    m.ui.record.source == Source::Input && monitor_asked(m) && mic_like(m)
 }
 
 fn apply_monitor(m: &mut EngineModel) {
@@ -306,7 +336,13 @@ fn set_monitor(m: &mut EngineModel, mode: Monitor) {
     m.ui.record.monitor = mode;
     apply_monitor(m);
     let name = monitor_name(m.ui.record.monitor);
-    m.say(format!("monitor {name}"));
+    if mode != Monitor::Off && mic_like(m) {
+        m.say(format!(
+            "monitor {name}: not for a microphone, to keep the speakers from feeding back"
+        ));
+    } else {
+        m.say(format!("monitor {name}"));
+    }
 }
 
 /// Settings' Monitor row: -/+ walk Off, Auto, On without wrapping.

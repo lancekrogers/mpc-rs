@@ -233,7 +233,7 @@ fn record(m: &EngineModel, shift: bool) -> RecordScreen {
     RecordScreen {
         status: status(m),
         monitor: format!("{:?}", r.monitor),
-        speaker_off: r.monitor == super::record::Monitor::Off,
+        speaker_off: super::record::speaker_off(m),
         above_threshold: r.peak as f64 >= 10f64.powf(r.threshold_db / 20.0),
         state: match state {
             RecState::Armed => gfx::RecState::Armed,

@@ -26,12 +26,12 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 163 | 24 | 33 |
+| done | 164 | 24 | 33 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 4 | 2 | 3 |
-| approximated | 20 | 20 | 13 |
-| missing | 8 | 5 | 1 |
+| approximated | 19 | 21 | 13 |
+| missing | 8 | 4 | 1 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
 
@@ -210,7 +210,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | R2 | p.37 | K2 Rec Length Free / Seq | **approximated** | panel Sample Record K2; mpc-core `record::RecConfig` (main) | tests `the_cap_ends_the_take_at_exactly_the_limit`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad` | K2 shows Free only; Seq length is not built (R12) |
 | R3 | p.38 | K3 Threshold -96..0 dB | **done** | panel Sample Record and Input Config K3; mpc-core `record`; app `capture` (main) | tests `threshold_start_keeps_the_pre_roll`, `a_threshold_start_lands_inside_the_pre_roll`, `sample_record_takes_a_fake_input_onto_a_tapped_pad` | adds 20 ms pre-roll before the crossing; the model test turns K3 on Input Config, which shares the setting |
 | R4 | p.38 | Threshold on-screen indicator | **done** | panel Sample Record; mpc-core `record` (main) | test `meter_holds_the_peak_then_falls_to_the_level` | the Sample Record screen lights a threshold icon when the input passes the threshold |
-| R5 | p.37 | B1 Monitor Off/Auto/On | **approximated** | panel Sample Record B1; mpc-audio `capture` (main) | tests `monitoring_mixes_the_input_into_the_output_at_the_output_rate`, `monitor_latency_stays_bounded_when_input_runs_ahead` | B1 cycles Off / Auto / On; Auto monitors while a take is armed or recording, where the guide monitors while Sample Record is in focus (p.37); no model test drives it |
+| R5 | p.37 | B1 Monitor Off/Auto/On | **done** | panel Sample Record B1, Settings Monitor; mpc-audio `capture` (main) | tests `auto_monitors_only_while_sample_record_is_in_focus`, `monitoring_mixes_the_input_into_the_output_at_the_output_rate`, `monitor_latency_stays_bounded_when_input_runs_ahead` | B1 cycles Off / Auto / On; Auto monitors only while Sample Record is in focus; a microphone is never monitored (R22) |
 | R6 | p.17 | Input meters replace the output meters | **approximated** | panel meters from `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | the input meter replaces the output meters while Sample Record or Input Config is open or a take runs; one input level drives both bars |
 | R7 | p.38 | Tap a pad to record | **done** | panel `engine::record`; app `capture` (main) | tests `the_ui_api_records_a_fake_input_onto_a_pad`, `sample_record_takes_a_fake_input_onto_a_tapped_pad` | the screen shows the time but no live take waveform (`RecordScreen.take` is always None) |
 | R8 | p.38 | Tap the pad again stops; stays in Sample Record | **done** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (main) | as R7 | tapping the recording pad again stops the take |
@@ -227,7 +227,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | R19 | p.57 | Input Config closes with B3 (back to previous page) | **done** | panel `engine::record` (main) | test `sample_record_takes_a_fake_input_onto_a_tapped_pad` | B3 returns to the page Input Config opened from |
 | R20 | p.37, 57 | Single-channel sources (Rear L, Rear R, USB L, USB R) and stereo pairs | **approximated** | panel Sample Record K1; mpc-audio `input` (main) | tests `the_feed_makes_stereo_and_drops_whole_frames`, `a_stereo_pair_or_one_channel_of_a_multichannel_input_is_recorded`, `k1_walks_the_guide_sources_and_keeps_the_channels_in_the_project` | Rear L and Rear R are one channel of the open input and are kept in the project; USB L and USB R need the hardware; mono devices are doubled |
 | R21 | p.37, 57 | Sample Record K1-K3 and B1 follow Input Config's Source, Monitor, Rec Length and Threshold (one set of settings) | **approximated** | panel `engine::record` (main) | none | one set of settings serves Sample Record and Input Config (K1 source, K3 threshold, B1 monitor); Rec Length has only Free; only the channels are kept in the project; no model test compares the two screens |
-| R22 | p.17, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **missing** | — | none | nothing mutes the output while sampling; the Sample Record screen's speaker icon follows the Monitor setting (crossed out when Off) |
+| R22 | p.17, 37 | The built-in speaker is muted while the built-in Mic records or is monitored, and the speaker icon is crossed out | **approximated** | panel `engine::record` (main) | test `a_microphone_is_never_monitored_and_the_speaker_icon_is_crossed_out` | a microphone (the Mic source, or an input whose name says microphone or mic) is never mixed into the output, and the speaker icon is crossed out while Monitor asks for it; the app's own output keeps playing, because the computer cannot tell speakers from headphones |
 | R23 | p.65 | Takes are 24-bit 44.1 kHz | **done** | mpc-core `take::TAKE_RATE`, `wav24` (main) | test `wav24_matches_term_mpc_bytes_and_reads_back` | panel takes are written this way (R7) |
 | R24 | p.65 | Up to 20 minutes per sample | **done** | mpc-core `limits`, `record`, `take_stream`; app `capture` (main) | tests `a_long_take_goes_to_disk_as_it_records_and_matches_the_in_memory_bytes`, `a_take_is_written_to_samples_as_it_records_and_put_on_its_pad`, `a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens`, `without_a_project_the_status_line_says_nothing_is_saved_and_takes_run_to_20_minutes`, `a_take_that_cannot_grow_ends_with_what_it_has` | with a project folder a take is written to `samples/` as it records, up to 20 minutes, and a take cut short by a crash is recovered on open; without a folder a take stays in memory, also up to 20 minutes, and ends with what it has if memory runs out; the status line then shows `not saved: no project folder` |
 | R25 | p.65 | Knob FX on external inputs in real time (input effects route) | **missing** | — | none | monitoring bypasses every effect |
