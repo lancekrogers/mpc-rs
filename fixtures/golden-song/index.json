@@ -1,0 +1,166 @@
+{
+ "source": {
+  "project": "term-mpc",
+  "commit": "2681c51603aafe6643c7b30e1786fbe12a3865e7"
+ },
+ "block": 256,
+ "audio": "runs of [silent frames u32 LE][n u32 LE][n stereo frames, f32 LE interleaved]",
+ "states": "per block after it: [tick, playing, recording, countIn, armed, sequence, queued, bpm, songPos]",
+ "exports": "<case>.wav is the file term-mpc's exportSong wrote; `file` is the name it chose",
+ "cases": [
+  {
+   "name": "ses_song_steps_loop",
+   "kind": "session",
+   "frames": 110080,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "ses_song_tempo_length_swing",
+   "kind": "session",
+   "frames": 112640,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "ses_song_edited_while_playing",
+   "kind": "session",
+   "frames": 194560,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "ses_song_stop_continue",
+   "kind": "session",
+   "frames": 158720,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "ses_song_once_and_empty",
+   "kind": "session",
+   "frames": 84480,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "ses_song_single_step_tempo",
+   "kind": "session",
+   "frames": 76800,
+   "peak": 0.558001,
+   "events": 0
+  },
+  {
+   "name": "ses_song_record_count_in",
+   "kind": "session",
+   "frames": 107520,
+   "peak": 0.891,
+   "events": 4
+  },
+  {
+   "name": "ses_song_note_on_over_switch",
+   "kind": "session",
+   "frames": 66560,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "off_song",
+   "kind": "render",
+   "frames": 88200,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "off_song_fractional_frames",
+   "kind": "render",
+   "frames": 71273,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "off_song_from",
+   "kind": "render",
+   "frames": 35280,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "off_song_tempo_length_swing",
+   "kind": "render",
+   "frames": 147890,
+   "peak": 0.789133,
+   "events": 0
+  },
+  {
+   "name": "off_song_tail",
+   "kind": "render",
+   "frames": 54942,
+   "peak": 0.999461,
+   "events": 0
+  },
+  {
+   "name": "off_sequence_tail",
+   "kind": "render",
+   "frames": 28665,
+   "peak": 0.999461,
+   "events": 0
+  },
+  {
+   "name": "off_song_single",
+   "kind": "render",
+   "frames": 17640,
+   "peak": 0.558001,
+   "events": 0
+  },
+  {
+   "name": "off_song_empty",
+   "kind": "render",
+   "frames": 0,
+   "peak": 0,
+   "events": 0
+  },
+  {
+   "name": "off_song_limiter",
+   "kind": "render",
+   "frames": 50715,
+   "peak": 0.999732,
+   "events": 0
+  },
+  {
+   "name": "off_resample",
+   "kind": "render",
+   "frames": 35280,
+   "peak": 0.891,
+   "events": 0
+  },
+  {
+   "name": "exp_song",
+   "kind": "export",
+   "frames": 58212,
+   "peak": 0.99946,
+   "events": 0
+  },
+  {
+   "name": "exp_song_loud",
+   "kind": "export",
+   "frames": 28665,
+   "peak": 0.999226,
+   "events": 0
+  },
+  {
+   "name": "exp_song_empty",
+   "kind": "export",
+   "frames": 0,
+   "peak": 0,
+   "events": 0
+  },
+  {
+   "name": "exp_song_name_taken",
+   "kind": "export",
+   "frames": 28665,
+   "peak": 0.99946,
+   "events": 0
+  }
+ ]
+}

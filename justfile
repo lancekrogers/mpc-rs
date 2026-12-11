@@ -6,6 +6,9 @@ set dotenv-load := false
 [doc('Checks: fmt, clippy, core without devices')]
 mod check '.justfiles/check.just'
 
+[doc('Song and export parity with term-mpc')]
+mod song '.justfiles/song.just'
+
 import '.justfiles/dev.just'
 
 [private]
