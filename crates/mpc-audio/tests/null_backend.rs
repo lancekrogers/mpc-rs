@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use mpc_audio::{COMMAND_CAPACITY, Command, MAX_BLOCK, NullBackend, engine_pair, write_converted};
+use mpc_core::BLOCK;
 use mpc_core::{Kit, PadParams, Player, Sample};
 
 const SR: u32 = 48_000;
@@ -33,12 +34,45 @@ fn a_queued_hit_sounds_at_the_start_of_the_next_block() {
     let (mut ctl, mut null) = NullBackend::new(Player::from_kit(impulse_kit(), SR), 2);
     assert!(null.pull(64).iter().all(|&x| x == 0.0));
     assert!(ctl.hit(0, 127));
+    let out = null.pull(BLOCK - 64);
+    assert!(out.iter().all(|&x| x == 0.0), "not inside a started block");
     let out = null.pull(64);
     assert!((out[0] - 1.0).abs() < 1e-6 && (out[1] - 1.0).abs() < 1e-6);
     assert!(out[2..].iter().all(|&x| x == 0.0));
-    assert_eq!(ctl.status().callbacks(), 2);
-    assert_eq!(ctl.status().frames(), 128);
+    assert_eq!(ctl.status().callbacks(), 3);
+    assert_eq!(ctl.status().frames(), BLOCK as u64 + 64);
     assert_eq!(ctl.status().last_callback_frames(), 64);
+}
+
+#[test]
+fn odd_device_buffers_hear_what_whole_blocks_render() {
+    let sizes = [333, 700, 1, 255, 300, 64, 512, 97];
+    let hit = |ctl: &mut mpc_audio::Controller, call: usize| match call % 3 {
+        0 => ctl.hit(call % 2, 60 + call as u8),
+        1 => ctl.release(1),
+        _ => ctl.send(Command::StopAll),
+    };
+    let (mut ctl, mut null) = NullBackend::new(Player::from_kit(impulse_kit(), SR), 2);
+    let mut got = Vec::new();
+    let mut applied_at = Vec::new();
+    for (call, size) in sizes.iter().cycle().take(40).enumerate() {
+        hit(&mut ctl, call);
+        applied_at.push((got.len() / 2).div_ceil(BLOCK));
+        got.extend(null.pull(*size));
+    }
+    let (mut ctl, mut null) = NullBackend::new(Player::from_kit(impulse_kit(), SR), 2);
+    let mut want = Vec::new();
+    let mut call = 0;
+    for block in 0..(got.len() / 2).div_ceil(BLOCK) {
+        while call < applied_at.len() && applied_at[call] == block {
+            hit(&mut ctl, call);
+            call += 1;
+        }
+        want.extend(null.pull(BLOCK));
+    }
+    want.truncate(got.len());
+    assert!(got.iter().any(|&x| x != 0.0));
+    assert!(got == want, "commands apply at the next 256-frame block");
 }
 
 #[test]
@@ -68,7 +102,7 @@ fn voice_count_and_stop_all_reach_the_status() {
     null.pull(32);
     assert_eq!(ctl.status().active_voices(), 2);
     ctl.send(Command::StopAll);
-    null.pull(32);
+    null.pull(BLOCK);
     assert_eq!(ctl.status().active_voices(), 0);
 }
 

@@ -5,7 +5,7 @@ use mpc_core::chop::MAX_SLICES;
 use mpc_core::levels::SixteenLevels;
 use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
-use mpc_core::{Player, WarpSet};
+use mpc_core::{BLOCK, Player, WarpSet};
 
 use crate::sender::Sender;
 use crate::tap::OutputTap;
@@ -276,8 +276,10 @@ pub struct Engine {
     events: rtrb::Producer<Recorded>,
     trash: rtrb::Producer<Trash>,
     status: Arc<Status>,
-    l: Box<[f32]>,
-    r: Box<[f32]>,
+    /// The block being played out, and how much of it has been.
+    l: Box<[f32; BLOCK]>,
+    r: Box<[f32; BLOCK]>,
+    played: usize,
     tap: Option<Box<dyn OutputTap>>,
 }
 
@@ -301,8 +303,9 @@ pub fn engine_pair(player: Player) -> (Controller, Engine) {
         events: ev_tx,
         trash: trash_tx,
         status,
-        l: vec![0.0; MAX_BLOCK].into_boxed_slice(),
-        r: vec![0.0; MAX_BLOCK].into_boxed_slice(),
+        l: Box::new([0.0; BLOCK]),
+        r: Box::new([0.0; BLOCK]),
+        played: BLOCK,
         tap: None,
     };
     engine.publish();
@@ -394,21 +397,33 @@ impl Engine {
         }
     }
 
-    /// `process` without the per-callback bookkeeping, for callers that split one callback.
-    pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
+    /// One 256-frame block, as term-mpc renders: queued commands apply between blocks, never
+    /// inside one, whatever size the device asks for.
+    fn render_block(&mut self) {
         while let Ok(cmd) = self.rx.pop().or_else(|_| self.aux.pop()) {
             self.apply(cmd);
         }
+        self.player.render(&mut self.l[..], &mut self.r[..]);
+        if let Some(tap) = &mut self.tap {
+            tap.process(&mut self.l[..], &mut self.r[..]);
+        }
+        self.played = 0;
+    }
+
+    /// `process` without the per-callback bookkeeping, for callers that split one callback.
+    pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
         let channels = channels.max(1);
         let frames = out.len() / channels;
         let mut done = 0;
         while done < frames {
-            let n = (frames - done).min(MAX_BLOCK);
-            let (l, r) = (&mut self.l[..n], &mut self.r[..n]);
-            self.player.render(l, r);
-            if let Some(tap) = &mut self.tap {
-                tap.process(l, r);
+            if self.played == BLOCK {
+                self.render_block();
             }
+            let n = (frames - done).min(BLOCK - self.played);
+            let (l, r) = (
+                &self.l[self.played..self.played + n],
+                &self.r[self.played..self.played + n],
+            );
             let dest = &mut out[done * channels..(done + n) * channels];
             for (i, frame) in dest.chunks_exact_mut(channels).enumerate() {
                 if channels == 1 {
@@ -419,6 +434,7 @@ impl Engine {
                     frame[2..].fill(0.0);
                 }
             }
+            self.played += n;
             done += n;
         }
         out[frames * channels..].fill(0.0);

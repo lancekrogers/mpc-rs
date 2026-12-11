@@ -235,7 +235,10 @@ fn monitoring_mixes_the_input_into_the_output_at_the_output_rate() {
     assert!(ctl.is_open() && cap.monitoring());
     let x = tone(SR, 1000.0, 0.25, 0, SR as usize / 2);
     let mut heard = Vec::new();
-    for block in x.chunks(BLOCK) {
+    let mut chunks = x.chunks(BLOCK);
+    ctl.feed(&interleave(chunks.next().unwrap(), 2));
+    cap.pump();
+    for block in chunks {
         ctl.feed(&interleave(block, 2));
         cap.pump();
         engine.process(&mut out, 2);
@@ -253,7 +256,11 @@ fn monitoring_mixes_the_input_into_the_output_at_the_output_rate() {
     cap.set_monitor(false).unwrap();
     cap.pump();
     engine.process(&mut out, 2);
-    assert!(out.iter().all(|&v| v == 0.0));
+    engine.process(&mut out, 2);
+    assert!(
+        out.iter().all(|&v| v == 0.0),
+        "silent from the next block on"
+    );
 }
 
 #[test]

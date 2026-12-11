@@ -397,12 +397,12 @@ fn midi_hits_sound_through_the_engine_without_a_ui_frame() {
         Arc::new(MidiStatus::default()),
     );
     w.poll();
-    assert!(null.pull(64).iter().all(|&x| x == 0.0));
+    assert!(null.pull(256).iter().all(|&x| x == 0.0));
     fake.send(PADS, 1, &[0x90, 37, 127]);
-    let out = null.pull(64);
+    let out = null.pull(256);
     assert!(out[0] > 0.1, "{}", out[0]);
     assert!(ctl.hit(0, 1), "the UI queue still works beside it");
     fake.send(PADS, 2, &[0x80, 37, 0]);
-    null.pull(64);
+    null.pull(256);
     assert_eq!(ctl.status().dropped_commands(), 0);
 }
