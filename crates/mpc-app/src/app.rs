@@ -6,6 +6,7 @@ use crate::buttons::{self, Buttons, Press};
 use crate::input::{LastPress, Probe};
 use crate::layout::{KEY_LABELS, pad_rects, split_probe};
 use crate::session::Session;
+use crate::touch::{self, Touch};
 use crate::transport::{self, BAR, Control, Deck};
 
 const FLASH_SECONDS: f64 = 0.15;
@@ -67,6 +68,7 @@ pub struct PadApp {
     show_probe: bool,
     rects: [Rect; PADS],
     lit_until: [f64; PADS],
+    touch: Touch,
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
     #[cfg(test)]
@@ -96,6 +98,10 @@ impl PadApp {
             show_probe,
             rects: [Rect::NOTHING; PADS],
             lit_until: [0.0; PADS],
+            touch: Touch::new(touch::Options {
+                mode: touch::Mode::Window,
+                device: None,
+            }),
             #[cfg(test)]
             played: Vec::new(),
             #[cfg(test)]
@@ -105,6 +111,11 @@ impl PadApp {
             #[cfg(test)]
             readout_fit: (0.0, 0.0),
         }
+    }
+
+    pub fn with_touch(mut self, options: touch::Options) -> Self {
+        self.touch = Touch::new(options);
+        self
     }
 
     #[cfg(test)]
@@ -137,7 +148,11 @@ impl PadApp {
     pub fn show(&mut self, ui: &mut Ui) {
         let area = ui.max_rect();
         let base = (area.height() / 40.0).clamp(12.0, 22.0);
-        let rows = if self.show_probe { PROBE_ROWS } else { 1 };
+        let rows = if self.show_probe {
+            PROBE_ROWS + touch::READOUT_ROWS
+        } else {
+            1
+        };
         let (probe_area, rest) = split_probe(area, rows as f32 * base * 1.35 + 12.0);
         let (banner, rest) = split_probe(rest, (area.height() / 18.0).clamp(28.0, 52.0));
         let bar_h = (area.height() / 14.0).clamp(36.0, 64.0);
@@ -196,9 +211,21 @@ impl PadApp {
             }
             self.send(cmds);
         }
-        let hits = self.probe.handle(&events, &self.rects);
+        let view = ui.input(touch::View::read);
+        let direct = self.touch.frame(
+            ui.ctx(),
+            view,
+            std::time::Instant::now(),
+            &events,
+            &self.rects,
+            &mut self.probe,
+        );
+        let mut hits = self.probe.handle(&events, &self.rects);
+        let mut actions = self.probe.take_actions();
+        hits.extend(direct.hits);
+        actions.extend(direct.actions);
         let t = self.transport().unwrap_or_default();
-        for a in self.probe.take_actions() {
+        for a in actions {
             let cmds = self.deck.pad(a, &t, &mut self.session);
             self.send(cmds);
         }
@@ -214,7 +241,9 @@ impl PadApp {
         let painter = ui.painter();
         painter.rect_filled(area, 0.0, BG);
         let lines = if self.show_probe {
-            probe_lines(&self.probe, &self.audio, &self.kit_name)
+            let mut lines = probe_lines(&self.probe, &self.audio, &self.kit_name);
+            lines.extend(self.touch.readout(&self.probe));
+            lines
         } else {
             vec![status_line(&self.probe, &self.audio, &self.kit_name)]
         };
@@ -410,6 +439,10 @@ impl PadApp {
                 font.clone(),
                 TEXT,
             );
+        }
+        for (_, pos, calibrated) in self.touch.markers() {
+            let color = if calibrated { PAD_LIT } else { DIM };
+            painter.circle_stroke(pos, line * 2.2, Stroke::new(2.0, color));
         }
 
         let ctx = ui.ctx();

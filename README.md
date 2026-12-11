@@ -64,11 +64,15 @@ What the code does today:
   the tests replay; they match sample for sample.
 
 What has been checked: it builds and runs on a Linux touchscreen laptop
-(after updating Rust to 1.95). Two fingers on two pads at once work there;
-a third finger does not register yet, and the cause is not known. Sound
-feels immediate; latency has not been measured. The sequencer and its
-transport bar have not been tried on a device yet. Windows has not been
-built. The tests run without a window or an audio device.
+(after updating Rust to 1.95). Two fingers on two pads at once work there
+through the window. A third finger did not: KDE Plasma's compositor keeps
+three-finger touchscreen gestures for itself and cancels every touch the
+window has. On Linux the app now also reads the touchscreen directly (see
+below); that it plays three and four fingers has not been tried on the
+laptop yet. Sound feels immediate; latency has not been measured. The
+sequencer and its transport bar have not been tried on a device yet.
+Windows has not been built. The tests run without a window or an audio
+device.
 
 What is not built yet: song, sampling, chop slices (a sliced pad plays
 whole), effects, MIDI, Note Repeat and Time Correct controls (the engine
@@ -103,6 +107,25 @@ rustup default stable && rustup update stable
 `wayland`, `libxkbcommon` and `mesa` for a Wayland window, the X11 libraries
 for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
 
+**Direct touch (Linux).** A compositor may take touches away from a window,
+as KDE Plasma does when a third finger lands. So on Linux the app also reads
+the touchscreen from `/dev/input` itself, which needs your user in the
+`input` group (`sudo usermod -aG input $USER`, then log in again). It never
+grabs the device; the desktop keeps working as before.
+
+The app cannot ask Wayland where its window is, so it learns how the screen
+maps onto the window from your first taps: tap four pads one at a time, not
+in a line, and the probe's `CALIB` row changes from `uncalibrated` to
+`calibrated` with the error in pixels. Until then the window's own touch
+plays the pads. After a resize it learns again. Touches outside the window,
+or while another window has focus, play nothing; the tap that focuses the
+window does not play either.
+
+- `--touch auto` (default): direct when a touchscreen can be read, else window
+- `--touch direct`: the same, but says on the terminal why it could not
+- `--touch window`: window touch only
+- `--touch-device /dev/input/eventN`: which touchscreen, if there are several
+
 Then, from a clone of this repository:
 
 ```sh
@@ -110,14 +133,16 @@ just probe            # pad grid with the touch probe readout
 just run              # pad grid only
 just run --project DIR  # open a term-mpc project folder, SAVE writes it back
 just run --kit DIR    # play another kit (not saved)
-just run --help       # all flags (--buffer, --fullscreen)
+just run --help       # all flags (--buffer, --fullscreen, --touch)
 just test             # tests; no window, no sound
 just check all        # fmt, clippy, tests
 ```
 
 The probe readout shows active touches, the most seen at once, and the last
 touch (id, position, pad, velocity). It also says whether input came as touch,
-mouse or key, and names the audio device, rate and buffer.
+mouse or key, and names the audio device, rate and buffer. `PATH` says
+which touch path plays the pads (window or direct, and the device), `CALIB`
+the calibration state and how many touches the compositor cancelled.
 
 `--project DIR` opens `DIR/project.json`, the same file term-mpc keeps in
 its projects folder. SAVE (or `ctrl+s`) writes it back in place, all at

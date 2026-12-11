@@ -4,6 +4,7 @@ mod input;
 mod kit;
 mod layout;
 mod session;
+mod touch;
 mod transport;
 
 use std::path::PathBuf;
@@ -15,12 +16,16 @@ use session::Session;
 
 const USAGE: &str =
     "usage: mpc-rs [--project <dir> | --kit <dir>] [--probe] [--buffer <frames>] [--fullscreen]
+              [--touch window|direct|auto] [--touch-device <path>]
 
   --project <dir>    open a term-mpc project folder and save into it (created on first save)
   --kit <dir>        play a folder with a term-mpc project.json, or a folder of WAVs (not saved)
   --probe            show the touch probe readout
   --buffer <frames>  requested audio buffer (default 256; the device default if refused)
-  --fullscreen       start fullscreen";
+  --fullscreen       start fullscreen
+  --touch <mode>     window: touches from the window only; direct: also read the touchscreen
+                     itself (Linux, needs the input group); auto (default): direct when possible
+  --touch-device <p> the touchscreen to read, e.g. /dev/input/event9 (default: found by itself)";
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -29,6 +34,7 @@ struct Args {
     probe: bool,
     buffer: Option<u32>,
     fullscreen: bool,
+    touch: touch::Options,
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -38,6 +44,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         probe: false,
         buffer: Some(256),
         fullscreen: false,
+        touch: touch::Options::default(),
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -46,6 +53,12 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--project" => out.project = Some(it.next().ok_or("--project needs a folder")?.into()),
             "--probe" => out.probe = true,
             "--fullscreen" => out.fullscreen = true,
+            "--touch" => {
+                out.touch.mode = touch::Mode::parse(&it.next().ok_or("--touch needs a mode")?)?
+            }
+            "--touch-device" => {
+                out.touch.device = Some(it.next().ok_or("--touch-device needs a path")?.into())
+            }
             "--buffer" => {
                 let v = it.next().ok_or("--buffer needs a frame count")?;
                 let n: u32 = v
@@ -109,7 +122,7 @@ fn main() -> ExitCode {
             Audio::Failed(e.to_string())
         }
     };
-    let app = PadApp::new(&kit, session, audio, args.probe);
+    let app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("mpc-rs")
@@ -144,11 +157,21 @@ mod tests {
                 kit: Some("/k".into()),
                 probe: true,
                 buffer: Some(128),
-                fullscreen: true
+                fullscreen: true,
+                touch: touch::Options::default(),
             }
         );
         assert_eq!(parse("").unwrap().buffer, Some(256));
         assert_eq!(parse("--buffer 0").unwrap().buffer, None);
+        let t = parse("--touch direct --touch-device /dev/input/event3")
+            .unwrap()
+            .touch;
+        assert_eq!(t.mode, touch::Mode::Direct);
+        assert_eq!(t.device, Some("/dev/input/event3".into()));
+        assert_eq!(
+            parse("--touch window").unwrap().touch.mode,
+            touch::Mode::Window
+        );
     }
 
     #[test]
@@ -160,5 +183,11 @@ mod tests {
         assert!(parse("--project /a --kit /b").is_err());
         assert_eq!(parse("--project /a").unwrap().project, Some("/a".into()));
         assert_eq!(parse("--help").unwrap_err(), "");
+        assert!(
+            parse("--touch sideways")
+                .unwrap_err()
+                .contains("window, direct or auto")
+        );
+        assert!(parse("--touch").is_err() && parse("--touch-device").is_err());
     }
 }
