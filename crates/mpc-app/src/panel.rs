@@ -1,0 +1,154 @@
+//! The full hardware-style panel: display, pads, buttons, knobs, encoder, fader and meters.
+//! It talks to the engine only through [`PanelModel`]; `--panel` shows it over a demo model.
+
+mod controls;
+mod demo;
+mod display;
+mod draw;
+mod input;
+mod keys;
+mod layout;
+mod model;
+mod palette;
+mod table;
+
+#[cfg(test)]
+mod input_tests;
+#[cfg(test)]
+mod render;
+
+use std::process::ExitCode;
+
+use egui::{Ui, ViewportCommand};
+
+pub use demo::DemoModel;
+pub use input::PanelInput;
+pub use layout::Layout;
+pub use model::{PanelAction, PanelModel};
+
+/// The panel over any model.
+pub struct Panel<M: PanelModel> {
+    pub model: M,
+    pub input: PanelInput,
+    layout: Option<Layout>,
+}
+
+impl<M: PanelModel> Panel<M> {
+    pub fn new(model: M) -> Self {
+        Self {
+            model,
+            input: PanelInput::default(),
+            layout: None,
+        }
+    }
+
+    /// Reads this frame's input, passes the actions on, and paints. Returns the actions.
+    pub fn show(&mut self, ui: &mut Ui) -> Vec<PanelAction> {
+        let screen = ui.max_rect();
+        let layout = match self.layout.take() {
+            Some(l) if l.screen == screen => l,
+            _ => Layout::new(screen),
+        };
+        let (events, now) = ui.input(|i| (i.events.clone(), i.time));
+        let before = self.model.view();
+        let actions = self.input.handle(&events, &layout, &before);
+        for a in &actions {
+            self.model.act(a.clone());
+        }
+        let busy = self.model.tick(now);
+        let view = self.model.view();
+        draw::draw(ui.painter(), &layout, &view, &self.input);
+        self.layout = Some(layout);
+        let wait = if busy { 16 } else { 250 };
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(wait));
+        actions
+    }
+}
+
+struct PanelApp {
+    panel: Panel<DemoModel>,
+}
+
+impl eframe::App for PanelApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let actions = self.panel.show(ui);
+        if actions.iter().any(|a| {
+            matches!(
+                a,
+                PanelAction::Press {
+                    control: "quit",
+                    ..
+                }
+            )
+        }) {
+            self.panel.input.release_all();
+            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+        }
+    }
+}
+
+const USAGE: &str = "usage: mpc-rs --panel [--fullscreen]
+
+  --panel        the full panel over a demo model (no engine, no sound yet)
+  --fullscreen   start fullscreen";
+
+/// Runs the panel when `--panel` is among the arguments; None otherwise.
+pub fn run_from_args(args: impl IntoIterator<Item = String>) -> Option<ExitCode> {
+    let args: Vec<String> = args.into_iter().collect();
+    if !args.iter().any(|a| a == "--panel") {
+        return None;
+    }
+    let mut fullscreen = false;
+    for a in args.iter().filter(|a| *a != "--panel") {
+        match a.as_str() {
+            "--fullscreen" => fullscreen = true,
+            "-h" | "--help" => {
+                eprintln!("{USAGE}");
+                return Some(ExitCode::SUCCESS);
+            }
+            other => {
+                eprintln!("--panel: unsupported argument: {other}\n{USAGE}");
+                return Some(ExitCode::from(2));
+            }
+        }
+    }
+    let app = PanelApp {
+        panel: Panel::new(DemoModel::with_drum_names()),
+    };
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("mpc-rs")
+            .with_inner_size([1280.0, 800.0])
+            .with_fullscreen(fullscreen),
+        ..Default::default()
+    };
+    Some(
+        match eframe::run_native("mpc-rs", options, Box::new(|_cc| Ok(Box::new(app)))) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("window: {e}");
+                ExitCode::from(1)
+            }
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_panel_flag_opts_in_and_bad_arguments_are_refused() {
+        let args = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        assert!(run_from_args(args("--kit /k --probe")).is_none());
+        assert_eq!(
+            run_from_args(args("--panel --nope")),
+            Some(ExitCode::from(2))
+        );
+        assert_eq!(
+            run_from_args(args("--panel --help")),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+}

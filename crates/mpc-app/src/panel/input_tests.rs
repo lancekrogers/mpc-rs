@@ -1,0 +1,597 @@
+use egui::{
+    Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Rect,
+    TouchDeviceId, TouchId, TouchPhase, pos2, vec2,
+};
+
+use super::input::PanelInput;
+use super::layout::Layout;
+use super::model::{Contact, Light, PanelAction, PanelView};
+
+fn layout() -> Layout {
+    Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0)))
+}
+
+fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
+    Event::Touch {
+        device_id: TouchDeviceId(1),
+        id: TouchId(id),
+        phase,
+        pos,
+        force: None,
+    }
+}
+
+fn click(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn key(key: Key, pressed: bool, shift: bool) -> Event {
+    Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers: Modifiers {
+            shift,
+            ..Modifiers::NONE
+        },
+    }
+}
+
+fn at(l: &Layout, id: &str) -> Pos2 {
+    l.get(id).unwrap().rect.center()
+}
+
+#[test]
+fn two_fingers_on_two_pads_each_get_their_own_hit_and_release() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let (a, b) = (l.pad_rect(0).center(), l.pad_rect(15).center());
+    let got = input.handle(
+        &[
+            touch(1, TouchPhase::Start, a),
+            click(a, true),
+            touch(2, TouchPhase::Start, b),
+        ],
+        &l,
+        &v,
+    );
+    assert!(
+        matches!(
+            got[0],
+            PanelAction::PadDown {
+                pad: 0,
+                contact: Contact::Touch(1),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert!(
+        matches!(
+            got[1],
+            PanelAction::PadDown {
+                pad: 15,
+                contact: Contact::Touch(2),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert_eq!(
+        got.len(),
+        2,
+        "the mouse emulated from the first finger is ignored"
+    );
+    assert!(input.pad_held(0) && input.pad_held(15));
+    let got = input.handle(
+        &[
+            touch(2, TouchPhase::End, b),
+            click(a, false),
+            touch(1, TouchPhase::Cancel, a),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got,
+        vec![
+            PanelAction::PadUp {
+                pad: 15,
+                contact: Contact::Touch(2)
+            },
+            PanelAction::PadUp {
+                pad: 0,
+                contact: Contact::Touch(1)
+            },
+        ]
+    );
+    assert!(!input.pad_held(0));
+}
+
+#[test]
+fn two_fingers_on_one_pad_are_two_hits_and_two_releases() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let r = l.pad_rect(4);
+    let (top, bottom) = (
+        pos2(r.center().x, r.top() + 2.0),
+        pos2(r.center().x, r.bottom() - 2.0),
+    );
+    let got = input.handle(
+        &[
+            touch(1, TouchPhase::Start, top),
+            touch(2, TouchPhase::Start, bottom),
+        ],
+        &l,
+        &v,
+    );
+    let vel: Vec<u8> = got
+        .iter()
+        .map(|a| match a {
+            PanelAction::PadDown {
+                pad: 4, velocity, ..
+            } => *velocity,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert!(
+        vel[0] > 120 && vel[1] < 10,
+        "velocity from where the finger lands: {vel:?}"
+    );
+    let got = input.handle(&[touch(1, TouchPhase::End, top)], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::PadUp {
+            pad: 4,
+            contact: Contact::Touch(1)
+        }]
+    );
+    assert!(input.pad_held(4), "the second finger still holds it");
+    let got = input.handle(&[touch(2, TouchPhase::Cancel, bottom)], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::PadUp {
+            pad: 4,
+            contact: Contact::Touch(2)
+        }]
+    );
+}
+
+#[test]
+fn two_fingers_on_one_button_press_once_and_release_with_the_last() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let p = at(&l, "erase");
+    let got = input.handle(
+        &[
+            touch(1, TouchPhase::Start, p),
+            touch(2, TouchPhase::Start, p + vec2(3.0, 0.0)),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got,
+        vec![PanelAction::Press {
+            control: "erase",
+            contact: Contact::Touch(1),
+            shift: false
+        }]
+    );
+    assert!(
+        input
+            .handle(&[touch(1, TouchPhase::End, p)], &l, &v)
+            .is_empty()
+    );
+    assert!(input.held("erase"));
+    let got = input.handle(&[touch(2, TouchPhase::Cancel, p)], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::Release {
+            control: "erase",
+            contact: Contact::Touch(2)
+        }]
+    );
+    assert!(!input.held("erase"));
+}
+
+#[test]
+fn sliding_off_a_pad_does_not_trigger_another_and_still_releases_the_first() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let (a, b) = (l.pad_rect(0).center(), l.pad_rect(1).center());
+    input.handle(&[touch(1, TouchPhase::Start, a)], &l, &v);
+    assert!(
+        input
+            .handle(&[touch(1, TouchPhase::Move, b)], &l, &v)
+            .is_empty()
+    );
+    let got = input.handle(&[touch(1, TouchPhase::End, b)], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::PadUp {
+            pad: 0,
+            contact: Contact::Touch(1)
+        }]
+    );
+}
+
+#[test]
+fn losing_focus_releases_everything_held() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    input.handle(
+        &[
+            touch(1, TouchPhase::Start, l.pad_rect(2).center()),
+            key(Key::Z, true, false),
+            click(at(&l, "stop"), true),
+        ],
+        &l,
+        &v,
+    );
+    let got = input.handle(&[Event::WindowFocused(false)], &l, &v);
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(got.contains(&PanelAction::PadUp {
+        pad: 2,
+        contact: Contact::Touch(1)
+    }));
+    assert!(got.contains(&PanelAction::PadUp {
+        pad: 0,
+        contact: Contact::Key(Key::Z)
+    }));
+    assert!(
+        input
+            .handle(&[touch(1, TouchPhase::End, l.pad_rect(2).center())], &l, &v)
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_mouse_presses_drags_knobs_and_sets_the_fader() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let k = at(&l, "k2");
+    input.handle(&[click(k, true)], &l, &v);
+    let got = input.handle(&[Event::PointerMoved(k - vec2(0.0, 21.0))], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::Turn {
+            control: "k2",
+            steps: 5,
+            shift: false
+        }]
+    );
+    let got = input.handle(
+        &[Event::PointerMoved(k + vec2(0.0, 300.0)), click(k, false)],
+        &l,
+        &v,
+    );
+    assert!(
+        matches!(got[0], PanelAction::Turn { control: "k2", steps, .. } if steps < -70),
+        "{got:?}"
+    );
+    let f = l.get("fader").unwrap().rect;
+    let got = input.handle(
+        &[click(pos2(f.center().x, f.top() + f.height() * 0.25), true)],
+        &l,
+        &v,
+    );
+    assert!(
+        matches!(got[0], PanelAction::Set { control: "fader", value } if (value - 0.75).abs() < 0.01),
+        "{got:?}"
+    );
+    let got = input.handle(
+        &[Event::PointerMoved(pos2(f.center().x, f.bottom() + 50.0))],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got,
+        vec![PanelAction::Set {
+            control: "fader",
+            value: 0.0
+        }]
+    );
+}
+
+#[test]
+fn a_touch_on_the_encoder_pushes_it_and_a_drag_turns_it() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let e = at(&l, "encoder");
+    input.handle(&[touch(4, TouchPhase::Start, e)], &l, &v);
+    let got = input.handle(&[touch(4, TouchPhase::End, e)], &l, &v);
+    assert_eq!(
+        got,
+        vec![
+            PanelAction::Press {
+                control: "encoder",
+                contact: Contact::Touch(4),
+                shift: false
+            },
+            PanelAction::Release {
+                control: "encoder",
+                contact: Contact::Touch(4)
+            },
+        ]
+    );
+    input.handle(&[touch(5, TouchPhase::Start, e)], &l, &v);
+    let got = input.handle(
+        &[
+            touch(5, TouchPhase::Move, e + vec2(30.0, 0.0)),
+            touch(5, TouchPhase::End, e),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got[0],
+        PanelAction::Turn {
+            control: "encoder",
+            steps: 2,
+            shift: false
+        }
+    );
+    assert!(
+        !got.iter().any(|a| matches!(a, PanelAction::Press { .. })),
+        "a turn is not a push"
+    );
+}
+
+#[test]
+fn the_wheel_turns_what_is_under_the_pointer() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let wheel = |y: f32| Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, y),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    };
+    let got = input.handle(
+        &[
+            Event::PointerMoved(at(&l, "mainvolume")),
+            wheel(2.0),
+            wheel(-1.0),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got,
+        vec![
+            PanelAction::Turn {
+                control: "mainvolume",
+                steps: 2,
+                shift: false
+            },
+            PanelAction::Turn {
+                control: "mainvolume",
+                steps: -1,
+                shift: false
+            },
+        ]
+    );
+    assert!(
+        input
+            .handle(&[Event::PointerMoved(at(&l, "stop")), wheel(3.0)], &l, &v)
+            .is_empty()
+    );
+}
+
+#[test]
+fn dead_controls_only_say_so_and_hold_nothing() {
+    let l = layout();
+    let mut v = PanelView::default();
+    v.lights.insert("chop", Light::Dead);
+    v.lights.insert("pad3", Light::Dead);
+    v.shift = true;
+    let mut input = PanelInput::default();
+    let got = input.handle(
+        &[
+            touch(1, TouchPhase::Start, at(&l, "chop")),
+            touch(2, TouchPhase::Start, l.pad_rect(2).center()),
+            key(Key::Num5, true, false),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got,
+        vec![
+            PanelAction::Dead {
+                control: "chop",
+                shift: true
+            },
+            PanelAction::Dead {
+                control: "pad3",
+                shift: true
+            },
+            PanelAction::Dead {
+                control: "chop",
+                shift: true
+            },
+        ]
+    );
+    let got = input.handle(
+        &[
+            touch(1, TouchPhase::End, at(&l, "chop")),
+            touch(2, TouchPhase::End, l.pad_rect(2).center()),
+            key(Key::Num5, false, false),
+        ],
+        &l,
+        &v,
+    );
+    assert!(got.is_empty(), "{got:?}");
+}
+
+#[test]
+fn keys_press_and_release_by_key_whatever_shift_does_in_between() {
+    let l = layout();
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let got = input.handle(&[key(Key::Z, true, true)], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::PadDown {
+            pad: 0,
+            velocity: 100,
+            contact: Contact::Key(Key::Z),
+            shift: true
+        }]
+    );
+    let got = input.handle(&[key(Key::Z, false, false)], &l, &v);
+    assert_eq!(
+        got,
+        vec![PanelAction::PadUp {
+            pad: 0,
+            contact: Contact::Key(Key::Z)
+        }]
+    );
+    let mut repeat = key(Key::Z, true, false);
+    let got = input.handle(&[key(Key::Z, true, false), repeat.clone()], &l, &v);
+    assert_eq!(got.len(), 1, "a held key does not hit again");
+    if let Event::Key { repeat: r, .. } = &mut repeat {
+        *r = true;
+    }
+    assert!(input.handle(&[repeat], &l, &v).is_empty());
+    let got = input.handle(
+        &[
+            key(Key::F10, true, false),
+            key(Key::Num1, true, true),
+            key(Key::Tab, true, false),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got[0],
+        PanelAction::Press {
+            control: "seqrecord",
+            contact: Contact::Key(Key::F10),
+            shift: false
+        }
+    );
+    assert_eq!(
+        got[1],
+        PanelAction::PadDown {
+            pad: 12,
+            velocity: 100,
+            contact: Contact::Key(Key::Num1),
+            shift: true
+        }
+    );
+    assert_eq!(
+        got[2],
+        PanelAction::Press {
+            control: "shift",
+            contact: Contact::Key(Key::Tab),
+            shift: false
+        }
+    );
+    let got = input.handle(
+        &[
+            key(Key::Y, true, false),
+            key(Key::ArrowLeft, true, true),
+            key(Key::OpenBracket, true, false),
+        ],
+        &l,
+        &v,
+    );
+    assert_eq!(
+        got,
+        vec![
+            PanelAction::Turn {
+                control: "k1",
+                steps: 1,
+                shift: false
+            },
+            PanelAction::Turn {
+                control: "encoder",
+                steps: -1,
+                shift: true
+            },
+            PanelAction::Turn {
+                control: "mainvolume",
+                steps: -1,
+                shift: false
+            },
+        ]
+    );
+}
+
+#[test]
+fn sticky_shift_from_the_model_shifts_touches_and_keys() {
+    let l = layout();
+    let v = PanelView {
+        shift: true,
+        ..PanelView::default()
+    };
+    let mut input = PanelInput::default();
+    let got = input.handle(
+        &[
+            touch(1, TouchPhase::Start, l.pad_rect(8).center()),
+            key(Key::G, true, false),
+        ],
+        &l,
+        &v,
+    );
+    assert!(matches!(
+        got[0],
+        PanelAction::PadDown {
+            pad: 8,
+            shift: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        got[1],
+        PanelAction::Press {
+            control: "loop",
+            shift: true,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn copy_from_the_window_system_is_ctrl_c() {
+    let l = layout();
+    let mut input = PanelInput::default();
+    let got = input.handle(&[Event::Copy], &l, &PanelView::default());
+    assert!(
+        matches!(
+            got[0],
+            PanelAction::Press {
+                control: "quit",
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert!(
+        matches!(
+            got[1],
+            PanelAction::Release {
+                control: "quit",
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+}

@@ -3,6 +3,7 @@ mod buttons;
 mod input;
 mod kit;
 mod layout;
+mod panel;
 mod session;
 
 use std::path::PathBuf;
@@ -63,6 +64,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = panel::run_from_args(std::env::args().skip(1)) {
+        return code;
+    }
     let args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {

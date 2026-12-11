@@ -1,0 +1,930 @@
+{
+ "source": {
+  "project": "term-mpc",
+  "commit": "2681c51603aafe6643c7b30e1786fbe12a3865e7"
+ },
+ "bindings": [
+  {
+   "id": "sample",
+   "group": "mode",
+   "label": "SAMPLE",
+   "shiftLabel": "INPUT CONFIG",
+   "keys": [
+    "f1",
+    "ctrl+a"
+   ],
+   "shiftKeys": [
+    "shift+f1"
+   ],
+   "action": "modeSample",
+   "shiftAction": "inputConfig",
+   "modifier": "sample",
+   "panel": true,
+   "help": "Sample Mode; hold + pad selects without playing"
+  },
+  {
+   "id": "seq",
+   "group": "mode",
+   "label": "SEQ",
+   "shiftLabel": "STEP EDIT",
+   "keys": [
+    "f2",
+    "ctrl+w"
+   ],
+   "shiftKeys": [
+    "shift+f2"
+   ],
+   "action": "modeSeq",
+   "shiftAction": "stepEdit",
+   "modifier": "seq",
+   "panel": true,
+   "help": "Sequence Mode"
+  },
+  {
+   "id": "padfx",
+   "group": "mode",
+   "label": "PAD FX",
+   "shiftLabel": "FLEX BEAT",
+   "keys": [
+    "f3",
+    "ctrl+p"
+   ],
+   "shiftKeys": [
+    "shift+f3"
+   ],
+   "action": "padFx",
+   "shiftAction": "flexBeat",
+   "panel": true
+  },
+  {
+   "id": "knobfx",
+   "group": "mode",
+   "label": "KNOB FX",
+   "shiftLabel": "FX SELECT",
+   "keys": [
+    "f4",
+    "ctrl+k"
+   ],
+   "shiftKeys": [
+    "shift+f4"
+   ],
+   "action": "knobFx",
+   "shiftAction": "fxSelect",
+   "panel": true
+  },
+  {
+   "id": "chop",
+   "group": "padplay",
+   "label": "CHOP",
+   "shiftLabel": "NOTE ON",
+   "keys": [
+    "5",
+    "f5"
+   ],
+   "shiftKeys": [
+    "%",
+    "shift+f5"
+   ],
+   "action": "chop",
+   "shiftAction": "noteOn",
+   "panel": true,
+   "help": "chop the selected pad / back to trim"
+  },
+  {
+   "id": "loop",
+   "group": "padplay",
+   "label": "LOOP",
+   "shiftLabel": "REVERSE",
+   "keys": [
+    "g",
+    "f6"
+   ],
+   "shiftKeys": [
+    "G",
+    "shift+f6"
+   ],
+   "action": "loop",
+   "shiftAction": "reverse",
+   "panel": true,
+   "help": "loop the selected pad"
+  },
+  {
+   "id": "mute",
+   "group": "padplay",
+   "label": "MUTE",
+   "shiftLabel": "UNMUTE ALL",
+   "keys": [
+    "m",
+    "f7"
+   ],
+   "shiftKeys": [
+    "M",
+    "shift+f7"
+   ],
+   "action": "mute",
+   "shiftAction": "unmuteAll",
+   "modifier": "mute",
+   "panel": true,
+   "help": "mute mode: pads mute/unmute"
+  },
+  {
+   "id": "16levels",
+   "group": "padplay",
+   "label": "16 LEVELS",
+   "shiftLabel": "TYPE",
+   "keys": [
+    "6",
+    "f8"
+   ],
+   "shiftKeys": [
+    "^",
+    "shift+f8"
+   ],
+   "action": "sixteenLevels",
+   "shiftAction": "sixteenType",
+   "panel": true,
+   "help": "selected pad across all 16 pads"
+  },
+  {
+   "id": "samplerecord",
+   "group": "record",
+   "label": "SAMPLE REC",
+   "shiftLabel": "RECALL",
+   "keys": [
+    "f9",
+    "ctrl+e"
+   ],
+   "shiftKeys": [
+    "shift+f9"
+   ],
+   "action": "sampleRecord",
+   "shiftAction": "sampleRecall",
+   "panel": true,
+   "help": "Sample Record: tap a pad to record into it"
+  },
+  {
+   "id": "seqrecord",
+   "group": "record",
+   "label": "SEQ REC",
+   "shiftLabel": "RECALL",
+   "keys": [
+    "f10",
+    "ctrl+r"
+   ],
+   "shiftKeys": [
+    "shift+f10"
+   ],
+   "action": "seqRecord",
+   "shiftAction": "seqRecall",
+   "panel": true,
+   "help": "arm / punch sequence recording"
+  },
+  {
+   "id": "play",
+   "group": "record",
+   "label": "PLAY",
+   "shiftLabel": "CONTINUE",
+   "keys": [
+    "p"
+   ],
+   "shiftKeys": [
+    "P"
+   ],
+   "action": "play",
+   "shiftAction": "continue",
+   "panel": true,
+   "help": "play from the start"
+  },
+  {
+   "id": "stop",
+   "group": "record",
+   "label": "STOP",
+   "keys": [
+    "."
+   ],
+   "action": "stop",
+   "panel": true,
+   "help": "stop; twice quickly stops all audio"
+  },
+  {
+   "id": "erase",
+   "group": "util",
+   "label": "ERASE",
+   "shiftLabel": "COPY",
+   "keys": [
+    "backspace"
+   ],
+   "shiftKeys": [
+    "shift+backspace"
+   ],
+   "action": "erase",
+   "shiftAction": "copy",
+   "modifier": "erase",
+   "panel": true,
+   "help": "then a pad: erase its sample / events / sequence"
+  },
+  {
+   "id": "noterepeat",
+   "group": "util",
+   "label": "NOTE REPEAT",
+   "shiftLabel": "TRIPLET",
+   "keys": [
+    "n"
+   ],
+   "shiftKeys": [
+    "N"
+   ],
+   "action": "noteRepeat",
+   "shiftAction": "triplet",
+   "modifier": "noteRepeat",
+   "panel": true,
+   "help": "held pads repeat; B1-B3 pick the division"
+  },
+  {
+   "id": "padbank",
+   "group": "util",
+   "label": "PAD BANK",
+   "shiftLabel": "PREV BANK",
+   "keys": [
+    "b"
+   ],
+   "shiftKeys": [
+    "B"
+   ],
+   "action": "bankNext",
+   "shiftAction": "bankPrev",
+   "modifier": "padBank",
+   "panel": true,
+   "help": "next bank A-H; hold + pad 1-8 jumps"
+  },
+  {
+   "id": "sampleselect",
+   "group": "util",
+   "label": "SAMPLE SEL",
+   "shiftLabel": "SAVE SAMPLE",
+   "keys": [
+    ";"
+   ],
+   "shiftKeys": [
+    ":"
+   ],
+   "action": "sampleSelect",
+   "shiftAction": "saveSample",
+   "panel": true,
+   "help": "browse samples for the selected pad"
+  },
+  {
+   "id": "taptempo",
+   "group": "util",
+   "label": "TAP TEMPO",
+   "shiftLabel": "METRO",
+   "keys": [
+    "t"
+   ],
+   "shiftKeys": [
+    "T"
+   ],
+   "action": "tapTempo",
+   "shiftAction": "metro",
+   "modifier": "tapTempo",
+   "panel": true,
+   "help": "tap the tempo; hold + encoder sets BPM"
+  },
+  {
+   "id": "shift",
+   "group": "util",
+   "label": "SHIFT",
+   "keys": [
+    "tab",
+    "shift+tab"
+   ],
+   "action": "shift",
+   "modifier": "shift",
+   "panel": true,
+   "help": "secondary functions (sticky: tap, then the control)"
+  },
+  {
+   "id": "minus",
+   "group": "util",
+   "label": "−",
+   "shiftLabel": "UNDO",
+   "keys": [
+    "-"
+   ],
+   "shiftKeys": [
+    "_",
+    "ctrl+z"
+   ],
+   "action": "minus",
+   "shiftAction": "undo",
+   "panel": true,
+   "help": "decrease / previous"
+  },
+  {
+   "id": "plus",
+   "group": "util",
+   "label": "+",
+   "shiftLabel": "REDO",
+   "keys": [
+    "="
+   ],
+   "shiftKeys": [
+    "+",
+    "ctrl+y"
+   ],
+   "action": "plus",
+   "shiftAction": "redo",
+   "panel": true,
+   "help": "increase / next"
+  },
+  {
+   "id": "b1",
+   "group": "screen",
+   "label": "B1",
+   "keys": [
+    "7"
+   ],
+   "shiftKeys": [
+    "&"
+   ],
+   "action": "button",
+   "shiftAction": "button",
+   "arg": 0,
+   "panel": true,
+   "help": "page / function shown on the screen"
+  },
+  {
+   "id": "b2",
+   "group": "screen",
+   "label": "B2",
+   "keys": [
+    "8"
+   ],
+   "shiftKeys": [
+    "*"
+   ],
+   "action": "button",
+   "shiftAction": "button",
+   "arg": 1,
+   "panel": true,
+   "help": "page / function shown on the screen"
+  },
+  {
+   "id": "b3",
+   "group": "screen",
+   "label": "B3",
+   "keys": [
+    "9"
+   ],
+   "shiftKeys": [
+    "("
+   ],
+   "action": "button",
+   "shiftAction": "button",
+   "arg": 2,
+   "panel": true,
+   "help": "page / function shown on the screen"
+  },
+  {
+   "id": "k1",
+   "group": "screen",
+   "label": "K1",
+   "keys": [],
+   "turn": {
+    "up": [
+     "y"
+    ],
+    "down": [
+     "h"
+    ],
+    "shiftUp": [
+     "Y"
+    ],
+    "shiftDown": [
+     "H"
+    ]
+   },
+   "turnAction": "knob",
+   "arg": 0,
+   "panel": true,
+   "help": "knob: parameter shown on the screen"
+  },
+  {
+   "id": "k2",
+   "group": "screen",
+   "label": "K2",
+   "keys": [],
+   "turn": {
+    "up": [
+     "u"
+    ],
+    "down": [
+     "j"
+    ],
+    "shiftUp": [
+     "U"
+    ],
+    "shiftDown": [
+     "J"
+    ]
+   },
+   "turnAction": "knob",
+   "arg": 1,
+   "panel": true,
+   "help": "knob: parameter shown on the screen"
+  },
+  {
+   "id": "k3",
+   "group": "screen",
+   "label": "K3",
+   "keys": [],
+   "turn": {
+    "up": [
+     "i"
+    ],
+    "down": [
+     "k"
+    ],
+    "shiftUp": [
+     "I"
+    ],
+    "shiftDown": [
+     "K"
+    ]
+   },
+   "turnAction": "knob",
+   "arg": 2,
+   "panel": true,
+   "help": "knob: parameter shown on the screen"
+  },
+  {
+   "id": "fader",
+   "group": "screen",
+   "label": "FADER",
+   "keys": [],
+   "turn": {
+    "up": [
+     "o"
+    ],
+    "down": [
+     "l"
+    ]
+   },
+   "turnAction": "fader",
+   "panel": true,
+   "help": "pad volume (SHIFT+PAD 9 picks)"
+  },
+  {
+   "id": "encoder",
+   "group": "screen",
+   "label": "ENCODER",
+   "keys": [
+    "enter"
+   ],
+   "shiftKeys": [
+    "shift+enter"
+   ],
+   "turn": {
+    "up": [
+     "right"
+    ],
+    "down": [
+     "left"
+    ],
+    "shiftUp": [
+     "shift+right"
+    ],
+    "shiftDown": [
+     "shift+left"
+    ]
+   },
+   "action": "push",
+   "shiftAction": "push",
+   "turnAction": "encoder",
+   "panel": true,
+   "help": "turn / push"
+  },
+  {
+   "id": "mainvolume",
+   "group": "screen",
+   "label": "MAIN VOLUME",
+   "keys": [],
+   "turn": {
+    "up": [
+     "]"
+    ],
+    "down": [
+     "["
+    ]
+   },
+   "turnAction": "mainVolume",
+   "panel": true
+  },
+  {
+   "id": "pad1",
+   "group": "pad",
+   "label": "PAD 1",
+   "shiftLabel": "FULL LEVEL",
+   "short": "FULL LVL",
+   "keys": [
+    "z"
+   ],
+   "shiftKeys": [
+    "Z"
+   ],
+   "action": "pad",
+   "shiftAction": "fullLevel",
+   "arg": 0,
+   "panel": true
+  },
+  {
+   "id": "pad2",
+   "group": "pad",
+   "label": "PAD 2",
+   "shiftLabel": "HALF SEQ",
+   "short": "HALF SEQ",
+   "keys": [
+    "x"
+   ],
+   "shiftKeys": [
+    "X"
+   ],
+   "action": "pad",
+   "shiftAction": "halfSeq",
+   "arg": 1,
+   "panel": true
+  },
+  {
+   "id": "pad3",
+   "group": "pad",
+   "label": "PAD 3",
+   "shiftLabel": "DOUBLE SEQ",
+   "short": "DBL SEQ",
+   "keys": [
+    "c"
+   ],
+   "shiftKeys": [
+    "C"
+   ],
+   "action": "pad",
+   "shiftAction": "doubleSeq",
+   "arg": 2,
+   "panel": true
+  },
+  {
+   "id": "pad4",
+   "group": "pad",
+   "label": "PAD 4",
+   "shiftLabel": "COUNT-IN",
+   "short": "COUNT-IN",
+   "keys": [
+    "v"
+   ],
+   "shiftKeys": [
+    "V"
+   ],
+   "action": "pad",
+   "shiftAction": "countIn",
+   "arg": 3,
+   "panel": true
+  },
+  {
+   "id": "pad5",
+   "group": "pad",
+   "label": "PAD 5",
+   "shiftLabel": "COMPRESSOR",
+   "short": "COMP",
+   "keys": [
+    "a"
+   ],
+   "shiftKeys": [
+    "A"
+   ],
+   "action": "pad",
+   "shiftAction": "compressor",
+   "arg": 4,
+   "panel": true
+  },
+  {
+   "id": "pad6",
+   "group": "pad",
+   "label": "PAD 6",
+   "shiftLabel": "HALF SPEED",
+   "short": "HALF SPD",
+   "keys": [
+    "s"
+   ],
+   "shiftKeys": [
+    "S"
+   ],
+   "action": "pad",
+   "shiftAction": "halfSpeed",
+   "arg": 5,
+   "panel": true
+  },
+  {
+   "id": "pad7",
+   "group": "pad",
+   "label": "PAD 7",
+   "shiftLabel": "DOUBLE SPEED",
+   "short": "DBL SPD",
+   "keys": [
+    "d"
+   ],
+   "shiftKeys": [
+    "D"
+   ],
+   "action": "pad",
+   "shiftAction": "doubleSpeed",
+   "arg": 6,
+   "panel": true
+  },
+  {
+   "id": "pad8",
+   "group": "pad",
+   "label": "PAD 8",
+   "shiftLabel": "MIDI CONFIG",
+   "short": "MIDI CFG",
+   "keys": [
+    "f"
+   ],
+   "shiftKeys": [
+    "F"
+   ],
+   "action": "pad",
+   "shiftAction": "midiConfig",
+   "arg": 7,
+   "panel": true
+  },
+  {
+   "id": "pad9",
+   "group": "pad",
+   "label": "PAD 9",
+   "shiftLabel": "FADER",
+   "short": "FADER",
+   "keys": [
+    "q"
+   ],
+   "shiftKeys": [
+    "Q"
+   ],
+   "action": "pad",
+   "shiftAction": "faderMenu",
+   "arg": 8,
+   "panel": true
+  },
+  {
+   "id": "pad10",
+   "group": "pad",
+   "label": "PAD 10",
+   "shiftLabel": "REC QUANTIZE",
+   "short": "REC QNT",
+   "keys": [
+    "w"
+   ],
+   "shiftKeys": [
+    "W"
+   ],
+   "action": "pad",
+   "shiftAction": "recQuantize",
+   "arg": 9,
+   "panel": true
+  },
+  {
+   "id": "pad11",
+   "group": "pad",
+   "label": "PAD 11",
+   "shiftLabel": "RESAMPLE",
+   "short": "RESAMPLE",
+   "keys": [
+    "e"
+   ],
+   "shiftKeys": [
+    "E"
+   ],
+   "action": "pad",
+   "shiftAction": "resample",
+   "arg": 10,
+   "panel": true
+  },
+  {
+   "id": "pad12",
+   "group": "pad",
+   "label": "PAD 12",
+   "shiftLabel": "SONG",
+   "short": "SONG",
+   "keys": [
+    "r"
+   ],
+   "shiftKeys": [
+    "R"
+   ],
+   "action": "pad",
+   "shiftAction": "song",
+   "arg": 11,
+   "panel": true
+  },
+  {
+   "id": "pad13",
+   "group": "pad",
+   "label": "PAD 13",
+   "shiftLabel": "TRIM SAMPLE",
+   "short": "TRIM",
+   "keys": [
+    "1"
+   ],
+   "shiftKeys": [
+    "!"
+   ],
+   "action": "pad",
+   "shiftAction": "trimSample",
+   "arg": 12,
+   "panel": true
+  },
+  {
+   "id": "pad14",
+   "group": "pad",
+   "label": "PAD 14",
+   "shiftLabel": "TIME CORRECT",
+   "short": "TIME COR",
+   "keys": [
+    "2"
+   ],
+   "shiftKeys": [
+    "@"
+   ],
+   "action": "pad",
+   "shiftAction": "timeCorrect",
+   "arg": 13,
+   "panel": true
+  },
+  {
+   "id": "pad15",
+   "group": "pad",
+   "label": "PAD 15",
+   "shiftLabel": "WARP",
+   "short": "WARP",
+   "keys": [
+    "3"
+   ],
+   "shiftKeys": [
+    "#"
+   ],
+   "action": "pad",
+   "shiftAction": "warp",
+   "arg": 14,
+   "panel": true
+  },
+  {
+   "id": "pad16",
+   "group": "pad",
+   "label": "PAD 16",
+   "shiftLabel": "PROJECT",
+   "short": "PROJECT",
+   "keys": [
+    "4"
+   ],
+   "shiftKeys": [
+    "$"
+   ],
+   "action": "pad",
+   "shiftAction": "project",
+   "arg": 15,
+   "panel": true
+  },
+  {
+   "id": "playstop",
+   "group": "app",
+   "label": "PLAY/STOP",
+   "shiftLabel": "CONTINUE",
+   "keys": [
+    "space"
+   ],
+   "shiftKeys": [
+    "shift+space"
+   ],
+   "action": "playStop",
+   "shiftAction": "continue",
+   "panel": false,
+   "help": "play, or stop when playing"
+  },
+  {
+   "id": "arrows",
+   "group": "app",
+   "label": "↑/↓",
+   "keys": [],
+   "turn": {
+    "up": [
+     "up"
+    ],
+    "down": [
+     "down"
+    ]
+   },
+   "turnAction": "arrows",
+   "panel": false,
+   "help": "up/down a list; on a value, raise/lower it (as +/−)"
+  },
+  {
+   "id": "explain",
+   "group": "app",
+   "label": "EXPLAIN",
+   "keys": [
+    "\\",
+    "ctrl+/"
+   ],
+   "action": "explain",
+   "panel": false,
+   "help": "explain mode: the next control says what it does here instead of doing it"
+  },
+  {
+   "id": "help",
+   "group": "app",
+   "label": "HELP",
+   "keys": [
+    "?"
+   ],
+   "action": "help",
+   "panel": false,
+   "help": "this list"
+  },
+  {
+   "id": "guide",
+   "group": "app",
+   "label": "GUIDE",
+   "keys": [
+    "ctrl+g"
+   ],
+   "action": "guide",
+   "panel": false,
+   "help": "the lessons: pick one, skip or go back a step"
+  },
+  {
+   "id": "back",
+   "group": "app",
+   "label": "BACK",
+   "keys": [
+    "escape"
+   ],
+   "action": "back",
+   "panel": false,
+   "help": "close / disarm / back to SAMPLE"
+  },
+  {
+   "id": "quit",
+   "group": "app",
+   "label": "QUIT",
+   "keys": [
+    "ctrl+c",
+    "ctrl+q"
+   ],
+   "action": "quit",
+   "panel": false,
+   "help": "quit (saves)"
+  },
+  {
+   "id": "save",
+   "group": "app",
+   "label": "SAVE",
+   "keys": [
+    "ctrl+s"
+   ],
+   "action": "save",
+   "panel": false,
+   "help": "save the project now (it also auto-saves)"
+  },
+  {
+   "id": "load",
+   "group": "app",
+   "label": "RELOAD",
+   "keys": [
+    "ctrl+o"
+   ],
+   "action": "load",
+   "panel": false,
+   "help": "reload the project from disk"
+  },
+  {
+   "id": "inputtest",
+   "group": "app",
+   "label": "INPUT TEST",
+   "keys": [
+    "ctrl+t"
+   ],
+   "action": "inputTest",
+   "panel": false,
+   "help": "play a sound and check the input hears it"
+  },
+  {
+   "id": "inputpick",
+   "group": "app",
+   "label": "INPUT",
+   "keys": [
+    "ctrl+d"
+   ],
+   "action": "inputPick",
+   "panel": false,
+   "help": "choose the input device"
+  }
+ ]
+}
