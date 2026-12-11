@@ -1,0 +1,367 @@
+//! Sampling for the app: the input chosen at launch, the capture behind a mutex with its
+//! drain thread, and finished takes stored on their pad.
+#![allow(dead_code, reason = "the API the sample screens call; no screen yet")]
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use mpc_audio::{
+    Capture, CaptureError, CaptureStatus, InputHost, InputSpec, OutputTap, PumpThread, Source,
+    spawn_pump,
+};
+use mpc_core::Kit;
+use mpc_core::project::{self, Project};
+use mpc_core::record::{Finished, MeterReading, RecConfig, RecState, StopReason, Take};
+use mpc_core::take::{pad_name, place_on_kit, store_take, take_wav};
+
+use crate::session::Session;
+
+/// term-mpc's `record.source` value for its own output.
+const RESAMPLE_SOURCE: &str = "resample";
+
+/// `--input list`: one line per input, `[index] name`, the default marked.
+pub fn list_inputs(host: &dyn InputHost) -> Result<String, CaptureError> {
+    let devices = host.devices()?;
+    let default = host.default_device();
+    if devices.is_empty() {
+        return Ok("no input devices\n".into());
+    }
+    let mut out = String::new();
+    for (i, name) in devices.iter().enumerate() {
+        let mark = if Some(name) == default.as_ref() {
+            "  (default)"
+        } else {
+            ""
+        };
+        out.push_str(&format!("[{i}] {name}{mark}\n"));
+    }
+    Ok(out)
+}
+
+/// The input to use: `--input`, else the project's `record.source`, else term-mpc's saved
+/// `inputName`. A saved `inputIndex` is not used: it counts term-mpc's own device listing.
+pub fn chosen_input(flag: Option<&str>, project: &Project) -> (Option<InputSpec>, Source) {
+    if let Some(spec) = flag.and_then(InputSpec::parse) {
+        return (Some(spec), Source::Input);
+    }
+    let source = project
+        .rest
+        .get("record")
+        .and_then(|r| r.get("source"))
+        .and_then(|s| s.as_str())
+        .unwrap_or_default();
+    if source == RESAMPLE_SOURCE {
+        return (None, Source::Resample);
+    }
+    let name = project
+        .app
+        .as_ref()
+        .and_then(|a| a.get("inputName"))
+        .and_then(|v| v.as_str());
+    let saved = Some(source).filter(|s| !s.is_empty()).or(name);
+    (InputSpec::saved(saved, None), Source::Input)
+}
+
+/// Sampling as the UI drives it. The drain thread starts with the first arm, start or
+/// monitor, so an app that never samples runs no extra thread.
+pub struct Sampling {
+    capture: Arc<Mutex<Capture>>,
+    pump: Option<PumpThread>,
+}
+
+impl Sampling {
+    pub fn new(host: Box<dyn InputHost>, config: RecConfig) -> Self {
+        Self {
+            capture: Arc::new(Mutex::new(Capture::new(host, config))),
+            pump: None,
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Capture> {
+        self.capture.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn running(&mut self) -> MutexGuard<'_, Capture> {
+        if self.pump.is_none() {
+            self.pump = Some(spawn_pump(self.capture.clone()));
+        }
+        self.lock()
+    }
+
+    /// For `start_output_tapped`: a fresh tap for the output stream's rate.
+    pub fn tap_maker(&self) -> impl FnMut(u32) -> Option<Box<dyn OutputTap>> + use<> {
+        let capture = self.capture.clone();
+        move |rate| {
+            let mut c = capture.lock().unwrap_or_else(|e| e.into_inner());
+            Some(c.output_tap(rate))
+        }
+    }
+
+    pub fn select(&mut self, spec: &InputSpec) -> Result<String, CaptureError> {
+        self.lock().select(spec)
+    }
+
+    pub fn set_source(&mut self, source: Source) -> Result<(), CaptureError> {
+        self.lock().set_source(source)
+    }
+
+    pub fn set_config(&mut self, config: RecConfig) -> bool {
+        self.lock().set_config(config)
+    }
+
+    pub fn set_target_pad(&mut self, pad: usize) {
+        self.lock().set_target_pad(pad);
+    }
+
+    pub fn arm(&mut self) -> Result<(), CaptureError> {
+        self.running().arm()
+    }
+
+    pub fn start(&mut self) -> Result<(), CaptureError> {
+        self.running().start()
+    }
+
+    pub fn stop(&mut self) -> bool {
+        self.lock().stop()
+    }
+
+    pub fn cancel(&mut self) {
+        self.lock().cancel();
+    }
+
+    pub fn set_monitor(&mut self, on: bool) -> Result<(), CaptureError> {
+        if on {
+            self.running().set_monitor(true)
+        } else {
+            self.lock().set_monitor(false)
+        }
+    }
+
+    pub fn state(&self) -> RecState {
+        self.lock().state()
+    }
+
+    pub fn meter(&mut self) -> MeterReading {
+        self.lock().meter()
+    }
+
+    pub fn status(&self) -> CaptureStatus {
+        self.lock().status()
+    }
+
+    pub fn probe_line(&self) -> String {
+        self.lock().probe_line()
+    }
+
+    /// Stores every finished take on its pad; returns one message per result.
+    pub fn collect(&mut self, session: &mut Session, kit: &mut Kit) -> Vec<String> {
+        let mut out = Vec::new();
+        while let Some((pad, f)) = self.lock().take_finished() {
+            out.push(match f {
+                Finished::Take(t) => store(session, kit, pad, &t, "rec").unwrap_or_else(|e| e),
+                Finished::Nothing { armed: true, .. } => format!(
+                    "nothing recorded on pad {}: the input never crossed the threshold",
+                    pad_name(pad)
+                ),
+                Finished::Nothing { reason, .. } => format!(
+                    "nothing recorded on pad {}: {}",
+                    pad_name(pad),
+                    match reason {
+                        StopReason::DeviceLost => "the input was lost",
+                        _ => "no audio arrived before the stop",
+                    }
+                ),
+            });
+        }
+        out
+    }
+}
+
+/// Puts `take` on `pad`: a WAV in the project's `samples/` and a library entry when the
+/// session has a folder it may write; otherwise on the pad only, for this run.
+pub fn store(
+    session: &mut Session,
+    kit: &mut Kit,
+    pad: usize,
+    take: &Take,
+    prefix: &str,
+) -> Result<String, String> {
+    let name = pad_name(pad);
+    let note = describe(take);
+    let writable = session
+        .dir
+        .clone()
+        .filter(|d| project::lock_holder(d).is_none());
+    match writable {
+        Some(dir) => {
+            let stored = store_take(&dir, &mut session.project, pad, take, prefix)
+                .map_err(|e| format!("take not stored: {e}"))?;
+            place_on_kit(kit, pad, stored.sample, &stored.id);
+            Ok(format!(
+                "recorded → pad {name} · {note} · {} (saved with the project on SAVE)",
+                stored.library_path
+            ))
+        }
+        None => {
+            let (_, sample) = take_wav(take);
+            place_on_kit(kit, pad, sample, &format!("{prefix}-{name}"));
+            Ok(format!(
+                "recorded → pad {name} · {note} · not written (no project folder it may write)"
+            ))
+        }
+    }
+}
+
+fn describe(take: &Take) -> String {
+    let mut s = format!("{:.2}s", take.seconds());
+    if take.dropped_frames > 0 {
+        s.push_str(&format!(" · {} frames lost", take.dropped_frames));
+    }
+    if take.reason == StopReason::DeviceLost {
+        s.push_str(" · input lost");
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mpc_audio::fake::FakeInputs;
+    use mpc_core::record::THRESHOLD_MIN_DB;
+    use std::path::{Path, PathBuf};
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-scratch")
+            .join(format!("app-capture-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn tone_take(frames: usize) -> Take {
+        let l: Vec<f32> = (0..frames)
+            .map(|n| (0.5 * (std::f64::consts::TAU * 1000.0 * n as f64 / 48_000.0).sin()) as f32)
+            .collect();
+        Take {
+            rate: 48_000,
+            r: l.clone(),
+            l,
+            reason: StopReason::Manual,
+            pre_roll: 0,
+            dropped_frames: 0,
+            peak: 0.5,
+        }
+    }
+
+    #[test]
+    fn lists_inputs_with_the_default_marked() {
+        let (host, _) = FakeInputs::new(&["Line In", "USB Mic"], Some("USB Mic"), 48_000, 2);
+        assert_eq!(
+            list_inputs(&host).unwrap(),
+            "[0] Line In\n[1] USB Mic  (default)\n"
+        );
+        let (none, _) = FakeInputs::new(&[], None, 48_000, 2);
+        assert_eq!(list_inputs(&none).unwrap(), "no input devices\n");
+    }
+
+    #[test]
+    fn the_flag_wins_then_record_source_then_the_saved_name() {
+        let mut p = Project::new("t");
+        assert_eq!(chosen_input(None, &p), (None, Source::Input));
+        let mut app = project::Map::new();
+        app.insert("inputName".into(), "USB Mic".into());
+        app.insert("inputIndex".into(), 3.into());
+        p.app = Some(app);
+        assert_eq!(
+            chosen_input(None, &p),
+            (Some(InputSpec::Name("USB Mic".into())), Source::Input)
+        );
+        p.rest.insert(
+            "record".into(),
+            serde_json::json!({ "source": "Interface" }),
+        );
+        assert_eq!(
+            chosen_input(None, &p).0,
+            Some(InputSpec::Name("Interface".into()))
+        );
+        assert_eq!(
+            chosen_input(Some(":2"), &p),
+            (Some(InputSpec::Index(2)), Source::Input)
+        );
+        p.rest
+            .insert("record".into(), serde_json::json!({ "source": "resample" }));
+        assert_eq!(chosen_input(None, &p), (None, Source::Resample));
+    }
+
+    #[test]
+    fn a_take_is_stored_in_a_project_folder_and_kept_in_memory_without_one() {
+        let dir = scratch("store");
+        let (mut s, mut kit) = Session::open(&dir).unwrap();
+        let msg = store(&mut s, &mut kit, 16, &tone_take(4_800), "rec").unwrap();
+        assert!(
+            msg.contains("pad B1") && msg.contains("./samples/rec-B1.wav"),
+            "{msg}"
+        );
+        assert!(dir.join("samples/rec-B1.wav").is_file());
+        assert_eq!(s.project.pads[16].sample.as_deref(), Some("rec-B1"));
+        let idx = kit.pads[16].sample.unwrap();
+        assert_eq!(kit.samples[idx].frames(), 4_410);
+        s.save().unwrap();
+        let (again, kit2) = Session::open(&dir).unwrap();
+        assert!(kit2.missing.is_empty(), "{:?}", kit2.missing);
+        assert_eq!(again.project.pads[16].sample.as_deref(), Some("rec-B1"));
+
+        std::fs::write(dir.join(project::LOCK_FILE), r#"{"pid":7,"host":"h"}"#).unwrap();
+        let (mut locked, mut kit) = Session::open(&dir).unwrap();
+        let msg = store(&mut locked, &mut kit, 0, &tone_take(480), "rec").unwrap();
+        assert!(msg.contains("not written"), "{msg}");
+        assert!(!dir.join("samples/rec-A1.wav").exists());
+        assert!(kit.pads[0].sample.is_some());
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let (mut b, mut kit) = Session::bundled().unwrap();
+        assert!(
+            store(&mut b, &mut kit, 1, &tone_take(480), "rec")
+                .unwrap()
+                .contains("not written")
+        );
+    }
+
+    #[test]
+    fn the_ui_api_records_a_fake_input_onto_a_pad() {
+        let (host, ctl) = FakeInputs::new(&["USB Mic"], None, 48_000, 1);
+        let mut sampling = Sampling::new(
+            Box::new(host),
+            RecConfig {
+                threshold_db: THRESHOLD_MIN_DB,
+                ..RecConfig::default()
+            },
+        );
+        sampling.select(&InputSpec::Index(0)).unwrap();
+        assert_eq!(sampling.state(), RecState::Idle);
+        sampling.set_target_pad(2);
+        sampling.start().unwrap();
+        let x = tone_take(4_800).l;
+        for block in x.chunks(480) {
+            assert!(ctl.feed(block));
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while sampling.status().recorded_frames < 4_800 && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(sampling.meter().peak > 0.49);
+        assert!(sampling.stop());
+        let (mut s, mut kit) = Session::bundled().unwrap();
+        let msgs = sampling.collect(&mut s, &mut kit);
+        assert_eq!(msgs.len(), 1, "{msgs:?}");
+        assert!(
+            msgs[0].contains("pad A3") && msgs[0].contains("0.10s"),
+            "{msgs:?}"
+        );
+        assert_eq!(kit.samples[kit.pads[2].sample.unwrap()].frames(), 4_410);
+        assert!(
+            sampling
+                .probe_line()
+                .starts_with("INPUT   USB Mic 48000 Hz 1ch")
+        );
+    }
+}
