@@ -11,7 +11,7 @@ How mpc-rs measures up to the device as its user guide (v1.3.0) describes it. Th
 - **missing**: not built anywhere.
 - **needs hardware**: impossible without physical hardware the app does not have.
 
-One status per row. When a row has both an engine part and a drawn control, it is engine only and the note mentions the panel.
+One status per row. When a row has both an engine part and a drawn control, it is engine only and the note mentions the panel. A Features row with several functions takes the status of its primary function; the note covers the rest.
 
 ## What was read
 
@@ -19,16 +19,17 @@ One status per row. When a row has both an engine part and a drawn control, it i
 - Branches not yet on main, read at their heads: `chop` `957ede4`, `fx` `9e098dc`, `capture` `1cefc9a`, `midi` `6b1bff3`, `direct-touch` `a466085`, `panel` `f5ebe52`. `song` has no commits past `84371cb`; its work is uncommitted and in progress, and its rows say so.
 - Tests and fixture cases are cited by name from the code. They were not run for this table. Fixture sets: `fixtures/golden` (pad playback), `fixtures/sessions` (sequencer), `fixtures/seqedit.json`, `fixtures/projects`, and on branches `fixtures/golden-chop`, `fixtures/golden-fx`, `fixtures/golden-song`. All are term-mpc renders; they prove parity with term-mpc, not with the device.
 - Nothing was checked on a real device except this: on one Linux touchscreen laptop, pads play with two fingers at once and feel immediate. Latency was not measured. No effect, take or sequence has been checked by ear.
-- The guide text itself was not available while writing this table. Rows and pages come from term-mpc's table, which was checked against the guide. Gaps in that table could only be found from term-mpc's spec and decision notes (see the last two sections).
+- The guide text itself was not available while writing this table. Rows and pages come from term-mpc's table, which was checked against the guide. Gaps in that table could only be found from term-mpc's row notes and README (see the last two sections).
+- The done rows for the sequencer and transport rest on tests; the transport bar has not been tried on a device.
 
 ## Count
 
 | Status | Acceptance rows | Features chapter rows |
 | --- | --- | --- |
-| done | 14 | 4 |
-| engine only | 142 | 22 |
+| done | 12 | 3 |
+| engine only | 143 | 22 |
 | UI only | 7 | 11 |
-| approximated | 19 | 8 |
+| approximated | 20 | 9 |
 | missing | 51 | 6 |
 | needs hardware | 0 | 1 |
 | **total** | **233** | **52** |
@@ -43,7 +44,7 @@ The Features rows are counted here one per table row (term-mpc counts some of th
 | F2 | 2 | USB-C | power, audio/MIDI, files | — | **approximated** | OS audio and MIDI devices, files on disk | audio through cpal, MIDI through midir (branch `midi`); no USB device mode |
 | F3 | 3 | REC GAIN | analogue input level of the rear inputs | — | **missing** | — | no input gain stage, analogue or digital |
 | F4 | 4 | AUDIO IN | line/mic input | — | **engine only** | mpc-audio `input` (branch `capture`) | the computer's inputs, chosen with `--input` |
-| F5 | 5 | AUDIO OUT | output | — | **done** | mpc-audio `output` (main) | the default output device; no output picker; heard on one Linux laptop |
+| F5 | 5 | AUDIO OUT | output | — | **approximated** | mpc-audio `output` (main) | plays through the default output device only; no output picker; heard on one Linux laptop |
 | F6-9 | 6-9 | MIDI IN/OUT, SYNC OUT, PHONES, microSD | — | — | **missing** | MIDI IN: mpc-audio `midi` (branch `midi`) | MIDI IN plays pads (notes only); MIDI OUT and SYNC OUT do not exist; PHONES is the computer's output; folders stand in for the card |
 | F10 | 10 | Display | menus and parameters | — | **UI only** | panel `display` (branch `panel`) | a 48x12 character grid over demo text; no graphics surface |
 | F11-12 | 11-12 | Battery, Charging icons | — | — | **needs hardware** | — | the app has no battery of its own |
@@ -72,7 +73,7 @@ The Features rows are counted here one per table row (term-mpc counts some of th
 | F36 | 36 | 16 LEVELS | 16 Levels | TYPE | **engine only** | mpc-core `levels` (branch `chop`) | P51-P55 |
 | F37 | 37 | SAMPLE RECORD | Sample Record | RECALL | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (branch `capture`) | R1-R15; RECALL missing (R13) |
 | F38 | 38 | SEQ RECORD | Sequence Record | RECALL | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | S17-S22; RECALL is keyboard only (S60) |
-| F39 | 39 | PLAY | play from the start | CONTINUE | **approximated** | mpc-app `transport` (main) | the PLAY button toggles play/stop; play from the start is `p`, CONTINUE is keyboard only (S25) |
+| F39 | 39 | PLAY | play from the start | CONTINUE | **approximated** | mpc-app `transport` (main) | the PLAY button plays from the start when stopped and stops when playing; CONTINUE is keyboard only (S25) |
 | F40 | 40 | STOP | stop; double-press stops all audio | — | **done** | mpc-app `transport` (main) | S23, S24 |
 | FP1 | PAD 1 | — | — | FULL LEVEL | **engine only** | mpc-core `mixer/hits` (branch `chop`) | P56 |
 | FP2/3 | PAD 2 / 3 | — | — | HALF SEQ / DOUBLE SEQ | **missing** | — | S40, S41 |
@@ -118,7 +119,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | P16 | p.27 | Tune: SHIFT+K3 # Beats | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `stretch` | golden `warp_seq_stretch`, `warp_seq_pitch` | — |
 | P17 | p.28 | Play: K1 Polyphony, K2 Mute Group, K3 Offset | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `mono_retrigger`, `mute_group`, `offset` | — |
 | P18 | p.28 | Play: SHIFT+K2 Pad Link | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `pad_link`; test `pad_link_plays_the_linked_pad_once_without_chaining` | — |
-| P19 | p.29 | Filter: K1 Cutoff, K2 Reso, K3 Type (no SHIFT params) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `dsp` | golden `filter_*` (8 cases) | — |
+| P19 | p.29 | Filter: K1 Cutoff, K2 Reso, K3 Type (no SHIFT params) | **engine only** | mpc-core `mixer`, `voice`, `pad` (main), `dsp` | golden `filter_*` (11 cases) | — |
 | P20 | p.30 | Filt Env: K1 Attack, K2 Decay/Release, K3 Depth, SHIFT+K2 Decay From | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `filter_env_from_start`, `filter_env_from_end`, `filter_env_note_on` | — |
 | P21 | p.24 | SHIFT+B1 Loop Lock | **engine only** | mpc-core `mixer`, `voice`, `pad` (main) | golden `loop_lock`, `loop_lock_ignores_loop_point` | — |
 | P22 | p.24 | SHIFT+B2 Normalize | **engine only** | mpc-core `sample_edit::normalize_sample` (branch `chop`) | test `sample_edits_match_bit_for_bit` | — |
@@ -206,7 +207,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | R6 | p.17 | Input meters replace the output meters | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (branch `capture`); panel input meter (branch `panel`) | none | the panel can draw an input meter in place of L/R; nothing feeds it |
 | R7 | p.38 | Tap a pad to record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (branch `capture`) | test `the_ui_api_records_a_fake_input_onto_a_pad` | no screen calls it |
 | R8 | p.38 | Tap the pad again stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (branch `capture`) | as R7 | — |
-| R9 | p.38 | STOP stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (branch `capture`) | test `losing_the_device_ends_the_take_with_what_was_captured` | — |
+| R9 | p.38 | STOP stops; stays in Sample Record | **engine only** | mpc-core `record`, `take`; mpc-audio `capture`, `input`; app `capture` API (branch `capture`) | test `minimum_threshold_records_at_once_and_stop_returns_the_frames` | — |
 | R10 | p.38 | SAMPLE RECORD stops; lands in Sample Mode with the take selected | **missing** | — | none | — |
 | R11 | p.38 | Tapping other pads while recording chops | **missing** | — | none | — |
 | R12 | p.37 | Seq length + playing: starts at the end of the current loop | **missing** | — | none | — |
@@ -224,7 +225,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | --- | --- | --- | --- | --- | --- | --- |
 | S1 | p.40 | SEQ: pads select sequences | **approximated** | mpc-app `transport` (main) | test `tempo_metronome_count_in_and_sequence_select_reach_the_engine` | SEQ −/+ buttons step the sequence; pads always play samples |
 | S2 | p.40 | Lit pad = sequence has events | **missing** | — | none | — |
-| S3 | p.40 | Selecting while playing queues for the end of the current sequence | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `tempo_queue_seq_bpm_locate`; test `tempo_metronome_count_in_and_sequence_select_reach_the_engine` | through SEQ −/+ (see S1) |
+| S3 | p.40 | Selecting while playing queues for the end of the current sequence | **approximated** | mpc-app `transport` (main), mpc-core `seq` (main) | session `tempo_queue_seq_bpm_locate`; test `tempo_metronome_count_in_and_sequence_select_reach_the_engine` | queues correctly, but through SEQ −/+ rather than a sequence pad (S1) |
 | S4 | p.40 | Queued pad blinks | **missing** | — | none | — |
 | S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **missing** | — | none | on main pads always play samples while the transport runs |
 | S6 | p.39 | K1 length 1,2,4…128 (stepped) | **missing** | — | none | bars play as stored; nothing changes the length |
@@ -241,7 +242,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S17 | p.41 | SEQ RECORD arms (pads go to Sample/Seq) | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `rec_armed_overdub`; test `the_whole_app_records_a_take_by_touch_and_saves_it` | REC button; banner shows ARMED |
 | S18 | p.41 | PLAY starts recording | **done** | mpc-app `transport` (main) | tests `the_whole_app_records_a_take_by_touch_and_saves_it`, `a_take_recorded_through_the_engine_saves_reloads_and_undoes` | — |
 | S19 | p.41 | Hits record with velocity | **done** | mpc-core `seq` (main) | test `hits_at_known_frames_record_exact_ticks_at_48k`; session `rec_armed_overdub` | the velocity itself comes from touch height (F28) |
-| S20 | p.22 | Note-On durations record | **done** | mpc-core `seq` (main) | session `off_note_on_durations`, `note_on_held_over_loop` | a finger or mouse holds; needs a Note On pad set in the project |
+| S20 | p.22 | Note-On durations record | **engine only** | mpc-core `seq` (main) | session `off_note_on_durations`, `note_on_held_over_loop` | recording a held length works by touch, mouse and key, but only for a pad a project file sets to Note On; nothing in the app sets it |
 | S21 | p.41 | Reaching the end switches to overdub | **done** | mpc-core `seq` (main) | session `rec_armed_overdub`; test `a_second_take_overdubs_and_undo_removes_only_it` | — |
 | S22 | p.41 | SEQ RECORD again stops recording, keeps playing | **done** | mpc-app `transport` (main), mpc-core `seq` (main) | session `punch_in_out_recall` | — |
 | S23 | p.41 | STOP stops (recording and playback) | **done** | mpc-app `transport` (main) | test `transport_buttons_and_keys_send_commands_and_play_no_pad` | — |
@@ -317,7 +318,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | E6 | p.47 | At most 4 at once; oldest bypassed; re-engages when newer ones are released | **engine only** | as E1 | golden-fx `pad_five_at_once` | — |
 | E7 | p.50 | SHIFT+PAD FX opens Flex Beat | **engine only** | mpc-core `fx::flex_beat` (branch `fx`) | test `flex_beat_matches` | — |
 | E8 | p.50 | Pad 1 Empty (default when Flex Beat is entered) | **engine only** | as E7 | test `flex_beat_matches` | — |
-| E9 | p.50 | Pads 2-16: 15 time effects on the whole sequence | **engine only** | as E7 | golden-fx `flex_*` (18 cases) | the guide names none of the 15; the set is term-mpc's choice |
+| E9 | p.50 | Pads 2-16: 15 time effects on the whole sequence | **engine only** | as E7 | golden-fx `flex_*` (19 cases) | the guide names none of the 15; the set is term-mpc's choice |
 | E10 | p.50 | K1 One Shot / Loop | **engine only** | as E7 | golden-fx `flex_loop_mix_half`, `flex_retrigger` | — |
 | E11 | p.50 | K3 Mix 0-100 % | **engine only** | as E7 | golden-fx `flex_mix_zero`, `flex_loop_mix_half` | — |
 | E12 | p.50 | B3 Quantize | **approximated** | as E7 | golden-fx `flex_quantize_playing` | engine only; quantize is fixed at a 16th, as in term-mpc |
@@ -368,10 +369,12 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 
 Every row term-mpc marks approximated or not possible in a terminal, with what the desktop app should do to match the device. **do it**: build it as described. **decision**: needs the owner's call (questions below). **needs hardware**: cannot be matched in software.
 
+The Device column is reconstructed from term-mpc's row notes, not read from the guide; check it against the guide before building.
+
 | Row | Device (guide) | term-mpc | Desktop app should | Call |
 | --- | --- | --- | --- | --- |
 | F1 | power switch | ctrl+q / ctrl+c quits | quit from the panel, asking before unsaved work is lost | **do it** |
-| F2 | USB-C: power, class-compliant audio/MIDI, file access | none | audio and MIDI through the OS devices; files on disk. Appearing to other apps as an audio or MIDI device is a separate product choice | **decision** |
+| F2 | USB-C: power, audio/MIDI, file access | none | audio and MIDI through the OS devices; files on disk. Appearing to other apps as an audio or MIDI device is a separate product choice | **decision** |
 | F3 | analogue gain for the rear inputs | set the level in the OS | a digital input trim before the threshold and meters; the analogue stage itself is the interface's | **do it** |
 | F4 | Mic, rear line inputs, USB audio in | the Mac's input devices | pick any input device and channel pair in Input Config | **do it** |
 | F5 | one stereo output | the default output | an output device picker; default to the system output | **do it** |
@@ -392,7 +395,7 @@ Every row term-mpc marks approximated or not possible in a terminal, with what t
 | FP16 | project storage on internal memory and the card | projects/ folder | a projects folder and a user sample folder stand in for internal and card | **decision** |
 | FS | a shift icon on pages with SHIFT parameters | ⇧ after the K1-K3 row | draw the icon on the graphical display | **do it** |
 | P3 | hold PAD BANK + pad 1-8 jumps | held only with key releases; else a ~0.5 s window | true hold | **do it** |
-| P8 | Zoom Start / End / Loop each have their own zoom | one shared zoom | three zooms on a graphical waveform | **do it** |
+| P8 | Zoom Start, Zoom End and Zoom Loop knobs (how they interact is not specified) | one shared zoom | a zoom per knob on a graphical waveform | **do it** |
 | P30 | Note On ends on pad release | only where releases are reported | already true on main for touch, mouse and keys | **do it** |
 | P47 | MUTE held engages temporarily | held only with key releases | true hold | **do it** |
 | P57 | SAMPLE held + pad selects without playing | held only with key releases | true hold | **do it** |
@@ -441,51 +444,57 @@ Decisions:
 
 ## Guide behaviours term-mpc's table leaves out
 
-term-mpc marks no row missing. These are left out of its table or folded into one row; they come from term-mpc's spec, its out-of-scope list and its row notes. The guide text was not available to look for more.
+term-mpc marks no row missing. These are left out of its table or folded into one combined row. The guide text was not available to look for more.
 
 - MIDI IN beyond notes (aftertouch, CC, clock), MIDI OUT, SYNC OUT and the CV rows of MIDI Config: one combined row (6-9) and a note on J17. mpc-rs: MIDI note input on the `midi` branch only.
-- USB-C as an audio and MIDI interface for a computer, and file access over USB: one row (2), out of scope in term-mpc.
+- USB-C as an audio and MIDI connection to a computer, and file access over USB: one row (2).
 - Card storage (microSD): one row (6-9) and notes on J14 and PAD 16.
-- Firmware update: in term-mpc's out-of-scope list; no row. For a desktop app this is the app's own update path.
+- Firmware update: no row. For a desktop app this is the app's own update path.
 - Battery and charging: one row (11-12).
-- Device limits (2 GB memory, 20-minute samples): in term-mpc's spec only; no row. mpc-rs caps a take at 30 s.
+- The device's memory and sample-length limits: no row. mpc-rs caps a take at 30 s.
 - Sample import formats: term-mpc decodes wav, mp3, aif/aiff, flac and ogg; mpc-rs reads WAV only. Which formats the guide lists could not be checked.
-- The device's own project file format (import and export): out of scope in term-mpc; no row.
+- The device's own project file format (import and export): no row.
 - Output and input level settings, headphone level and any preferences pages beyond MIDI Config: not assessed (no guide text).
 
 ## Gap list, in build order
 
-Each line names the rows it closes.
+Sections run in order; each line names the rows it closes.
 
-### Wire engine features into the panel
+### 1. Wire engine features into the panel: the base
 
-1. Merge the feature branches and give the panel an engine-backed model in place of the demo; route pads, transport and SAVE through it. (F10 F14 F17-F22 FL FD FS P23-P27 P48 P49)
-2. Pad banks A-H on the grid with PAD BANK and SHIFT+PAD BANK. (P1 P2 F25)
-3. Sample Mode pages: B1-B3 tabs and K1-K3 / SHIFT+K editing every pad parameter live, with the icons from real pad state. (P4-P21 P30-P45 F29 F34 FP15 F13)
-4. MUTE mode and SHIFT+MUTE. (P46 P50 F35)
-5. Sequence Mode screen: Q, time signature, RT Swing, metronome level, SEQ/GBL, Rec Quantize, playhead by encoder, BPM by TAP + encoder. (S8-S11 S13-S16 S29 F30 FP10)
-6. NOTE REPEAT with B1-B3 divisions and triplets. (S35 S37-S39 F24)
-7. Automation recorded from K1-K3 and the fader. (S33)
-8. Time Correct screen. (S44-S51 FP14)
-9. Chop screen, slice editing and Manual marks; NOTE ON toggle. (C1-C23 F33)
-10. 16 Levels, Full Level, Normalize, Trim, ERASE + pad erases the sample, Save Sample. (P22 P51-P56 P58 P60 J16 F36 FP1 FP13)
-11. Sample Record screen over the capture API: source, threshold and indicator, monitor, take on a pad, Resample. (R1 R3-R9 R14 F4 F37)
-12. Pad FX, Flex Beat, Knob FX, FX SELECT and Compressor screens. (E1-E3 E6-E11 E13-E29 F31 F32 FP5)
-13. Song screen and export, once the song work is committed; SHIFT+PAD 11 Resample. (G1-G4 G7-G12 R15 FP11 FP12)
-14. MIDI hits through the same path as pads so they record into sequences; MIDI Config screen. (J17 FP8 F6-9)
+1. Merge the feature branches and give the panel an engine-backed model in place of the demo; route pads, transport and SAVE through it. (FL FD F18 F19 F20 P24-P27 P48 P49)
 
-### Device-vs-terminal upgrades
+### 2. Device-vs-terminal upgrades, before any new screen (the screens are built on these)
 
-1. Graphical display: real waveforms with Start/End/Loop markers and three zooms, greyed muted pads, Mix meters, shift icon. (F10 P8 P23 P28 P29 C7 C8 FS)
-2. Engine output and input peaks to stereo meters; input meters replace output meters while sampling. (F14 R6)
-3. Velocity and pressure from touch force or contact area where reported, position as fallback; pressure drives Pad FX; MIDI velocity and aftertouch. (F28 E4)
-4. True holds for SHIFT, PAD BANK, MUTE, NOTE REPEAT, SAMPLE, SEQ + SAMPLE, TAP + encoder, B1 BPM; COPY completes on SHIFT release. (F17 P3 P47 P57 S5 S12 S36 F23 P59 S61)
-5. Absolute knobs and fader with Pickup / Scaled / Instant and takeover arrows; MIDI CC to K1-K3 and the fader. (F21 F22 P64 P65 J18)
-6. Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S12)
-7. Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the current division. (E5 E12 E13 E19)
-8. Audio I/O: input and output pickers, channel pairs, digital input trim, quit from the panel. (F1 F2 F3 F4 F5 F15-16 R1 R17)
+1. Graphical display in place of the 48x12 character grid: real waveforms with Start/End/Loop markers and a zoom per knob, greyed muted pads, Mix meters, shift icon. (F10 P8 P23 P28 P29 C7 C8 FS)
+2. Pad input that carries velocity and pressure: touch force or contact area where reported, position as fallback; pressure drives Pad FX; MIDI velocity and aftertouch through the same path. (F28 E4)
+3. True holds for SHIFT, PAD BANK, MUTE, NOTE REPEAT, SAMPLE, SEQ + SAMPLE, TAP + encoder, B1 BPM; COPY completes on SHIFT release. (F17 P3 P47 P57 S5 S12 S36 F23 P59 S61)
+4. Absolute knobs and fader with Pickup / Scaled / Instant and takeover arrows; MIDI CC to K1-K3 and the fader. (F21 F22 P64 P65 J18)
+5. Engine output and input peaks to stereo meters; input meters replace output meters while sampling. (F14 R6)
 
-### Missing features
+### 3. Wire engine features into the panel: screens
+
+1. Pad banks A-H on the grid with PAD BANK and SHIFT+PAD BANK. (P1 P2 F25)
+2. Sample Mode pages: B1-B3 tabs and K1-K3 / SHIFT+K editing every pad parameter live, with the icons from real pad state; MAIN VOLUME. (P4-P21 P30-P45 F29 F34 FP15 F13)
+3. MUTE mode and SHIFT+MUTE. (P46 P50 F35)
+4. Sequence Mode screen: Q, time signature, RT Swing, metronome level, SEQ/GBL, Rec Quantize, playhead by encoder, BPM by TAP + encoder. (S8-S11 S13-S16 S29 F30 FP10)
+5. NOTE REPEAT with B1-B3 divisions and triplets. (S35 S37-S39 F24)
+6. Automation recorded from K1-K3 and the fader; Note On set from the panel so held lengths record. (S33 S20)
+7. Time Correct screen. (S44-S51 FP14)
+8. Chop screen, slice editing and Manual marks; NOTE ON toggle. (C1-C23 F33)
+9. 16 Levels, Full Level, Normalize, Trim, ERASE + pad erases the sample, Save Sample. (P22 P51-P56 P58 P60 J16 F36 FP1 FP13)
+10. Sample Record screen over the capture API: source, threshold and indicator, monitor, take on a pad, Resample. (R1 R3-R9 R14 F4 F37)
+11. Pad FX, Flex Beat, Knob FX, FX SELECT and Compressor screens. (E1-E3 E6-E11 E13-E29 F31 F32 FP5)
+12. Song screen and export, once the song work is committed; SHIFT+PAD 11 Resample. (G1-G4 G7-G12 R15 FP11 FP12)
+13. MIDI hits through the same path as pads so they record into sequences; MIDI Config screen. (J17 FP8 F6-9)
+
+### 4. Device-vs-terminal upgrades on the screens
+
+1. Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing). (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12)
+2. Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the current division. (E5 E12 E13 E19)
+3. Audio I/O: input and output pickers, channel pairs, digital input trim, quit from the panel. (F1 F2 F3 F4 F5 F15-16 R1 R17)
+
+### 5. Missing features
 
 1. Sequence length K1 (stepped and any), Half/Double Seq, Half/Double Speed. (S6 S7 S40-S43 FP2/3 FP6/7)
 2. ERASE + pad erases the whole sequence in Sequence Mode; ERASE + control erases automation. (S32 S34)
@@ -502,10 +511,10 @@ Each line names the rows it closes.
 13. MIDI out, MIDI clock in/out. (F6-9)
 14. SAMPLE held + pad selects without playing. (P57)
 
-### Verification on real devices
+### 6. Verification on real devices (alongside every step above)
 
-1. Measure touch-to-sound latency and the granted buffer against the 10 ms target; finger drumming without underruns. (F28 F5)
+1. Measure touch-to-sound latency and the granted buffer (aim: an output buffer under 10 ms); finger drumming without underruns. (F28 F5)
 2. Three or more fingers through the direct touch path on Linux; touchscreens on macOS and Windows; build and run Windows. (F28)
 3. Listening checks: effects tone, time-stretch, metronome, monitoring and takes from a real microphone. (E1-E29 P44 R3-R9)
 4. A MIDI controller: notes, velocity, aftertouch, CC, clock. (F6-9 J17)
-5. Each row marked engine only gets an app-level test once wired. (all engine only rows)
+5. Try the transport bar and sequencer on a device; each row marked engine only gets an app-level test once wired. (all engine only rows)
