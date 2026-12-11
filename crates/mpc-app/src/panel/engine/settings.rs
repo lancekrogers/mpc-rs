@@ -328,6 +328,10 @@ pub struct SettingsScreen;
 pub static SETTINGS: SettingsScreen = SettingsScreen;
 
 impl Screen for SettingsScreen {
+    fn list(&self) -> bool {
+        true
+    }
+
     fn title(&self, m: &EngineModel) -> String {
         if m.ui.settings.picking.is_some() {
             "SETTINGS  AUDIO INPUT".into()

@@ -381,6 +381,10 @@ pub struct FxSelectScreen;
 pub static FX_SELECT: FxSelectScreen = FxSelectScreen;
 
 impl Screen for FxSelectScreen {
+    fn list(&self) -> bool {
+        true
+    }
+
     fn title(&self, m: &EngineModel) -> String {
         let k = &m.session.fx.knob_fx;
         format!("FX SELECT  {}{}", k.kind, if k.on { " (on)" } else { "" })

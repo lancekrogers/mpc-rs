@@ -261,6 +261,9 @@ pub struct PanelView {
     pub status: String,
     /// Short notes drawn on the status line beside the project name (read-only, touch).
     pub badges: Vec<String>,
+    /// The display shows a list: the wheel over the encoder scrolls up on scroll-up (as the
+    /// arrow keys do) instead of turning it clockwise.
+    pub list: bool,
     /// The display drawn as graphics; None draws [`Self::display`] as text.
     pub gfx: Option<super::gfx::Screen>,
 }

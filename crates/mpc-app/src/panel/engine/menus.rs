@@ -105,6 +105,10 @@ pub struct FaderScreen;
 pub static FADER: FaderScreen = FaderScreen;
 
 impl Screen for FaderScreen {
+    fn list(&self) -> bool {
+        true
+    }
+
     fn title(&self, m: &EngineModel) -> String {
         format!("FADER  {}", if m.ui.menus.fader_on { "ON" } else { "OFF" })
     }
@@ -276,6 +280,10 @@ pub struct BrowserScreen;
 pub static BROWSER: BrowserScreen = BrowserScreen;
 
 impl Screen for BrowserScreen {
+    fn list(&self) -> bool {
+        true
+    }
+
     fn title(&self, m: &EngineModel) -> String {
         format!("SAMPLE SELECT  pad {}", m.pad_label(m.sel))
     }

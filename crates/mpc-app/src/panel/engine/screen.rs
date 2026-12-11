@@ -114,6 +114,10 @@ pub struct UiState {
 #[allow(unused_variables)]
 pub trait Screen: Sync {
     fn title(&self, m: &EngineModel) -> String;
+    /// The encoder walks a list here: the wheel then scrolls it like the arrow keys.
+    fn list(&self) -> bool {
+        false
+    }
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
         None
     }

@@ -375,6 +375,39 @@ fn a_touch_on_the_encoder_pushes_it_and_a_drag_turns_it() {
 }
 
 #[test]
+fn the_wheel_scrolls_a_list_like_the_arrows_and_raises_a_value_on_scroll_up() {
+    let l = layout();
+    let wheel_up = Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, 1.0),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    };
+    let up = |list: bool| {
+        let v = PanelView {
+            list,
+            ..PanelView::default()
+        };
+        plain(
+            &mut PanelInput::default(),
+            &[Event::PointerMoved(at(&l, "encoder")), wheel_up.clone()],
+            &l,
+            &v,
+        )
+    };
+    let turn = |steps| {
+        vec![PanelAction::Turn {
+            control: "encoder",
+            steps,
+            shift: false,
+        }]
+    };
+    assert_eq!(up(false), turn(1), "scroll up raises a value");
+    assert_eq!(up(true), turn(-1), "scroll up moves up a list");
+}
+
+#[test]
 fn the_wheel_turns_what_is_under_the_pointer() {
     let l = layout();
     let v = PanelView::default();

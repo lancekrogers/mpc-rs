@@ -233,6 +233,10 @@ pub struct SongScreen;
 pub static SONG: SongScreen = SongScreen;
 
 impl Screen for SongScreen {
+    fn list(&self) -> bool {
+        true
+    }
+
     fn title(&self, m: &EngineModel) -> String {
         format!("SONG  {}", length_text(m))
     }

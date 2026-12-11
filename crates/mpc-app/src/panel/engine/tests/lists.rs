@@ -107,3 +107,17 @@ fn the_settings_input_list_moves_alike() {
         3,
     );
 }
+
+#[test]
+fn the_view_marks_list_screens_for_the_wheel() {
+    let mut r = Rig::bundled();
+    assert!(!r.view().list, "the main screen turns values");
+    r.tap("sampleselect");
+    assert!(r.view().list);
+    r.tap("b1");
+    r.tap("inputpick");
+    assert!(r.view().list);
+    r.tap("b1");
+    r.shift_pad(15);
+    assert!(r.view().list);
+}

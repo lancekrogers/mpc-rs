@@ -168,6 +168,10 @@ pub struct ProjectScreen;
 pub static PROJECT: ProjectScreen = ProjectScreen;
 
 impl Screen for ProjectScreen {
+    fn list(&self) -> bool {
+        true
+    }
+
     fn title(&self, m: &EngineModel) -> String {
         format!(
             "PROJECT  {}{}",

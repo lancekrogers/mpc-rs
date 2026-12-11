@@ -488,6 +488,11 @@ impl PanelInput {
         if !matches!(p.kind, Kind::Dial | Kind::Encoder | Kind::Fader) || self.dead(p.id, view) {
             return;
         }
+        let steps = if p.kind == Kind::Encoder && view.list {
+            -steps
+        } else {
+            steps
+        };
         let mut acc = self.wheel.get(p.id).copied().unwrap_or(0.0) + steps;
         self.emit_steps(p.id, &mut acc, view.shift);
         self.wheel.insert(p.id, acc);
