@@ -8,6 +8,7 @@ mod demo;
 mod display;
 mod draw;
 mod engine;
+pub mod gfx;
 mod input;
 mod keys;
 mod layout;

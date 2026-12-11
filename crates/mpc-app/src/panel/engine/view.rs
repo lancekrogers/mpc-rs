@@ -39,6 +39,7 @@ pub fn build(m: &EngineModel) -> PanelView {
         ),
         status: m.session.message.clone(),
         screen: data,
+        gfx: None,
     }
 }
 

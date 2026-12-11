@@ -248,6 +248,8 @@ pub struct PanelView {
     pub status: String,
     /// What the display shows, as data for a graphical display.
     pub screen: ScreenData,
+    /// The display drawn as graphics; None draws [`Self::display`] as text.
+    pub gfx: Option<super::gfx::Screen>,
 }
 
 impl PanelView {
