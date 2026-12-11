@@ -7,7 +7,9 @@ mod settings;
 #[cfg(test)]
 mod tests;
 
-pub use clock_in::{BPM_HYSTERESIS, ClockFollower, FIT_PULSES, GAP_US, MIN_PULSES, SyncAction};
+pub use clock_in::{
+    BPM_HYSTERESIS, BPM_STEP, ClockFollower, FIT_PULSES, GAP_US, MIN_PULSES, SyncAction,
+};
 pub use clock_out::{BlockTransport, ClockGen};
 pub use settings::{MidiPort, MidiSettings, PadMidiOut, ProgramChange, SyncMode};
 

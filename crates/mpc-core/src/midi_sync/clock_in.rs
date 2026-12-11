@@ -1,6 +1,7 @@
 //! Following an external MIDI clock: Start, Stop, Continue and Song Position become
 //! transport actions, and the tempo is a least-squares fit over the last pulses, so the
-//! jitter of single pulses averages out. Fixed-size state; never allocates.
+//! jitter of single pulses averages out. Start and Continue take effect on the next pulse,
+//! the master's downbeat. Fixed-size state; never allocates.
 
 use super::{PPQ_PER_PULSE, PULSES_PER_QUARTER};
 
@@ -8,8 +9,10 @@ use super::{PPQ_PER_PULSE, PULSES_PER_QUARTER};
 pub const FIT_PULSES: usize = 96;
 /// Pulses needed before a tempo is given (one beat).
 pub const MIN_PULSES: usize = PULSES_PER_QUARTER;
-/// A tempo is sent again only when it moved by more than this.
-pub const BPM_HYSTERESIS: f64 = 0.05;
+/// Tempos are sent rounded to this, which bounds the time-stretch renders a tempo needs.
+pub const BPM_STEP: f64 = 0.1;
+/// A tempo is sent again only when the fit moved this far from the last one sent.
+pub const BPM_HYSTERESIS: f64 = 0.75 * BPM_STEP;
 /// A pause this long between pulses starts the fit afresh.
 pub const GAP_US: u64 = 500_000;
 
@@ -37,6 +40,7 @@ pub struct ClockFollower {
     pulses: u64,
     from_tick: f64,
     song_position: Option<f64>,
+    pending: Option<SyncAction>,
     sysex: bool,
     common: u8,
     data: [u8; 2],
@@ -55,6 +59,7 @@ impl Default for ClockFollower {
             pulses: 0,
             from_tick: 0.0,
             song_position: None,
+            pending: None,
             sysex: false,
             common: 0,
             data: [0; 2],
@@ -115,7 +120,7 @@ impl ClockFollower {
             0xFA => {
                 self.song_position = None;
                 self.begin(0.0);
-                act(SyncAction::Start);
+                self.pending = Some(SyncAction::Start);
             }
             0xFB => {
                 let from = self.song_position.take();
@@ -123,10 +128,11 @@ impl ClockFollower {
                     act(SyncAction::Locate(tick));
                 }
                 self.begin(from.unwrap_or(f64::NAN));
-                act(SyncAction::Continue);
+                self.pending = Some(SyncAction::Continue);
             }
             0xFC => {
                 self.running = false;
+                self.pending = None;
                 act(SyncAction::Stop);
             }
             0xF9..=0xFF => {}
@@ -184,9 +190,18 @@ impl ClockFollower {
                 .sent_bpm
                 .is_none_or(|s| (bpm - s).abs() > BPM_HYSTERESIS)
         {
-            self.sent_bpm = Some(bpm);
-            act(SyncAction::Bpm(bpm));
+            let q = (bpm / BPM_STEP).round() * BPM_STEP;
+            self.sent_bpm = Some(q);
+            act(SyncAction::Bpm(q));
         }
+        if let Some(a) = self.pending.take() {
+            act(a);
+        }
+    }
+
+    /// The tempo last sent.
+    pub fn sent_bpm(&self) -> Option<f64> {
+        self.sent_bpm
     }
 
     /// The master's position relative to the playhead `tick` of a sequence `length` ticks

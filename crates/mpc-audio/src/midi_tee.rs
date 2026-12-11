@@ -57,6 +57,12 @@ impl PadSink for SharedSender {
 /// Where the sync follower's transport goes.
 pub trait TransportSink: Send {
     fn command(&mut self, cmd: Command) -> bool;
+    /// A new tempo from the master (steps of `BPM_STEP`). Pads that stretch to the tempo
+    /// need renders for it first (`Command::Warps`); a sink that can build them overrides
+    /// this, otherwise those pads stay silent at a tempo they were not rendered for.
+    fn tempo(&mut self, bpm: f64) -> bool {
+        self.command(Command::Bpm(bpm))
+    }
     /// Playing (and not counting in), the playhead tick and the sequence length.
     fn position(&self) -> Option<(f64, f64)>;
 }
@@ -162,7 +168,7 @@ impl<T: TransportSink> MidiIn<T> {
                 ..
             } = self;
             follower.feed(time_us, bytes, |a| {
-                transport.command(match a {
+                let cmd = match a {
                     SyncAction::Start => Command::Play { cont: false },
                     SyncAction::Continue => Command::Play { cont: true },
                     SyncAction::Stop => Command::Stop,
@@ -170,8 +176,12 @@ impl<T: TransportSink> MidiIn<T> {
                         tick: Some(tick),
                         delta: None,
                     },
-                    SyncAction::Bpm(bpm) => Command::Bpm(bpm),
-                });
+                    SyncAction::Bpm(bpm) => {
+                        transport.tempo(bpm);
+                        return;
+                    }
+                };
+                transport.command(cmd);
             });
             for _ in bytes.iter().filter(|&&b| b == 0xF8) {
                 self.track_phase();

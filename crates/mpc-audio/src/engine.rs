@@ -356,9 +356,6 @@ impl Engine {
     /// One output channel gets the mono sum; channels past the second get silence.
     /// No allocation, locking or blocking.
     pub fn process(&mut self, out: &mut [f32], channels: usize) {
-        if let Some(c) = &self.clock {
-            c.anchor(self.status.frames(), self.status.rec_offset());
-        }
         self.render_into(out, channels);
         self.end_callback(out.len() / channels.max(1));
     }
@@ -452,6 +449,9 @@ impl Engine {
 
     /// `process` without the per-callback bookkeeping, for callers that split one callback.
     pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
+        if let Some(c) = &mut self.clock {
+            c.begin_callback(self.status.frames(), self.status.rec_offset());
+        }
         let channels = channels.max(1);
         let frames = out.len() / channels;
         let mut done = 0;
@@ -513,6 +513,9 @@ impl Engine {
     }
 
     pub fn end_callback(&mut self, frames: usize) {
+        if let Some(c) = &mut self.clock {
+            c.end_callback();
+        }
         self.publish();
         let s = &self.status;
         s.callbacks.fetch_add(1, Ordering::Relaxed);

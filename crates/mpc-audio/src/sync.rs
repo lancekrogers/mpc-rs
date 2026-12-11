@@ -60,6 +60,11 @@ impl ClockShared {
         self.enabled.load(Ordering::Relaxed)
     }
 
+    /// Times the audio callback has said when its frames are heard.
+    pub fn anchors(&self) -> u64 {
+        self.version.load(Ordering::Relaxed) / 2
+    }
+
     /// Messages lost because the output thread fell behind.
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
@@ -107,6 +112,7 @@ pub struct ClockOut {
     shared: Arc<ClockShared>,
     rate: u32,
     rendered: u64,
+    anchored: bool,
 }
 
 /// The output thread's side.
@@ -126,6 +132,7 @@ pub fn clock_pair(rate: u32) -> (ClockOut, ClockFeed) {
             shared: shared.clone(),
             rate,
             rendered: 0,
+            anchored: false,
         },
         ClockFeed { rx, shared },
     )
@@ -136,10 +143,20 @@ impl ClockOut {
         &self.shared
     }
 
-    /// The callback starts outputting frame `frame`, heard after `latency` frames.
-    pub fn anchor(&self, frame: u64, latency: u32) {
+    /// The device callback starts outputting frame `frame`, heard after `latency` frames.
+    /// Only the first call of a callback counts: later chunks of the same buffer would
+    /// stamp later frames with the same time.
+    pub fn begin_callback(&mut self, frame: u64, latency: u32) {
+        if self.anchored {
+            return;
+        }
+        self.anchored = true;
         let at = Instant::now() + Duration::from_secs_f64(latency as f64 / self.rate as f64);
         self.shared.anchor(frame, at);
+    }
+
+    pub fn end_callback(&mut self) {
+        self.anchored = false;
     }
 
     /// One rendered block of `frames`, with the transport it starts with.

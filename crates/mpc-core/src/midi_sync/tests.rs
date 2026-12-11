@@ -72,8 +72,7 @@ fn the_tempo_of_a_jittery_clock_is_found_and_sent_rarely() {
     let mut rng = Lcg(7);
     let mut out = Vec::new();
     f.feed(0, &[0xFA], |a| out.push(a));
-    assert_eq!(out, vec![SyncAction::Start]);
-    out.clear();
+    assert!(out.is_empty(), "Start waits for the downbeat pulse");
     let t = pulses(
         &mut f,
         123.4,
@@ -83,7 +82,8 @@ fn the_tempo_of_a_jittery_clock_is_found_and_sent_rarely() {
         &mut rng,
         &mut out,
     );
-    assert!(out.is_empty(), "no tempo before a beat");
+    assert_eq!(out, vec![SyncAction::Start], "no tempo before a beat");
+    out.clear();
     let t = pulses(&mut f, 123.4, t, 1, 1_000.0, &mut rng, &mut out);
     let SyncAction::Bpm(first) = out[0] else {
         panic!("{out:?}")
@@ -95,6 +95,12 @@ fn the_tempo_of_a_jittery_clock_is_found_and_sent_rarely() {
     let t = pulses(&mut f, 123.4, t, 2_000, 1_000.0, &mut rng, &mut out);
     let fit = f.bpm().unwrap();
     assert!((fit - 123.4).abs() < 0.05, "four-beat fit: {fit}");
+    assert!(
+        out.iter().all(
+            |a| matches!(a, SyncAction::Bpm(b) if ((b * 10.0).round() - b * 10.0).abs() < 1e-9)
+        ),
+        "tempos in steps of 0.1"
+    );
     let sent = out
         .iter()
         .filter(|a| matches!(a, SyncAction::Bpm(_)))
@@ -121,9 +127,10 @@ fn transport_messages_and_song_position_become_actions() {
     assert_eq!(out, vec![SyncAction::Locate(tick)]);
     out.clear();
     f.feed(20, &[0xFB], |a| out.push(a));
-    assert_eq!(out, vec![SyncAction::Locate(tick), SyncAction::Continue]);
+    assert_eq!(out, vec![SyncAction::Locate(tick)]);
     assert!(f.running());
     f.feed(30, &[0xF8], |a| out.push(a));
+    assert_eq!(out, vec![SyncAction::Locate(tick), SyncAction::Continue]);
     assert_eq!(
         f.master_tick(),
         tick,
@@ -142,6 +149,13 @@ fn transport_messages_and_song_position_become_actions() {
         "continue without a position"
     );
     f.feed(70, &[0xF0, 0xF2, 1, 2, 0xF7], |_| panic!("inside SysEx"));
+    out.clear();
+    f.feed(80, &[0xFA, 0xFC, 0xF8], |a| out.push(a));
+    assert_eq!(
+        out,
+        vec![SyncAction::Stop],
+        "a Start stopped before its pulse never plays"
+    );
 }
 
 #[test]

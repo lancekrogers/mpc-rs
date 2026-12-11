@@ -309,3 +309,27 @@ fn pad_midi_out_modes() {
     assert!(on(PadMidiOut::Always, true) && on(PadMidiOut::Always, false));
     assert!(on(PadMidiOut::Empty, false) && !on(PadMidiOut::Empty, true));
 }
+
+#[test]
+fn a_device_buffer_rendered_in_chunks_is_anchored_once() {
+    let (_ctl, mut engine) = mpc_audio::engine_pair(Player::from_kit(Kit::default(), 48_000));
+    let (clock, feed) = clock_pair(48_000);
+    clock.shared().set_enabled(true);
+    engine.set_clock_out(clock);
+    engine.set_latency(480);
+    let mut scratch = vec![0.0f32; 256 * 2];
+    let mut data = vec![0.0f32; 2048 * 2];
+    let before = Instant::now();
+    mpc_audio::write_converted(&mut engine, &mut scratch, &mut data, 2);
+    assert_eq!(feed.shared.anchors(), 1, "eight chunks, one anchor");
+    let due = feed.shared.due(0).unwrap();
+    let ahead = due.saturating_duration_since(before);
+    assert!(
+        ahead >= Duration::from_millis(10) && ahead < Duration::from_millis(30),
+        "{ahead:?}"
+    );
+    mpc_audio::write_converted(&mut engine, &mut scratch, &mut data, 2);
+    assert_eq!(feed.shared.anchors(), 2);
+    let next = feed.shared.due(2048).unwrap();
+    assert!(next >= due, "the second buffer starts at frame 2048");
+}
