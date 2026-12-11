@@ -69,6 +69,7 @@ pub struct PadApp {
     rects: [Rect; PADS],
     lit_until: [f64; PADS],
     touch: Touch,
+    pub(crate) midi: crate::midi::Midi,
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
     #[cfg(test)]
@@ -102,6 +103,7 @@ impl PadApp {
                 mode: touch::Mode::Window,
                 device: None,
             }),
+            midi: crate::midi::Midi::Off(""),
             #[cfg(test)]
             played: Vec::new(),
             #[cfg(test)]
@@ -149,7 +151,7 @@ impl PadApp {
         let area = ui.max_rect();
         let base = (area.height() / 40.0).clamp(12.0, 22.0);
         let rows = if self.show_probe {
-            PROBE_ROWS + touch::READOUT_ROWS
+            PROBE_ROWS + touch::READOUT_ROWS + 1
         } else {
             1
         };
@@ -235,18 +237,24 @@ impl PadApp {
         for h in &hits {
             self.lit_until[h.pad] = now + FLASH_SECONDS;
         }
+        if let Some(pad) = self.midi.new_hit() {
+            self.lit_until[pad] = now + FLASH_SECONDS;
+        }
         #[cfg(test)]
         self.played.extend(hits);
 
         let painter = ui.painter();
         painter.rect_filled(area, 0.0, BG);
-        let lines = if self.show_probe {
+        let mut lines = if self.show_probe {
             let mut lines = probe_lines(&self.probe, &self.audio, &self.kit_name);
             lines.extend(self.touch.readout(&self.probe));
             lines
         } else {
             vec![status_line(&self.probe, &self.audio, &self.kit_name)]
         };
+        if self.show_probe {
+            lines.push(self.midi.probe_line());
+        }
         let avail = probe_area.width() - 20.0;
         let widest = |size: f32| {
             lines

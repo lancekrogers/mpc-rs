@@ -4,6 +4,7 @@ pub mod chop;
 pub mod dsp;
 pub mod kit;
 pub mod levels;
+pub mod midi;
 pub mod mixer;
 pub mod pad;
 pub mod params;

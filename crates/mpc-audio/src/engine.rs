@@ -5,6 +5,8 @@ use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
 use mpc_core::{Player, WarpSet};
 
+use crate::sender::Sender;
+
 /// Largest block rendered at once; bigger device buffers are rendered in chunks.
 pub const MAX_BLOCK: usize = 2048;
 pub const COMMAND_CAPACITY: usize = 256;
@@ -158,6 +160,9 @@ impl Status {
             bpm: f(&self.bpm),
         }
     }
+    pub(crate) fn note_dropped(&self) {
+        self.dropped_commands.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// The UI side: sends commands without blocking, receives recorded edits.
@@ -166,6 +171,7 @@ pub struct Controller {
     events: rtrb::Consumer<Recorded>,
     trash: rtrb::Consumer<Trash>,
     status: Arc<Status>,
+    aux: Option<rtrb::Producer<Command>>,
 }
 
 impl Controller {
@@ -209,12 +215,18 @@ impl Controller {
     pub fn status(&self) -> &Arc<Status> {
         &self.status
     }
+
+    /// A second sender for another thread (MIDI); there is one, so later calls get None.
+    pub fn take_sender(&mut self) -> Option<Sender> {
+        Some(Sender::new(self.aux.take()?, self.status.clone()))
+    }
 }
 
 /// The audio side: owned by the real-time callback.
 pub struct Engine {
     player: Player,
     rx: rtrb::Consumer<Command>,
+    aux: rtrb::Consumer<Command>,
     events: rtrb::Producer<Recorded>,
     trash: rtrb::Producer<Trash>,
     status: Arc<Status>,
@@ -224,6 +236,7 @@ pub struct Engine {
 
 pub fn engine_pair(player: Player) -> (Controller, Engine) {
     let (tx, rx) = rtrb::RingBuffer::new(COMMAND_CAPACITY);
+    let (aux_tx, aux) = rtrb::RingBuffer::new(COMMAND_CAPACITY);
     let (ev_tx, ev_rx) = rtrb::RingBuffer::new(EVENT_CAPACITY);
     let (trash_tx, trash_rx) = rtrb::RingBuffer::new(TRASH_CAPACITY);
     let status = Arc::new(Status::default());
@@ -232,10 +245,12 @@ pub fn engine_pair(player: Player) -> (Controller, Engine) {
         events: ev_rx,
         trash: trash_rx,
         status: status.clone(),
+        aux: Some(aux_tx),
     };
     let mut engine = Engine {
         player,
         rx,
+        aux,
         events: ev_tx,
         trash: trash_tx,
         status,
@@ -310,7 +325,7 @@ impl Engine {
 
     /// `process` without the per-callback bookkeeping, for callers that split one callback.
     pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
-        while let Ok(cmd) = self.rx.pop() {
+        while let Ok(cmd) = self.rx.pop().or_else(|_| self.aux.pop()) {
             self.apply(cmd);
         }
         let channels = channels.max(1);

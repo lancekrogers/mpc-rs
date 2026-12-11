@@ -3,6 +3,7 @@ mod buttons;
 mod input;
 mod kit;
 mod layout;
+mod midi;
 mod session;
 mod touch;
 mod transport;
@@ -77,13 +78,23 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
-    let args = match parse_args(std::env::args().skip(1)) {
+    let (midi_args, argv) = match midi::split_args(std::env::args().skip(1)) {
+        Ok(x) => x,
+        Err(e) => {
+            eprintln!("{e}\n{USAGE}\n{}", midi::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    if midi_args.port == midi::Port::List {
+        return midi::print_ports();
+    }
+    let args = match parse_args(argv) {
         Ok(a) => a,
         Err(e) => {
             if !e.is_empty() {
                 eprintln!("{e}");
             }
-            eprintln!("{USAGE}");
+            eprintln!("{USAGE}\n{}", midi::USAGE);
             return if e.is_empty() {
                 ExitCode::SUCCESS
             } else {
@@ -106,7 +117,7 @@ fn main() -> ExitCode {
     for (id, why) in &kit.missing {
         eprintln!("sample {id}: {why}");
     }
-    let audio = match start_output(
+    let mut audio = match start_output(
         kit.clone(),
         &session.project,
         &OutputOptions {
@@ -122,7 +133,9 @@ fn main() -> ExitCode {
             Audio::Failed(e.to_string())
         }
     };
-    let app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
+    let midi = midi::Midi::start(&midi_args, &mut audio);
+    let mut app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
+    app.midi = midi;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("mpc-rs")
