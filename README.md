@@ -129,6 +129,17 @@ just test                   # tests; no window, no sound
 just check all              # fmt, clippy, tests
 ```
 
+On Linux, `just install-desktop` builds a release and adds an mpc-rs entry,
+with its icon, to the application menu; arguments after it go into the entry,
+for example `just install-desktop --project ~/beats --fullscreen`. The entry
+runs this checkout's binary. `just uninstall-desktop` removes exactly what it
+wrote. Both use `$XDG_DATA_HOME` (`~/.local/share` when unset).
+
+On macOS the window and Dock show the icon while the app runs. To have it in
+Finder too, `just icns` writes `target/mpc-rs.icns` with the system's
+`iconutil`; use it in an app bundle or paste it onto the binary in Finder's
+Get Info window.
+
 | Flag | What it does |
 | --- | --- |
 | `--project DIR` | open and save a term-mpc project folder (see Your files) |

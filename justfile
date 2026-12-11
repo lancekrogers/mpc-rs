@@ -11,6 +11,7 @@ mod song '.justfiles/song.just'
 
 import '.justfiles/dev.just'
 import '.justfiles/chop.just'
+import '.justfiles/desktop.just'
 
 [private]
 @default:

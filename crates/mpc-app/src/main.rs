@@ -2,6 +2,7 @@ mod app;
 mod buttons;
 mod capture;
 mod expressive;
+mod icon;
 mod input;
 mod kit;
 mod layout;
@@ -235,8 +236,7 @@ fn main() -> ExitCode {
     app.midi = midi;
     app.sampling = Some(sampling);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("mpc-rs")
+        viewport: crate::icon::viewport("mpc-rs")
             .with_inner_size([900.0, 700.0])
             .with_fullscreen(args.fullscreen),
         ..Default::default()

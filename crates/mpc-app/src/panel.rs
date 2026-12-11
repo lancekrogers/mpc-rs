@@ -177,8 +177,7 @@ pub fn run<M: PanelModel + 'static>(
         on_quit,
     };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("mpc-rs")
+        viewport: crate::icon::viewport("mpc-rs")
             .with_inner_size([1280.0, 800.0])
             .with_fullscreen(fullscreen),
         ..Default::default()
