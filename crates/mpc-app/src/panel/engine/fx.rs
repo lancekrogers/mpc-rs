@@ -356,7 +356,7 @@ impl Screen for FlexScreen {
     fn body(&self, m: &EngineModel, out: &mut Vec<Line>) {
         let f = &m.session.fx.flex_beat;
         out.push(Line(vec![Span::new(
-            "pads pick a time effect on the whole mix; pad 1 is Empty",
+            "pads pick a time effect; pad 1 is Empty",
             Tone::Dim,
         )]));
         out.push(Line::default());

@@ -463,6 +463,7 @@ impl PanelModel for EngineModel {
     fn tick(&mut self, now: f64) -> bool {
         self.now = now;
         let exporting = song::poll(self);
+        record::tick(self);
         self.sync_engine();
         self.update_meters();
         self.update_count_in();

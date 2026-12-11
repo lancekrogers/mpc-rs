@@ -283,6 +283,17 @@ fn dials(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, DialLook> {
 
 fn meters(m: &EngineModel) -> Meters {
     let input = super::record::input_level(m);
+    if let Some(level) = input {
+        let r = &m.ui.record;
+        return Meters {
+            left: level,
+            right: level,
+            input,
+            hold_left: r.hold.min(1.0),
+            hold_right: r.hold.min(1.0),
+            clip: r.clipped,
+        };
+    }
     Meters {
         left: m.meter.level.0.min(1.0),
         right: m.meter.level.1.min(1.0),

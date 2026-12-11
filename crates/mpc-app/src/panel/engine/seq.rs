@@ -92,7 +92,7 @@ pub fn pads_play(m: &EngineModel) -> bool {
 fn length_knob(m: &EngineModel, any: bool) -> Knob {
     let bars = m.session.project.sequences[current(m)].bars;
     Knob::new(
-        if any { "LENGTH±1" } else { "LENGTH" },
+        if any { "LENGTH ANY" } else { "LENGTH" },
         bars_text(bars),
         (bars.clamp(1, 128) as f64).log2() / 7.0,
     )
@@ -664,7 +664,7 @@ impl Screen for TcScreen {
         match (k, shift) {
             (0, false) => Some(q_knob(m)),
             (1, any) => Some(Knob::new(
-                if any { "SHIFT±1" } else { "SHIFT" },
+                if any { "SHIFT FINE" } else { "SHIFT" },
                 format!("{sh:+}"),
                 (sh + SHIFT_MAX) as f64 / (2 * SHIFT_MAX) as f64,
             )),

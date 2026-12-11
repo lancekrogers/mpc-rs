@@ -232,26 +232,23 @@ impl Screen for SampleScreen {
                 )]));
             }
         }
-        let pg = page(m);
-        let mut row = Vec::new();
-        for (k, shift) in slots(m) {
-            let Some(prm) = (if shift { pg.shift[k] } else { pg.knobs[k] }) else {
-                continue;
-            };
-            let sel = m.ui.sample.sel == (k, shift);
-            let text = format!(
-                "{}{} {} ",
-                if shift { "^" } else { "" },
-                prm.label(p),
-                prm.display(m, p)
-            );
-            let span = Span::new(text, if sel { Tone::Black } else { Tone::Dim });
-            row.push(if sel { span.on(Tone::Cyan) } else { span });
-        }
         while out.len() < 9 {
             out.push(Line::default());
         }
-        out.push(Line(row));
+        let (k, shift) = m.ui.sample.sel;
+        if let Some(prm) = param(m, k, shift) {
+            out.push(Line(vec![
+                Span::new(
+                    format!(" ENCODER {}K{} ", if shift { "SHIFT+" } else { "" }, k + 1),
+                    Tone::Black,
+                )
+                .on(Tone::Cyan),
+                Span::new(
+                    format!(" {} {}", prm.label(p), prm.display(m, p)),
+                    Tone::Text,
+                ),
+            ]));
+        }
     }
 
     fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
