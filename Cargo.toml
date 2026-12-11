@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["crates/mpc-core", "crates/mpc-audio", "crates/mpc-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+mpc-core = { path = "crates/mpc-core" }
+mpc-audio = { path = "crates/mpc-audio" }
+hound = "3.5"
+serde_json = "1"
+cpal = "0.18"
+rtrb = "0.4"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = { version = "0.38", default-features = false }

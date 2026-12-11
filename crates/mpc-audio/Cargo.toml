@@ -1,0 +1,10 @@
+[package]
+name = "mpc-audio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mpc-core.workspace = true
+cpal.workspace = true
+rtrb.workspace = true

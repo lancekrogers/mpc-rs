@@ -1,0 +1,313 @@
+use std::collections::BTreeMap;
+
+use egui::{Event, PointerButton, Pos2, Rect, TouchPhase};
+use mpc_core::PADS;
+
+use crate::layout::{KEY_VELOCITY, key_pad, pad_at, velocity_at};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Touch,
+    Mouse,
+    Key,
+}
+
+impl Source {
+    pub fn label(self) -> &'static str {
+        match self {
+            Source::Touch => "touch",
+            Source::Mouse => "mouse",
+            Source::Key => "key",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PadHit {
+    pub pad: usize,
+    pub velocity: u8,
+    pub source: Source,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LastPress {
+    pub source: Source,
+    pub touch_id: Option<u64>,
+    pub pos: Option<Pos2>,
+    pub pad: Option<usize>,
+    pub velocity: Option<u8>,
+}
+
+/// Turns raw egui events into pad hits and keeps the touch probe's counters.
+#[derive(Debug, Default)]
+pub struct Probe {
+    active: BTreeMap<u64, Pos2>,
+    pub max_simultaneous: usize,
+    pub touch_starts: u64,
+    pub touch_cancels: u64,
+    pub mouse_presses: u64,
+    pub key_presses: u64,
+    /// Pointer presses ignored because a finger was down (egui also reports the first finger as a mouse).
+    pub pointer_ignored: u64,
+    pub hits: u64,
+    pub last: Option<LastPress>,
+    pub last_touch: Option<LastPress>,
+}
+
+impl Probe {
+    pub fn active_touches(&self) -> usize {
+        self.active.len()
+    }
+
+    pub fn active_positions(&self) -> impl Iterator<Item = (u64, Pos2)> + '_ {
+        self.active.iter().map(|(id, p)| (*id, *p))
+    }
+
+    pub fn handle(&mut self, events: &[Event], rects: &[Rect; PADS]) -> Vec<PadHit> {
+        let mut hits = Vec::new();
+        let mut touched_this_frame = false;
+        for event in events {
+            match event {
+                Event::Touch { id, phase, pos, .. } => {
+                    touched_this_frame = true;
+                    match phase {
+                        TouchPhase::Start => {
+                            self.active.insert(id.0, *pos);
+                            self.touch_starts += 1;
+                            self.max_simultaneous = self.max_simultaneous.max(self.active.len());
+                            let press =
+                                self.press(Source::Touch, Some(id.0), *pos, rects, &mut hits);
+                            self.last_touch = Some(press);
+                        }
+                        TouchPhase::Move => {
+                            if let Some(p) = self.active.get_mut(&id.0) {
+                                *p = *pos;
+                            }
+                        }
+                        TouchPhase::End => {
+                            self.active.remove(&id.0);
+                        }
+                        TouchPhase::Cancel => {
+                            self.active.remove(&id.0);
+                            self.touch_cancels += 1;
+                        }
+                    }
+                }
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    ..
+                } => {
+                    if touched_this_frame || !self.active.is_empty() {
+                        self.pointer_ignored += 1;
+                    } else {
+                        self.mouse_presses += 1;
+                        self.press(Source::Mouse, None, *pos, rects, &mut hits);
+                    }
+                }
+                Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } if !modifiers.command && !modifiers.alt => {
+                    if let Some(pad) = key_pad(*key) {
+                        self.key_presses += 1;
+                        self.record(LastPress {
+                            source: Source::Key,
+                            touch_id: None,
+                            pos: None,
+                            pad: Some(pad),
+                            velocity: Some(KEY_VELOCITY),
+                        });
+                        hits.push(PadHit {
+                            pad,
+                            velocity: KEY_VELOCITY,
+                            source: Source::Key,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.hits += hits.len() as u64;
+        hits
+    }
+
+    fn press(
+        &mut self,
+        source: Source,
+        touch_id: Option<u64>,
+        pos: Pos2,
+        rects: &[Rect; PADS],
+        hits: &mut Vec<PadHit>,
+    ) -> LastPress {
+        let pad = pad_at(rects, pos);
+        let velocity = pad.map(|p| velocity_at(rects[p], pos));
+        if let (Some(pad), Some(velocity)) = (pad, velocity) {
+            hits.push(PadHit {
+                pad,
+                velocity,
+                source,
+            });
+        }
+        let press = LastPress {
+            source,
+            touch_id,
+            pos: Some(pos),
+            pad,
+            velocity,
+        };
+        self.record(press);
+        press
+    }
+
+    fn record(&mut self, press: LastPress) {
+        self.last = Some(press);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::pad_rects;
+    use egui::{Key, Modifiers, TouchDeviceId, TouchId, pos2, vec2};
+
+    fn rects() -> [Rect; PADS] {
+        pad_rects(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0)), 0.0)
+    }
+
+    fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
+        Event::Touch {
+            device_id: TouchDeviceId(1),
+            id: TouchId(id),
+            phase,
+            pos,
+            force: None,
+        }
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn key(key: Key, repeat: bool) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn each_finger_hits_its_own_pad_and_the_emulated_mouse_is_ignored() {
+        let mut p = Probe::default();
+        let a = pos2(50.0, 380.0);
+        let b = pos2(350.0, 20.0);
+        let hits = p.handle(
+            &[
+                touch(7, TouchPhase::Start, a),
+                Event::PointerMoved(a),
+                button(a, true),
+                touch(9, TouchPhase::Start, b),
+            ],
+            &rects(),
+        );
+        assert_eq!(hits.len(), 2);
+        assert_eq!((hits[0].pad, hits[0].source), (0, Source::Touch));
+        assert_eq!((hits[1].pad, hits[1].source), (15, Source::Touch));
+        assert!(hits[1].velocity > 100 && hits[0].velocity < 30);
+        assert_eq!(p.active_touches(), 2);
+        assert_eq!(p.max_simultaneous, 2);
+        assert_eq!(p.pointer_ignored, 1);
+        assert_eq!(p.mouse_presses, 0);
+        let last = p.last_touch.unwrap();
+        assert_eq!((last.touch_id, last.pad), (Some(9), Some(15)));
+
+        let hits = p.handle(
+            &[
+                touch(7, TouchPhase::End, a),
+                button(a, false),
+                touch(9, TouchPhase::Cancel, b),
+            ],
+            &rects(),
+        );
+        assert!(hits.is_empty());
+        assert_eq!(p.active_touches(), 0);
+        assert_eq!(p.touch_cancels, 1);
+        assert_eq!(p.max_simultaneous, 2);
+    }
+
+    #[test]
+    fn a_mouse_click_hits_when_no_finger_is_down() {
+        let mut p = Probe::default();
+        let hits = p.handle(
+            &[
+                button(pos2(150.0, 250.0), true),
+                button(pos2(150.0, 250.0), false),
+            ],
+            &rects(),
+        );
+        assert_eq!(
+            hits,
+            vec![PadHit {
+                pad: 5,
+                velocity: hits[0].velocity,
+                source: Source::Mouse
+            }]
+        );
+        assert_eq!(p.last.unwrap().source, Source::Mouse);
+        assert!(
+            p.handle(&[button(pos2(-10.0, 0.0), true)], &rects())
+                .is_empty()
+        );
+        assert_eq!(p.last.unwrap().pad, None);
+    }
+
+    #[test]
+    fn keys_hit_on_press_and_not_on_repeat() {
+        let mut p = Probe::default();
+        let hits = p.handle(
+            &[
+                key(Key::Z, false),
+                key(Key::Z, true),
+                key(Key::Num4, false),
+                key(Key::P, false),
+            ],
+            &rects(),
+        );
+        assert_eq!(hits.iter().map(|h| h.pad).collect::<Vec<_>>(), vec![0, 15]);
+        assert!(
+            hits.iter()
+                .all(|h| h.velocity == KEY_VELOCITY && h.source == Source::Key)
+        );
+        assert_eq!(p.key_presses, 2);
+    }
+
+    #[test]
+    fn a_tap_that_starts_and_ends_in_one_frame_still_counts_once() {
+        let mut p = Probe::default();
+        let a = pos2(150.0, 150.0);
+        let hits = p.handle(
+            &[
+                touch(1, TouchPhase::Start, a),
+                button(a, true),
+                touch(1, TouchPhase::End, a),
+                button(a, false),
+            ],
+            &rects(),
+        );
+        assert_eq!(hits.len(), 1);
+        assert_eq!(p.active_touches(), 0);
+        assert_eq!(p.max_simultaneous, 1);
+    }
+}
