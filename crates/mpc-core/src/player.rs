@@ -14,6 +14,22 @@ pub struct Player {
     click: Click,
     trig: Triggers,
     frame: u64,
+    notes: Vec<SeqNote>,
+}
+
+/// A note the sequencer played during the last `render`, for Pad MIDI Out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeqNote {
+    /// Frame offset into the last `render` call.
+    pub at: usize,
+    pub pad: u8,
+    /// 0 for a release.
+    pub vel: u8,
+    /// The event's length in frames, 0 when unknown.
+    pub len: f32,
+    pub has_sample: bool,
+    /// The pad plays Note On: its release comes as its own note.
+    pub held: bool,
 }
 
 macro_rules! host {
@@ -36,6 +52,7 @@ impl Player {
             click: Click::new(rate),
             trig: Triggers::default(),
             frame: 0,
+            notes: Vec::with_capacity(crate::seq::MAX_TRIGGERS),
         };
         p.mixer.set_main_volume(project.main_volume);
         p.mixer.set_kit_volume_db(project.kit_volume_db);
@@ -188,7 +205,13 @@ impl Player {
     }
 
     /// Overwrites `l` and `r` (equal length) with the next frames. Never allocates.
+    /// The notes the sequencer played in the last `render`.
+    pub fn seq_notes(&self) -> &[SeqNote] {
+        &self.notes
+    }
+
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
+        self.notes.clear();
         let n = l.len().min(r.len());
         let mut done = 0;
         while done < n {
@@ -227,11 +250,20 @@ impl Player {
                 self.mixer.render_voices(a + pos, a + o);
                 pos = pos.max(o);
                 match t {
-                    Trig::Down { pad, vel, slice } => {
+                    Trig::Down {
+                        pad,
+                        vel,
+                        slice,
+                        len,
+                    } => {
                         self.mixer
                             .play(pad as usize, vel, slice.map(usize::from), true);
+                        note(&mut self.notes, &self.mixer, done + o, pad, vel, len);
                     }
-                    Trig::Up { pad } => self.mixer.release(pad as usize),
+                    Trig::Up { pad } => {
+                        self.mixer.release(pad as usize);
+                        note(&mut self.notes, &self.mixer, done + o, pad, 0, 0.0);
+                    }
                     Trig::Param { pad, param, value } => {
                         self.mixer.set_param(pad as usize, param, value)
                     }
@@ -249,6 +281,20 @@ impl Player {
             self.frame += m as u64;
             done += m;
         }
+    }
+}
+
+fn note(notes: &mut Vec<SeqNote>, mixer: &Mixer, at: usize, pad: u8, vel: u8, len: f32) {
+    if notes.len() < notes.capacity() {
+        let p = mixer.kit.pads.get(pad as usize);
+        notes.push(SeqNote {
+            at,
+            pad,
+            vel,
+            len,
+            has_sample: p.is_some_and(|p| p.sample.is_some()),
+            held: p.is_some_and(|p| p.note_on),
+        });
     }
 }
 

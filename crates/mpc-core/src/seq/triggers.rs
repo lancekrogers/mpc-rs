@@ -9,6 +9,8 @@ pub enum Trig {
         pad: u8,
         vel: u8,
         slice: Option<u8>,
+        /// The event's length in frames, 0 when it has none.
+        len: f32,
     },
     Up {
         pad: u8,
@@ -44,8 +46,16 @@ impl Triggers {
         }
     }
 
-    pub fn down(&mut self, offset: f64, pad: u8, vel: u8, slice: Option<u8>) {
-        self.push(offset, Trig::Down { pad, vel, slice });
+    pub fn down(&mut self, offset: f64, pad: u8, vel: u8, slice: Option<u8>, len: f32) {
+        self.push(
+            offset,
+            Trig::Down {
+                pad,
+                vel,
+                slice,
+                len,
+            },
+        );
     }
 
     pub fn up(&mut self, offset: f64, pad: u8) {

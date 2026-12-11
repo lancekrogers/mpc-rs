@@ -199,7 +199,13 @@ impl Seq {
             if ev.sets.has(self.fresh) {
                 continue;
             }
-            out.down(self.offset(eff, start), ev.pad, ev.vel, ev.slice);
+            out.down(
+                self.offset(eff, start),
+                ev.pad,
+                ev.vel,
+                ev.slice,
+                (ev.dur as f64 / self.tpf) as f32,
+            );
             if host.pads.get(ev.pad as usize).is_some_and(|p| p.note_on) {
                 let off_frame = self.frame_at(eff) + ev.dur as f64 / self.tpf;
                 if off_frame < end {
@@ -293,7 +299,7 @@ impl Seq {
                 {
                     continue;
                 }
-                out.down(self.offset(eff, start), r.pad, r.vel, r.slice);
+                out.down(self.offset(eff, start), r.pad, r.vel, r.slice, 0.0);
                 if self.recording {
                     let note =
                         super::Note::new(g as u32, r.pad, r.vel, crate::timing::PPQ / 4, r.slice);
@@ -315,7 +321,13 @@ impl Seq {
                     break;
                 }
                 if x >= start {
-                    out.down(0f64.max((x - start - 1e-6).ceil()), r.pad, r.vel, r.slice);
+                    out.down(
+                        0f64.max((x - start - 1e-6).ceil()),
+                        r.pad,
+                        r.vel,
+                        r.slice,
+                        0.0,
+                    );
                 }
                 r.next += 1.0;
             }

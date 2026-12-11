@@ -121,3 +121,110 @@ fn a_microphone_is_never_monitored_and_the_speaker_icon_is_crossed_out() {
         "the guide's Mic source is the default input: a microphone"
     );
 }
+
+struct Wire(std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>);
+
+impl mpc_audio::MidiSink for Wire {
+    fn send(&mut self, message: &[u8]) -> Result<(), String> {
+        self.0.lock().unwrap().push(message.to_vec());
+        Ok(())
+    }
+}
+
+/// A rig whose engine stamps clock and sequenced notes for a MIDI output on `wire`.
+fn midi_rig(settings: mpc_core::midi_sync::MidiSettings) -> (Rig, Wire) {
+    let mut r = Rig::bundled();
+    let (out, feed) = mpc_audio::clock_pair(super::tests::RATE);
+    let shared = out.shared().clone();
+    r.m.backend().unwrap().engine_mut().set_clock_out(out);
+    let (mut link, _tx) = crate::midi_link::MidiLink::idle(settings);
+    let wire = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = mpc_audio::MidiOut::spawn(Box::new(Wire(wire.clone())), Some(feed)).unwrap();
+    link.set_out(sink);
+    link.set_clock(shared);
+    r.m.ui.midi_in.map = link.map.clone();
+    r.m.link = Some(link);
+    (r, Wire(wire))
+}
+
+fn wait_for(wire: &Wire, n: usize) -> Vec<Vec<u8>> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while wire.0.lock().unwrap().len() < n && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    wire.0.lock().unwrap().clone()
+}
+
+#[test]
+fn sequenced_notes_go_out_on_pad_midi_out_with_their_note_off() {
+    use mpc_core::midi_sync::{MidiSettings, PadMidiOut};
+    let settings = MidiSettings {
+        pad_out: PadMidiOut::Always,
+        out_channel: 2,
+        ..MidiSettings::default()
+    };
+    let (mut r, wire) = midi_rig(settings);
+    let ppq = mpc_core::timing::PPQ;
+    let seq = &mut r.m.session.project.sequences[0];
+    seq.events
+        .push(mpc_core::project::NoteEvent::new(0, 3, 90, ppq / 4));
+    seq.events
+        .push(mpc_core::project::NoteEvent::new(ppq, 5, 70, ppq / 4));
+    r.m.sequence_changed(0);
+    let map = r.m.link.as_ref().unwrap().map.clone();
+    let note = |pad: u8| map.notes.notes_for(pad).next().unwrap();
+    r.tap("play");
+    r.run(0.7);
+    r.tap("stop");
+    let got = wait_for(&wire, 4);
+    assert_eq!(
+        got,
+        vec![
+            vec![0x92, note(3), 90],
+            vec![0x82, note(3), 0],
+            vec![0x92, note(5), 70],
+            vec![0x82, note(5), 0],
+        ],
+        "each event with its Note Off after its length, on the MIDI Out Channel"
+    );
+}
+
+#[test]
+fn sequenced_notes_follow_never_and_empty() {
+    use mpc_core::midi_sync::{MidiSettings, PadMidiOut};
+    let empty = MidiSettings {
+        pad_out: PadMidiOut::Empty,
+        ..MidiSettings::default()
+    };
+    let (mut r, wire) = midi_rig(empty);
+    let silent = (0..16).find(|&p| r.m.kit.pads[p].sample.is_none());
+    let with = (0..16).find(|&p| r.m.kit.pads[p].sample.is_some()).unwrap();
+    let seq = &mut r.m.session.project.sequences[0];
+    seq.events
+        .push(mpc_core::project::NoteEvent::new(0, with as u8, 100, 240));
+    if let Some(p) = silent {
+        seq.events
+            .push(mpc_core::project::NoteEvent::new(0, p as u8, 100, 240));
+    }
+    r.m.sequence_changed(0);
+    r.tap("play");
+    r.run(0.3);
+    r.tap("stop");
+    let got = wait_for(&wire, if silent.is_some() { 2 } else { 1 });
+    let ons = got.iter().filter(|m| m[0] & 0xF0 == 0x90).count();
+    assert_eq!(
+        ons,
+        silent.map_or(0, |_| 1),
+        "Empty: only pads without a sample send"
+    );
+
+    let (mut r, wire) = midi_rig(MidiSettings::default());
+    let seq = &mut r.m.session.project.sequences[0];
+    seq.events
+        .push(mpc_core::project::NoteEvent::new(0, 0, 100, 240));
+    r.m.sequence_changed(0);
+    r.tap("play");
+    r.run(0.3);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    assert!(wire.0.lock().unwrap().is_empty(), "Never sends nothing");
+}

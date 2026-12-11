@@ -457,3 +457,36 @@ fn sending_midi_clock_does_not_allocate() {
     assert_eq!(n, 0, "allocations sending clock");
     assert_eq!(feed.shared.dropped(), 0);
 }
+
+#[test]
+fn sending_sequenced_pad_notes_does_not_allocate() {
+    let p = project();
+    let (mut ctl, mut null) = NullBackend::new(Player::new(kit(), &p, 48_000), 2);
+    let (clock, mut feed) = mpc_audio::clock_pair(48_000);
+    clock.shared().set_pad_notes(Some(mpc_audio::PadNotes {
+        channel: 3,
+        mode: mpc_core::midi_sync::PadMidiOut::Always,
+    }));
+    for pad in 0..16 {
+        clock.shared().set_pad_note(pad, Some(36 + pad as u8));
+    }
+    null.engine_mut().set_clock_out(clock);
+    null.engine_mut().set_latency(300);
+    let mut out = vec![0.0f32; 4096 * 2];
+    null.pull_into(&mut out);
+    let mut notes = 0;
+    let n = counted(|| {
+        ctl.send(Command::Play { cont: false });
+        for _ in 0..40 {
+            null.pull_into(&mut out);
+            while let Ok(m) = feed.rx.pop() {
+                notes += usize::from(m.bytes[0] == 0x93);
+            }
+        }
+        ctl.send(Command::Stop);
+        null.pull_into(&mut out);
+    });
+    assert_eq!(n, 0, "allocations sending pad notes");
+    assert!(notes >= 16, "{notes} notes");
+    assert_eq!(feed.shared.dropped(), 0);
+}

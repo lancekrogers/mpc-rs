@@ -10,6 +10,7 @@ mod midi_out;
 mod midi_tee;
 mod null;
 mod output;
+mod pad_notes;
 mod sender;
 mod sync;
 mod take_writer;

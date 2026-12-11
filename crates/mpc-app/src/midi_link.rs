@@ -220,7 +220,19 @@ impl MidiLink {
         }
         if let Some(c) = &self.clock {
             c.set_enabled(settings.sync_out.clock());
+            let sends = settings.pad_out != mpc_core::midi_sync::PadMidiOut::Never;
+            c.set_pad_notes(sends.then(|| self.pad_notes()));
+            for pad in 0..mpc_core::PAD_COUNT {
+                c.set_pad_note(pad, self.map.notes.notes_for(pad as u8).next());
+            }
         }
+    }
+
+    /// The engine's clock, for sequenced pad notes and MIDI clock (tests wire their own).
+    #[cfg(test)]
+    pub fn set_clock(&mut self, clock: Arc<ClockShared>) {
+        self.clock = Some(clock);
+        self.apply(self.settings);
     }
 
     /// The next message from the driver thread, if any.
@@ -235,7 +247,7 @@ impl MidiLink {
             .is_some_and(|mi| lock(mi).report().following)
     }
 
-    /// A pad played on the panel, for Pad MIDI Out (live hits; sequenced notes do not send).
+    /// A pad played on the panel, for Pad MIDI Out (sequenced notes go out from the engine).
     pub fn pad_hit(&self, note: u8, velocity: u8, has_sample: bool) {
         if let Some(out) = &self.out {
             out.pad_hit(self.pad_notes(), note, velocity, has_sample);

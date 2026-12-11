@@ -18,6 +18,8 @@ pub struct ClockMsg {
     pub frame: u64,
     pub len: u8,
     pub bytes: [u8; 3],
+    /// A Note On whose Note Off the output thread sends this many frames later (0: none).
+    pub off_after: u32,
 }
 
 impl ClockMsg {
@@ -36,6 +38,7 @@ pub struct ClockShared {
     nanos: AtomicU64,
     enabled: AtomicBool,
     dropped: AtomicU64,
+    pub(crate) pads: crate::pad_notes::PadOut,
 }
 
 impl ClockShared {
@@ -48,6 +51,7 @@ impl ClockShared {
             nanos: AtomicU64::new(0),
             enabled: AtomicBool::new(false),
             dropped: AtomicU64::new(0),
+            pads: crate::pad_notes::PadOut::default(),
         }
     }
 
@@ -112,6 +116,8 @@ pub struct ClockOut {
     shared: Arc<ClockShared>,
     rate: u32,
     rendered: u64,
+    /// The first frame of the block `block` saw last.
+    pub(crate) base: u64,
     anchored: bool,
 }
 
@@ -132,6 +138,7 @@ pub fn clock_pair(rate: u32) -> (ClockOut, ClockFeed) {
             shared: shared.clone(),
             rate,
             rendered: 0,
+            base: 0,
             anchored: false,
         },
         ClockFeed { rx, shared },
@@ -141,6 +148,16 @@ pub fn clock_pair(rate: u32) -> (ClockOut, ClockFeed) {
 impl ClockOut {
     pub fn shared(&self) -> &Arc<ClockShared> {
         &self.shared
+    }
+
+    pub(crate) fn push(&mut self, msg: ClockMsg) {
+        if self.tx.push(msg).is_err() {
+            self.shared.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn rate(&self) -> u32 {
+        self.rate
     }
 
     /// The device callback starts outputting frame `frame`, heard after `latency` frames.
@@ -162,6 +179,7 @@ impl ClockOut {
     /// One rendered block of `frames`, with the transport it starts with.
     pub fn block(&mut self, state: &SeqState, frames: usize) {
         let base = self.rendered;
+        self.base = base;
         self.rendered += frames as u64;
         if !self.shared.enabled() {
             return;
@@ -185,6 +203,7 @@ impl ClockOut {
                 frame: base + f as u64,
                 len: m.len() as u8,
                 bytes,
+                off_after: 0,
             };
             if tx.push(msg).is_err() {
                 shared.dropped.fetch_add(1, Ordering::Relaxed);

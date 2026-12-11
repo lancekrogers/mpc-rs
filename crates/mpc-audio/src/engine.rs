@@ -471,6 +471,9 @@ impl Engine {
             c.block(&self.player.state(), BLOCK);
         }
         self.player.render(&mut self.l[..], &mut self.r[..]);
+        if let Some(c) = &mut self.clock {
+            c.pad_notes(self.player.seq_notes());
+        }
         if let Some(tap) = &mut self.tap {
             tap.process(&mut self.l[..], &mut self.r[..]);
         }

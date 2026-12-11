@@ -1,5 +1,6 @@
-//! MIDI output on its own thread: clock messages at the time their frame is heard, and pad
-//! notes and MIDI Thru as soon as they come. Nothing here runs on the audio thread.
+//! MIDI output on its own thread: clock messages and sequenced pad notes at the time their
+//! frame is heard (a one-shot's Note Off after its length), live pad notes and MIDI Thru as
+//! soon as they come. Nothing here runs on the audio thread.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use mpc_core::midi_sync::PadMidiOut;
 
-use crate::sync::ClockFeed;
+use crate::sync::{ClockFeed, ClockMsg};
 
 /// Longest wait before the thread looks for pad notes again.
 const IDLE: Duration = Duration::from_millis(1);
@@ -141,13 +142,21 @@ fn run(
         Ok(()) => stats.sent.fetch_add(1, Ordering::Relaxed),
         Err(_) => stats.errors.fetch_add(1, Ordering::Relaxed),
     };
+    let mut queue: Vec<ClockMsg> = Vec::new();
+    let insert = |queue: &mut Vec<ClockMsg>, msg: ClockMsg| {
+        let at = queue.partition_point(|m| m.frame <= msg.frame);
+        queue.insert(at, msg);
+    };
     while !stop.load(Ordering::Relaxed) {
         while let Ok(m) = rx.try_recv() {
             send(&mut sink, &m);
         }
         let mut wait = IDLE;
         if let Some(feed) = &mut clock {
-            while let Ok(msg) = feed.rx.peek().copied() {
+            while let Ok(msg) = feed.rx.pop() {
+                insert(&mut queue, msg);
+            }
+            while let Some(&msg) = queue.first() {
                 let now = Instant::now();
                 let due = feed.shared.due(msg.frame).unwrap_or(now);
                 if due > now {
@@ -156,8 +165,20 @@ fn run(
                 }
                 let late = (now - due).as_micros() as u64;
                 stats.late_us.fetch_max(late, Ordering::Relaxed);
-                let _ = feed.rx.pop();
+                queue.remove(0);
                 send(&mut sink, msg.bytes());
+                if msg.off_after > 0 {
+                    let [status, note, _] = msg.bytes;
+                    insert(
+                        &mut queue,
+                        ClockMsg {
+                            frame: msg.frame + msg.off_after as u64,
+                            len: 3,
+                            bytes: [0x80 | (status & 0x0F), note, 0],
+                            off_after: 0,
+                        },
+                    );
+                }
             }
         }
         std::thread::park_timeout(wait);
