@@ -76,10 +76,10 @@ fn draw_cell(c: &Ctx, r: Rect, cell: &Cell) {
     if cell.state == CellState::Selected {
         c.outline(r, c.m.px * 2.0, ink);
     }
+    let bar_w = c.m.line(2.5);
     let mut inner = r.shrink2(vec2(c.m.pad * 0.4, r.height() * 0.12));
-    let bar_h = c.m.line(2.0);
     if cell.level.is_some() {
-        inner.max.y = inner.max.y.min(r.bottom() - bar_h - c.m.px * 4.0);
+        inner.min.x += bar_w + c.m.px * 2.0;
     }
     if let Some(g) = &cell.glyph {
         if g.len() >= 2 {
@@ -101,10 +101,11 @@ fn draw_cell(c: &Ctx, r: Rect, cell: &Cell) {
         c.label(inner, Align2::CENTER_CENTER, &cell.label, size, fg);
     }
     if let Some(level) = cell.level {
-        let h = bar_h;
-        let br = Rect::from_min_size(
-            pos2(r.left() + c.m.pad * 0.4, r.bottom() - h - c.m.px * 2.0),
-            vec2((r.width() - c.m.pad * 0.8) * level.clamp(0.0, 1.0), h),
+        let track = r.shrink(c.m.px * 3.0);
+        let h = track.height() * level.clamp(0.0, 1.0);
+        let br = Rect::from_min_max(
+            pos2(track.left(), track.bottom() - h),
+            pos2(track.left() + bar_w, track.bottom()),
         );
         c.fill(br, fg);
     }

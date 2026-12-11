@@ -179,7 +179,10 @@ pub fn draw_seq(c: &Ctx, s: &SequenceScreen) {
     count_in(c, sig[2].shrink2(vec2(c.m.pad, 0.0)), s);
     position_box(c, l.position, s);
     common::params(c, l.params, &s.params);
-    if let Some(lr) = l.lanes {
+    if let Some(mut lr) = l.lanes {
+        if s.status.battery.is_some() {
+            lr.min.y += c.m.row * 0.6;
+        }
         lanes(c, lr, s);
     }
 }
@@ -245,10 +248,10 @@ fn count_in(c: &Ctx, r: Rect, s: &SequenceScreen) {
 
 fn position_box(c: &Ctx, r: Rect, s: &SequenceScreen) {
     let (fill, edge) = match s.transport {
-        Transport::Recording => (Color32::from_rgb(70, 10, 12), c.t.red),
-        Transport::Armed | Transport::CountIn { .. } => (Color32::from_rgb(40, 30, 10), c.t.amber),
-        Transport::Playing => (Color32::from_rgb(14, 40, 26), c.t.green),
-        Transport::Stopped => (Color32::from_rgb(26, 26, 30), c.t.line),
+        Transport::Recording => (c.t.transport[3], c.t.red),
+        Transport::Armed | Transport::CountIn { .. } => (c.t.transport[2], c.t.amber),
+        Transport::Playing => (c.t.transport[1], c.t.green),
+        Transport::Stopped => (c.t.transport[0], c.t.line),
     };
     c.p.rect(
         r,
@@ -330,6 +333,9 @@ fn lanes(c: &Ctx, r: Rect, s: &SequenceScreen) {
     let every = ((c.width_of("000", c.m.font * 0.8) / bar_w).ceil() as u32).max(1);
     for b in (0..s.bars).step_by(every as usize) {
         let x = grid.left() + b as f32 * bar_w + c.m.px * 3.0;
+        if x + c.width_of(&(b + 1).to_string(), c.m.font * 0.8) > r.right() {
+            break;
+        }
         c.text(
             pos2(x, r.top()),
             Align2::LEFT_TOP,

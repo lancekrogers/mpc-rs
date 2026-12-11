@@ -60,6 +60,10 @@ pub struct Theme {
     pub shade: Color32,
     pub cell: Color32,
     pub cell_on: Color32,
+    /// Laid over the screen under a popup.
+    pub veil: Color32,
+    /// The position box: stopped, playing, armed or counting in, recording.
+    pub transport: [Color32; 4],
     pub sizes: Sizes,
 }
 
@@ -82,6 +86,13 @@ pub const THEME: Theme = Theme {
     shade: Color32::from_rgba_premultiplied(0, 0, 0, 150),
     cell: rgb(30, 30, 33),
     cell_on: rgb(92, 92, 98),
+    veil: Color32::from_rgba_premultiplied(0, 0, 0, 190),
+    transport: [
+        rgb(26, 26, 30),
+        rgb(14, 40, 26),
+        rgb(40, 30, 10),
+        rgb(70, 10, 12),
+    ],
     sizes: Sizes {
         rows: 11.0,
         cols: 40.0,

@@ -402,7 +402,7 @@ fn knob(c: &Ctx, cell: Rect, k: &Knob, selected: bool, on_band: bool) {
 /// A framed box over the dimmed screen: a small title over a big value.
 pub fn popup(c: &Ctx, p: &Popup) {
     let r = c.m.rect;
-    c.fill(r, Color32::from_black_alpha(190));
+    c.fill(r, c.t.veil);
     let bw = (r.height() * 1.4).min(r.width() * 0.9);
     let bh = r.height() * 0.62;
     let b = Rect::from_center_size(r.center(), vec2(bw, bh));

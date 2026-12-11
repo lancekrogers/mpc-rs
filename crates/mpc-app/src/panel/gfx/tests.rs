@@ -192,6 +192,17 @@ fn meter_and_compressor_maths() {
 }
 
 #[test]
+fn battery_colour_follows_the_charge_bands() {
+    use super::icons::battery_color;
+    assert_eq!(battery_color(1.0), THEME.green);
+    assert_eq!(battery_color(0.30), THEME.green);
+    assert_eq!(battery_color(0.29), THEME.amber);
+    assert_eq!(battery_color(0.15), THEME.amber);
+    assert_eq!(battery_color(0.14), THEME.red);
+    assert_eq!(battery_color(0.0), THEME.red);
+}
+
+#[test]
 fn pads_lie_as_on_the_panel() {
     assert_eq!(cell_at(0), (3, 0));
     assert_eq!(cell_at(3), (3, 3));
@@ -433,21 +444,42 @@ fn without_a_screen_the_text_display_still_draws() {
     );
 }
 
-fn write_crop(canvas: &Canvas, r: Rect, ppp: f32, path: &Path) {
+/// The display's pixels out of a whole-panel canvas: width, height, RGB.
+fn crop(canvas: &Canvas, r: Rect, ppp: f32) -> (usize, usize, Vec<u8>) {
     let x0 = (r.left() * ppp).floor() as usize;
     let y0 = (r.top() * ppp).floor() as usize;
     let x1 = ((r.right() * ppp).ceil() as usize).min(canvas.width);
     let y1 = ((r.bottom() * ppp).ceil() as usize).min(canvas.height);
-    let (w, h) = (x1 - x0, y1 - y0);
+    let data = (y0..y1)
+        .flat_map(|y| (x0..x1).flat_map(move |x| canvas.rgb(x, y)))
+        .collect();
+    (x1 - x0, y1 - y0, data)
+}
+
+fn write_png(path: &Path, w: usize, h: usize, data: &[u8]) {
     let file = std::fs::File::create(path).unwrap();
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
     enc.set_color(png::ColorType::Rgb);
     enc.set_depth(png::BitDepth::Eight);
-    let mut out = enc.write_header().unwrap();
-    let data: Vec<u8> = (y0..y1)
-        .flat_map(|y| (x0..x1).flat_map(move |x| canvas.rgb(x, y)))
-        .collect();
-    out.write_image_data(&data).unwrap();
+    enc.write_header().unwrap().write_image_data(data).unwrap();
+}
+
+/// Images stacked top to bottom with a grey gap, for reviewing several at once.
+fn write_sheet(path: &Path, images: &[(usize, usize, Vec<u8>)]) {
+    let gap = 6;
+    let w = images.iter().map(|i| i.0).max().unwrap_or(0);
+    let h: usize = images.iter().map(|i| i.1 + gap).sum();
+    let mut out = vec![90u8; w * h * 3];
+    let mut top = 0;
+    for (iw, ih, data) in images {
+        for y in 0..*ih {
+            let row = &data[y * iw * 3..(y + 1) * iw * 3];
+            let at = ((top + y) * w) * 3;
+            out[at..at + iw * 3].copy_from_slice(row);
+        }
+        top += ih + gap;
+    }
+    write_png(path, w, h, &out);
 }
 
 /// `MPC_GFX_PNG_DIR=<dir>` writes every demo screen, cropped to the display, at each size.
@@ -461,6 +493,12 @@ fn write_screen_pngs_for_review() {
     std::fs::create_dir_all(dir).unwrap();
     for (size_name, size, ppp) in SIZES {
         let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(size[0], size[1])));
+        let per_sheet = if layout.display.width() * ppp < 500.0 {
+            8
+        } else {
+            4
+        };
+        let (mut sheet, mut sheets) = (Vec::new(), 0);
         for (name, screen) in demo() {
             if only
                 .as_deref()
@@ -469,12 +507,22 @@ fn write_screen_pngs_for_review() {
                 continue;
             }
             let canvas = shot(&screen, size, ppp);
-            write_crop(
-                &canvas,
-                layout.display,
-                ppp,
+            let img = crop(&canvas, layout.display, ppp);
+            write_png(
                 &dir.join(format!("{name}-{size_name}.png")),
+                img.0,
+                img.1,
+                &img.2,
             );
+            sheet.push(img);
+            if sheet.len() == per_sheet {
+                write_sheet(&dir.join(format!("sheet-{size_name}-{sheets}.png")), &sheet);
+                sheet.clear();
+                sheets += 1;
+            }
+        }
+        if !sheet.is_empty() {
+            write_sheet(&dir.join(format!("sheet-{size_name}-{sheets}.png")), &sheet);
         }
     }
 }

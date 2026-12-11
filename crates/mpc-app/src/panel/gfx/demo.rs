@@ -103,6 +103,8 @@ pub fn demo() -> Vec<(&'static str, Screen)> {
     trim.playhead = Some(0.47);
     trim.icons.looped = true;
     trim.icons.note_on = true;
+    trim.status.battery = Some(0.8);
+    trim.status.charging = true;
     trim.params.knobs[2].as_mut().unwrap().lock = Some(false);
     trim.params.knobs[1].as_mut().unwrap().takeover = Takeover::Down;
     out.push(("sample-trim", Screen::Sample(trim)));
@@ -333,7 +335,10 @@ pub fn demo() -> Vec<(&'static str, Screen)> {
         .map(|i| (i * 192, if i % 2 == 0 { 100 } else { 52 }))
         .collect();
     let seq = SequenceScreen {
-        status: status(0.37),
+        status: Status {
+            battery: Some(0.12),
+            ..status(0.37)
+        },
         bpm: 90.0,
         bpm_mode: "SEQ".into(),
         rec_quant: true,

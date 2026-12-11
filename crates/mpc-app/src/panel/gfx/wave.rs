@@ -196,6 +196,9 @@ pub fn draw(c: &Ctx, s: &SampleScreen) {
     let wave_col = if s.muted { c.t.wave_muted } else { c.t.wave };
     let frame_col = wave_col.gamma_multiply(0.5);
     for lane in l.lanes {
+        if s.wave.is_none() {
+            break;
+        }
         c.outline(lane, 0.0, frame_col);
         c.hline(
             lane.left(),
@@ -329,14 +332,15 @@ fn name_row(c: &Ctx, r: Rect, s: &SampleScreen) {
             (Icon::Reverse, s.icons.reverse, c.t.text),
             (Icon::Loop, s.icons.looped, c.t.blue),
         ];
-        let total = box_s * 4.0 + gap * 3.0;
+        let w16 = box_s.max(c.width_of("16", box_s * 0.62) + c.m.px * 4.0);
+        let total = box_s * 3.0 + w16 + gap * 3.0;
         let mut bx = right - total;
         for (icon, on, fill) in boxes {
             let br = Rect::from_min_size(pos2(bx, r.center().y - box_s / 2.0), vec2(box_s, box_s));
             icons::boxed(c.p, br, icon, on.then_some(fill), c.t.dim, c.t.bg, w);
             bx += box_s + gap;
         }
-        let br = Rect::from_min_size(pos2(bx, r.center().y - box_s / 2.0), vec2(box_s, box_s));
+        let br = Rect::from_min_size(pos2(bx, r.center().y - box_s / 2.0), vec2(w16, box_s));
         let fg = if s.icons.levels {
             c.p.rect_filled(br, w, c.t.text);
             c.t.bg

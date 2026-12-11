@@ -2,6 +2,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use super::theme::THEME;
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 
 /// What a list row or a corner shows.
@@ -138,7 +139,7 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, c: Color32, w: f32) {
                     s,
                 ));
             } else {
-                let red = Stroke::new(w, Color32::from_rgb(240, 52, 60));
+                let red = Stroke::new(w, THEME.red);
                 p.line_segment([at(r, 0.62, 0.32), at(r, 0.94, 0.68)], red);
                 p.line_segment([at(r, 0.94, 0.32), at(r, 0.62, 0.68)], red);
             }
@@ -314,11 +315,11 @@ pub fn boxed(
 /// Battery colour by charge: green from 30 %, amber from 15 %, red below.
 pub fn battery_color(level: f32) -> Color32 {
     if level >= 0.30 {
-        Color32::from_rgb(70, 200, 80)
+        THEME.green
     } else if level >= 0.15 {
-        Color32::from_rgb(255, 170, 30)
+        THEME.amber
     } else {
-        Color32::from_rgb(240, 52, 60)
+        THEME.red
     }
 }
 
