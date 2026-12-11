@@ -191,6 +191,27 @@ impl MidiLink {
         self.out = Some(out);
     }
 
+    /// The driver side wired to `sender`, with Thru going to the output set by `set_out`.
+    #[cfg(test)]
+    pub fn listen(&mut self, sender: mpc_audio::Sender, ui: MpscSender<FromMidi>) {
+        let transport = UiTransport {
+            sender: SharedSender::new(sender),
+            ui,
+        };
+        let mut mi = MidiIn::new(self.settings, transport);
+        mi.set_thru(self.out.as_ref().and_then(MidiOut::sender));
+        self.midi_in = Some(Arc::new(Mutex::new(mi)));
+    }
+
+    /// One driver callback's bytes, as the input thread would hand them over.
+    #[cfg(test)]
+    pub fn receive(&self, bytes: &[u8]) {
+        if let Some(mi) = &self.midi_in {
+            let mut keep = Vec::new();
+            lock(mi).receive(0, bytes, &mut keep);
+        }
+    }
+
     /// A row changed in MIDI Config.
     pub fn apply(&mut self, settings: MidiSettings) {
         self.settings = settings;
