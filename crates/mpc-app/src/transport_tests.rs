@@ -70,6 +70,8 @@ impl Rig {
         }
         let (deck, s) = (&mut self.deck, &mut self.s);
         self.c.drain(|r| deck.recorded(r, s));
+        let fresh = self.deck.refresh(&self.s, false);
+        self.send(fresh);
         self.c.collect_trash();
     }
 
@@ -340,5 +342,82 @@ fn tempo_metronome_count_in_and_sequence_select_reach_the_engine() {
         .deck
         .control(Control::Stop, true, r.now, &t, &mut r.s, &r.kit, 0);
     assert!(matches!(cmds[..], [Command::Stop, Command::StopAll]));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_held_key_does_its_control_once() {
+    let mut held = key(Key::T, Modifiers::SHIFT);
+    let first = vec![held.clone(), Event::Text("T".into())];
+    if let Event::Key { repeat, .. } = &mut held {
+        *repeat = true;
+    }
+    let again = vec![
+        held.clone(),
+        Event::Text("T".into()),
+        held,
+        Event::Text("T".into()),
+    ];
+    assert_eq!(key_controls(&first), [(Control::Metronome, true)]);
+    assert!(key_controls(&again).is_empty());
+    let tap = vec![key(Key::T, Modifiers::NONE), Event::Text("t".into())];
+    assert_eq!(key_controls(&tap), [(Control::TapTempo, true)]);
+}
+
+#[test]
+fn tap_tempo_averages_the_taps_and_tempo_stays_in_range() {
+    let (mut r, dir) = Rig::new("tap");
+    for i in 0..4 {
+        r.now = 10.0 + i as f64 * 0.5;
+        let t = r.t();
+        let cmds = r
+            .deck
+            .control(Control::TapTempo, true, r.now, &t, &mut r.s, &r.kit, 0);
+        r.send(cmds);
+    }
+    r.run(256);
+    assert_eq!(r.s.project.bpm, 120.0);
+    r.now = 20.0;
+    let t = r.t();
+    let cmds = r
+        .deck
+        .control(Control::TapTempo, true, r.now, &t, &mut r.s, &r.kit, 0);
+    assert!(cmds.is_empty(), "taps more than 4 s apart start again");
+    let t = r.t();
+    let cmds = r
+        .deck
+        .control(Control::TapTempo, true, 20.3, &t, &mut r.s, &r.kit, 0);
+    r.send(cmds);
+    r.run(256);
+    assert_eq!(r.s.project.bpm, 200.0);
+    assert_eq!(r.t().bpm, 200.0);
+    r.s.project.bpm = 300.0;
+    r.press(Control::TempoUp);
+    assert_eq!(r.s.project.bpm, 300.0);
+    r.s.project.bpm = 30.0;
+    r.press(Control::TempoDown);
+    assert_eq!(r.s.project.bpm, 30.0);
+    assert_eq!(r.nb.engine().status().warp_misses(), 0);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_long_take_keeps_recording_past_the_engines_spare_room() {
+    let (mut r, dir) = Rig::new("long");
+    r.press(Control::Record);
+    r.press(Control::PlayStop);
+    for i in 0..1500 {
+        r.pad(PadAction::Hit {
+            pad: i % 4,
+            velocity: 100,
+        });
+        r.run(40);
+    }
+    r.press(Control::Stop);
+    r.run(256);
+    assert_eq!(r.c.status().not_recorded(), 0);
+    assert_eq!(r.c.status().lost_events(), 0);
+    assert_eq!(r.project_notes().len(), 1500);
+    assert_eq!(r.engine_notes(), r.project_notes());
     std::fs::remove_dir_all(&dir).ok();
 }

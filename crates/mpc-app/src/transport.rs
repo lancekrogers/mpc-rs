@@ -12,9 +12,9 @@ use mpc_core::{Kit, PAD_COUNT, WarpSet};
 use crate::input::PadAction;
 use crate::session::Session;
 
-pub const ARMED: &str = "● armed, not recording yet — space starts";
-pub const COUNT_IN: &str = "count-in — recording starts on the next bar";
-pub const RECORDING: &str = "● recording";
+pub const ARMED: &str = "ARMED — not recording yet — space starts";
+pub const COUNT_IN: &str = "COUNT-IN — recording starts on the next bar";
+pub const RECORDING: &str = "RECORDING";
 const NO_AUDIO: &str = "no audio device — playback and recording are off";
 const DOUBLE_STOP: f64 = 0.4;
 
@@ -33,13 +33,14 @@ pub enum Control {
     SeqNext,
     TempoDown,
     TempoUp,
+    TapTempo,
     Metronome,
     CountIn,
     Save,
 }
 
 /// The on-screen row, left to right.
-pub const BAR: [(Control, &str); 13] = [
+pub const BAR: [(Control, &str); 14] = [
     (Control::PlayStop, "PLAY"),
     (Control::Stop, "STOP"),
     (Control::Record, "REC"),
@@ -50,15 +51,26 @@ pub const BAR: [(Control, &str); 13] = [
     (Control::SeqNext, "SEQ +"),
     (Control::TempoDown, "BPM −"),
     (Control::TempoUp, "BPM +"),
+    (Control::TapTempo, "TAP"),
     (Control::Metronome, "METRO"),
     (Control::CountIn, "COUNT"),
     (Control::Save, "SAVE"),
 ];
 
-/// term-mpc's keys for these controls. Erase reports press and release.
+/// term-mpc's keys for these controls. Erase reports press and release. A typed character
+/// that comes with a key's auto-repeat is ignored, so holding a key does one thing once.
 pub fn key_controls(events: &[Event]) -> Vec<(Control, bool)> {
     let mut out = Vec::new();
+    let mut repeating = false;
     for e in events {
+        if let Event::Key {
+            pressed: true,
+            repeat,
+            ..
+        } = e
+        {
+            repeating = *repeat;
+        }
         match e {
             Event::Key {
                 key: Key::Backspace,
@@ -90,11 +102,14 @@ pub fn key_controls(events: &[Event]) -> Vec<(Control, bool)> {
                     Key::S if ctrl => Some(Control::Save),
                     Key::Minus if !ctrl && !modifiers.shift => Some(Control::SeqPrev),
                     Key::Equals if !ctrl && !modifiers.shift => Some(Control::SeqNext),
+                    Key::T if !ctrl && !modifiers.shift && !modifiers.alt => {
+                        Some(Control::TapTempo)
+                    }
                     _ => None,
                 };
                 out.extend(c.map(|c| (c, true)));
             }
-            Event::Text(t) => {
+            Event::Text(t) if !std::mem::take(&mut repeating) => {
                 let c = match t.as_str() {
                     "p" => Some(Control::Play),
                     "P" => Some(Control::Continue),
@@ -125,9 +140,9 @@ pub fn banner(t: Option<&Transport>) -> (&'static str, Color32) {
     } else if t.armed {
         (ARMED, Color32::from_rgb(196, 160, 20))
     } else if t.playing {
-        ("▶ playing", Color32::from_rgb(40, 120, 70))
+        ("PLAYING", Color32::from_rgb(40, 120, 70))
     } else {
-        ("■ stopped", Color32::from_rgb(44, 44, 50))
+        ("STOPPED", Color32::from_rgb(44, 44, 50))
     }
 }
 
@@ -138,7 +153,9 @@ pub fn position(t: &Transport, p: &Project) -> String {
     let tick = t.tick.max(0.0);
     let bar = (tick / tpb).floor();
     let in_bar = tick - bar * tpb;
-    let next = t.queued.map_or(String::new(), |q| format!(" → {}", q + 1));
+    let next = t
+        .queued
+        .map_or(String::new(), |q| format!(" next {}", q + 1));
     format!(
         "SEQ {}{next}  {:.1} BPM  {}.{}.{:03}",
         t.sequence + 1,
@@ -157,8 +174,15 @@ pub struct Deck {
     erase: bool,
     erasing: [bool; PAD_COUNT],
     last_stop: f64,
+    taps: Vec<f64>,
+    /// Edits recorded into each sequence since the engine last got a fresh copy with room.
+    since: std::collections::BTreeMap<usize, usize>,
     pub take_notes: usize,
 }
+
+/// After this many recorded edits a sequence is sent back to the engine with fresh room.
+pub const REFRESH_AFTER: usize = 256;
+const TAP_WINDOW: f64 = 4.0;
 
 impl Default for Deck {
     fn default() -> Self {
@@ -168,6 +192,8 @@ impl Default for Deck {
             erase: false,
             erasing: [false; PAD_COUNT],
             last_stop: f64::NEG_INFINITY,
+            taps: Vec::new(),
+            since: Default::default(),
             take_notes: 0,
         }
     }
@@ -181,7 +207,45 @@ impl Deck {
             self.take_notes += 1;
         }
         self.seen = Some(self.seen.map_or(r.n, |n| n.max(r.n)));
+        *self.since.entry(r.seq).or_default() += 1;
         s.dirty = true;
+    }
+
+    /// Sequences that recorded enough to need fresh room, or all that recorded at all when
+    /// `all` (a take ended). Call after draining the engine's edits.
+    pub fn refresh(&mut self, s: &Session, all: bool) -> Vec<Command> {
+        let due: Vec<usize> = self
+            .since
+            .iter()
+            .filter(|&(_, &n)| n >= REFRESH_AFTER || (all && n > 0))
+            .map(|(&i, _)| i)
+            .collect();
+        due.into_iter()
+            .filter(|&i| i < s.project.sequences.len())
+            .map(|i| {
+                self.since.remove(&i);
+                self.sequence(i, s)
+            })
+            .collect()
+    }
+
+    fn set_bpm(&mut self, bpm: f64, seq: usize, s: &mut Session, kit: &Kit) -> Vec<Command> {
+        let v = ((bpm * 10.0).round() / 10.0).clamp(30.0, 300.0);
+        let seq_mode = s.project.bpm_mode == BpmMode::Seq;
+        if seq_mode {
+            s.project.sequences[seq].bpm = v;
+        } else {
+            s.project.bpm = v;
+        }
+        s.dirty = true;
+        let warps = Command::Warps(Box::new(WarpSet::build(kit, &tempos(&s.project))));
+        let tempo = if seq_mode {
+            self.since.remove(&seq);
+            self.sequence(seq, s)
+        } else {
+            Command::Bpm(v)
+        };
+        vec![warps, tempo]
     }
 
     pub fn erase_held(&self) -> bool {
@@ -264,14 +328,14 @@ impl Deck {
                     s.message = if t.armed && s.project.count_in {
                         COUNT_IN.into()
                     } else {
-                        format!("▶ SEQ {}", seq + 1)
+                        format!("playing SEQ {}", seq + 1)
                     };
                 }
             }
             Control::Continue => {
                 if !t.playing {
                     out.push(Command::Play { cont: true });
-                    s.message = format!("▶ SEQ {} (continue)", seq + 1);
+                    s.message = format!("playing SEQ {} (continue)", seq + 1);
                 }
             }
             Control::Stop => {
@@ -282,13 +346,14 @@ impl Deck {
                     out.push(Command::StopAll);
                 }
                 s.message = if double {
-                    "■ stop — all audio off".into()
+                    "stop — all sound off".into()
                 } else {
-                    "■ stop".into()
+                    "stop".into()
                 };
                 if t.recording || t.count_in || t.armed {
                     s.message = format!("{} · {} notes recorded", s.message, self.take_notes);
                 }
+                out.extend(self.refresh(s, true));
             }
             Control::Record => {
                 if t.recording || t.armed || t.count_in {
@@ -301,6 +366,7 @@ impl Deck {
                     } else {
                         "record disarmed".into()
                     };
+                    out.extend(self.refresh(s, true));
                 } else {
                     self.history.push(&s.project);
                     self.take_notes = 0;
@@ -352,26 +418,30 @@ impl Deck {
             }
             Control::TempoDown | Control::TempoUp => {
                 let d = if c == Control::TempoUp { 1.0 } else { -1.0 };
-                let p = &mut s.project;
-                let seq_mode = p.bpm_mode == BpmMode::Seq;
-                let bpm = if seq_mode {
-                    &mut p.sequences[seq].bpm
+                let p = &s.project;
+                let now_bpm = if p.bpm_mode == BpmMode::Seq {
+                    p.sequences[seq].bpm
                 } else {
-                    &mut p.bpm
+                    p.bpm
                 };
-                *bpm = (*bpm + d).clamp(1.0, 300.0);
-                let shown = *bpm;
-                s.dirty = true;
-                out.push(Command::Warps(Box::new(WarpSet::build(
-                    kit,
-                    &tempos(&s.project),
-                ))));
-                out.push(if seq_mode {
-                    self.sequence(seq, s)
+                out = self.set_bpm(now_bpm + d, seq, s, kit);
+                s.message = format!("{:.1} BPM", t_bpm(s, seq));
+            }
+            Control::TapTempo => {
+                self.taps.retain(|&x| now - x < TAP_WINDOW);
+                self.taps.push(now);
+                if self.taps.len() < 2 {
+                    s.message = "tap tempo: keep tapping".into();
                 } else {
-                    Command::Bpm(shown)
-                });
-                s.message = format!("{shown:.1} BPM");
+                    let gaps = self.taps.len() - 1;
+                    let avg = (self.taps[gaps] - self.taps[0]) / gaps as f64;
+                    if avg < 0.001 {
+                        s.message = "tap tempo: too fast".into();
+                    } else {
+                        out = self.set_bpm(60.0 / avg, seq, s, kit);
+                        s.message = format!("tap tempo: {:.1} BPM", t_bpm(s, seq));
+                    }
+                }
             }
             Control::Metronome => {
                 let p = &mut s.project;
@@ -441,6 +511,14 @@ impl Deck {
             }
             PadAction::Release { pad } => vec![Command::Release { pad: pad as u8 }],
         }
+    }
+}
+
+fn t_bpm(s: &Session, seq: usize) -> f64 {
+    if s.project.bpm_mode == BpmMode::Seq {
+        s.project.sequences[seq].bpm
+    } else {
+        s.project.bpm
     }
 }
 

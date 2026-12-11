@@ -141,13 +141,16 @@ The transport bar plays and records. Each control also has term-mpc's key:
 | ERASE | hold `backspace` (or the button) and a pad: while playing, the pad's notes go as the playhead passes; armed, all of them |
 | UNDO / REDO | `ctrl+z` or `_` / `ctrl+y` or `+` |
 | SEQ − / + | `-` / `=`; while playing the next sequence starts at the end of this one |
-| BPM − / + | buttons only |
+| BPM − / + | buttons; 30 to 300 BPM |
+| TAP | `t`: tap tempo, the average of the taps in the last 4 s |
 | METRO | `T`: off, on, record only |
 | COUNT | `V` (shift + pad 4, as in term-mpc): count-in, one bar |
 | SAVE | `ctrl+s` |
 
-The banner above the bar shows the state: yellow while armed, orange
-during the count-in, red while recording.
+The banner above the bar shows the state in words and colour: ARMED
+(yellow), COUNT-IN (orange), RECORDING (red), PLAYING, STOPPED. Hits the
+engine could not record are counted on the line under the bar. On a
+narrow screen the bar wraps to two or three rows.
 
 `--kit DIR` takes a folder with a term-mpc `project.json`, or a folder of
 `.wav` files on pads 1 to 16 in name order. It is not saved.
