@@ -181,9 +181,10 @@ pub fn write_converted<T: FromSample<f32>>(
     }
     for out in data.chunks_mut(chunk) {
         let tmp = &mut scratch[..out.len()];
-        engine.process(tmp, channels);
+        engine.render_into(tmp, channels);
         for (o, &s) in out.iter_mut().zip(tmp.iter()) {
             *o = T::from_sample_(s);
         }
     }
+    engine.end_callback(data.len() / channels);
 }

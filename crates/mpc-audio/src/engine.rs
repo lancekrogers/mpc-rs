@@ -114,6 +114,12 @@ impl Engine {
     /// One output channel gets the mono sum; channels past the second get silence.
     /// No allocation, locking or blocking.
     pub fn process(&mut self, out: &mut [f32], channels: usize) {
+        self.render_into(out, channels);
+        self.end_callback(out.len() / channels.max(1));
+    }
+
+    /// `process` without the per-callback bookkeeping, for callers that split one callback.
+    pub fn render_into(&mut self, out: &mut [f32], channels: usize) {
         while let Ok(cmd) = self.rx.pop() {
             match cmd {
                 Command::Hit { pad, velocity } => {
@@ -142,6 +148,9 @@ impl Engine {
             done += n;
         }
         out[frames * channels..].fill(0.0);
+    }
+
+    pub fn end_callback(&mut self, frames: usize) {
         let s = &self.status;
         s.active_voices
             .store(self.mixer.active_voices() as u32, Ordering::Relaxed);

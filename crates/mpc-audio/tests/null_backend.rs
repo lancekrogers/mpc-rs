@@ -98,4 +98,10 @@ fn device_buffers_larger_than_a_block_render_in_chunks() {
     write_converted(&mut engine, &mut scratch, &mut data, 2);
     assert!(data.chunks(2).all(|f| f[0] == 0 && f[1] > 20_000));
     assert_eq!(ctl.status().frames(), 300);
+    assert_eq!(
+        ctl.status().callbacks(),
+        1,
+        "one device callback, however it is chunked"
+    );
+    assert_eq!(ctl.status().last_callback_frames(), 300);
 }

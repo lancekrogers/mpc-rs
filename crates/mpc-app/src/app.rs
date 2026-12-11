@@ -11,6 +11,8 @@ const PAD: Color32 = Color32::from_rgb(58, 58, 64);
 const PAD_LIT: Color32 = Color32::from_rgb(230, 80, 60);
 const TEXT: Color32 = Color32::from_rgb(235, 235, 235);
 const DIM: Color32 = Color32::from_rgb(150, 150, 155);
+const PROBE_ROWS: usize = 8;
+const NOTE_CHARS: usize = 72;
 
 pub enum Audio {
     Running {
@@ -30,6 +32,8 @@ pub struct PadApp {
     lit_until: [f64; PADS],
     #[cfg(test)]
     played: Vec<crate::input::PadHit>,
+    #[cfg(test)]
+    readout_fit: (f32, f32),
 }
 
 impl PadApp {
@@ -45,6 +49,8 @@ impl PadApp {
             lit_until: [0.0; PADS],
             #[cfg(test)]
             played: Vec::new(),
+            #[cfg(test)]
+            readout_fit: (0.0, 0.0),
         }
     }
 
@@ -60,13 +66,9 @@ impl PadApp {
 
     pub fn show(&mut self, ui: &mut Ui) {
         let area = ui.max_rect();
-        let line = (area.height() / 40.0).clamp(12.0, 22.0);
-        let probe_h = if self.show_probe {
-            line * 1.35 * 7.0 + 12.0
-        } else {
-            line * 1.6
-        };
-        let (probe_area, pad_area) = split_probe(area, probe_h);
+        let base = (area.height() / 40.0).clamp(12.0, 22.0);
+        let rows = if self.show_probe { PROBE_ROWS } else { 1 };
+        let (probe_area, pad_area) = split_probe(area, rows as f32 * base * 1.35 + 12.0);
         self.rects = pad_rects(
             pad_area.shrink(8.0),
             (pad_area.width().min(pad_area.height()) / 60.0).max(4.0),
@@ -86,12 +88,29 @@ impl PadApp {
 
         let painter = ui.painter();
         painter.rect_filled(area, 0.0, BG);
-        let font = FontId::monospace(line);
         let lines = if self.show_probe {
             probe_lines(&self.probe, &self.audio, &self.kit_name)
         } else {
             vec![status_line(&self.probe, &self.audio, &self.kit_name)]
         };
+        let avail = probe_area.width() - 20.0;
+        let widest = |size: f32| {
+            lines
+                .iter()
+                .map(|l| {
+                    painter
+                        .layout_no_wrap(l.clone(), FontId::monospace(size), TEXT)
+                        .size()
+                        .x
+                })
+                .fold(0.0f32, f32::max)
+        };
+        let line = (base * (avail / widest(base)).min(1.0)).max(6.0);
+        let font = FontId::monospace(line);
+        #[cfg(test)]
+        {
+            self.readout_fit = (widest(line), avail);
+        }
         for (i, text) in lines.iter().enumerate() {
             let pos = probe_area.min + egui::vec2(10.0, 6.0 + i as f32 * line * 1.35);
             let color = if i == 0 { TEXT } else { DIM };
@@ -165,20 +184,16 @@ fn describe(p: &LastPress) -> String {
     )
 }
 
-fn audio_lines(audio: &Audio) -> [String; 2] {
+fn audio_lines(audio: &Audio) -> [String; 3] {
     match audio {
         Audio::Running { output, controller } => {
             let info = &output.info;
             let s: &Status = controller.status();
             let actual = info.buffer_frames.map_or("?".into(), |b| b.to_string());
-            let fallback = info
-                .fallback
-                .as_deref()
-                .map_or(String::new(), |f| format!("  ({f})"));
             [
                 format!("AUDIO   {} / {}", info.host, info.device),
                 format!(
-                    "STREAM  {} Hz  {} ch {}  buffer {actual} (asked {})  callback {}  voices {}  errors {}{fallback}",
+                    "STREAM  {} Hz {}ch {} buffer {actual} (asked {}) cb {} voices {} err {}",
                     info.sample_rate,
                     info.channels,
                     info.format,
@@ -187,10 +202,19 @@ fn audio_lines(audio: &Audio) -> [String; 2] {
                     s.active_voices(),
                     s.stream_errors()
                 ),
+                note(info.fallback.as_deref().unwrap_or("-")),
             ]
         }
-        Audio::Failed(e) => [format!("AUDIO   off: {e}"), "STREAM  none".into()],
+        Audio::Failed(e) => ["AUDIO   off".into(), "STREAM  none".into(), note(e)],
     }
+}
+
+fn note(text: &str) -> String {
+    let mut s: String = text.chars().take(NOTE_CHARS).collect();
+    if text.chars().count() > NOTE_CHARS {
+        s.push_str("...");
+    }
+    format!("NOTE    {s}")
 }
 
 pub fn probe_lines(probe: &Probe, audio: &Audio, kit: &str) -> Vec<String> {
@@ -208,7 +232,7 @@ pub fn probe_lines(probe: &Probe, audio: &Audio, kit: &str) -> Vec<String> {
         format!("LAST    {last}"),
         format!("TOUCH   {last_touch}"),
         format!(
-            "COUNTS  touch {}  mouse {}  key {}  hits {}  mouse-from-touch ignored {}  cancelled {}",
+            "COUNTS  touch {} mouse {} key {} hits {} touch-as-mouse {} cancel {}",
             probe.touch_starts,
             probe.mouse_presses,
             probe.key_presses,
@@ -315,7 +339,9 @@ mod tests {
             "{}",
             lines[2]
         );
-        assert!(lines[4].contains("off: test"));
+        assert_eq!(lines.len(), PROBE_ROWS);
+        assert_eq!(lines[4], "AUDIO   off");
+        assert_eq!(lines[6], "NOTE    test");
     }
 
     #[test]
@@ -333,5 +359,31 @@ mod tests {
         frame(&ctx, &mut app, events);
         assert!(app.played[0].velocity > 120, "{:?}", app.played);
         assert!(app.played[1].velocity < 8, "{:?}", app.played);
+    }
+
+    #[test]
+    fn the_readout_fits_the_window_with_large_counters_and_a_long_error() {
+        for size in [vec2(900.0, 700.0), vec2(960.0, 600.0), vec2(640.0, 400.0)] {
+            let ctx = egui::Context::default();
+            let long = "x".repeat(300);
+            let mut app = PadApp::new(&crate::kit::bundled().unwrap(), Audio::Failed(long), true);
+            app.probe.touch_starts = 1_234_567;
+            app.probe.mouse_presses = 1_234_567;
+            app.probe.key_presses = 1_234_567;
+            app.probe.hits = 12_345_678;
+            app.probe.pointer_ignored = 1_234_567;
+            app.probe.touch_cancels = 1_234_567;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                ..RawInput::default()
+            };
+            ctx.run_ui(input, |ui| app.show(ui))
+                .drop_without_applying_deltas();
+            let (widest, avail) = app.readout_fit;
+            assert!(
+                widest > 0.0 && widest <= avail + 0.5,
+                "{size:?}: {widest} > {avail}"
+            );
+        }
     }
 }
