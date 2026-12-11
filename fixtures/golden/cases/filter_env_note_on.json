@@ -1,0 +1,34 @@
+{
+ "name": "filter_env_note_on",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "noise": "samples/noise.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "noise",
+   "filterType": "bpf2",
+   "cutoff": 30,
+   "reso": 70,
+   "fenvDepth": 70,
+   "fenvAttack": 45,
+   "fenvDecay": 50,
+   "noteOn": true
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 1800,
+   "pad": 0,
+   "up": true
+  }
+ ]
+}

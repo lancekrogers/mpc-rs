@@ -1,0 +1,25 @@
+{
+ "name": "reverse_window",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "reverse": true,
+   "start": 0.1,
+   "end": 0.7
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

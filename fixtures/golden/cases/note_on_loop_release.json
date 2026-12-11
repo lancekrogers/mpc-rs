@@ -1,0 +1,30 @@
+{
+ "name": "note_on_loop_release",
+ "frames": 6144,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "noteOn": true,
+   "loop": true,
+   "ampDecay": 45
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 4000,
+   "pad": 0,
+   "up": true
+  }
+ ]
+}

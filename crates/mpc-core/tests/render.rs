@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use mpc_core::mixer::{pan_gains, velocity_gain};
-use mpc_core::{Hit, Kit, MAX_VOICES, Mixer, PadParams, Sample, render_offline};
+use mpc_core::params::{pan_gains, velocity_gain};
+use mpc_core::{Event, Kit, MAX_VOICES, Mixer, PadParams, Sample, render_offline};
 
 const SR: u32 = 48_000;
 
@@ -25,8 +25,8 @@ fn pad(sample: usize) -> PadParams {
     }
 }
 
-fn hit(frame: usize, pad: usize, velocity: u8) -> Hit {
-    Hit {
+fn hit(frame: usize, pad: usize, velocity: u8) -> Event {
+    Event::Hit {
         frame,
         pad,
         velocity,
@@ -81,21 +81,24 @@ fn velocity_scales_level_by_the_square_law() {
     };
     assert!(close(level(127), 1.0));
     assert!(close(level(64), (64.0f32 / 127.0).powi(2)));
-    assert!(close(level(64) / level(127), velocity_gain(64)));
+    assert!(close(
+        level(64) / level(127),
+        velocity_gain(64.0, 127.0) as f32
+    ));
     assert!(level(1) < level(32) && level(32) < level(64) && level(64) < level(100));
 }
 
 #[test]
 fn pan_is_equal_power_with_unity_centre() {
     let (l, r) = pan_gains(0.0);
-    assert!(close(l, 1.0) && close(r, 1.0));
+    assert!(close(l as f32, 1.0) && close(r as f32, 1.0));
     let mut p = pad(0);
     p.pan = 50.0;
-    let kit = kit_of(vec![Sample::mono(SR, vec![1.0; 16])], &[(0, p)]);
+    let kit = kit_of(vec![Sample::mono(SR, vec![0.5; 16])], &[(0, p)]);
     let mut m = Mixer::new(kit, SR);
     let (l, r) = render_offline(&mut m, &[hit(0, 0, 127)], 8);
     assert!(l[2].abs() < 1e-6);
-    assert!(close(r[2], std::f32::consts::SQRT_2));
+    assert!(close(r[2], 0.5 * std::f32::consts::SQRT_2));
 }
 
 #[test]
@@ -193,7 +196,7 @@ fn block_size_does_not_change_the_output() {
 #[test]
 fn silent_and_empty_pads() {
     let mut mute = pad(0);
-    mute.volume_db = f32::NEG_INFINITY;
+    mute.volume_db = f64::NEG_INFINITY;
     let kit = kit_of(vec![Sample::mono(SR, vec![1.0; 10])], &[(0, mute)]);
     let mut m = Mixer::new(kit, SR);
     assert!(!m.trigger(3, 127), "empty pad");

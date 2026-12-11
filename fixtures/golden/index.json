@@ -1,0 +1,324 @@
+{
+ "source": {
+  "project": "term-mpc",
+  "commit": "2681c51603aafe6643c7b30e1786fbe12a3865e7"
+ },
+ "sampleRate": 44100,
+ "block": 256,
+ "format": "raw little-endian f32, stereo interleaved",
+ "samples": "synthetic samples in samples/*.f32; kit samples are paths from the repository root",
+ "cases": [
+  {
+   "name": "sine_default",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0
+  },
+  {
+   "name": "velocity_64",
+   "frames": 3584,
+   "peak": 0.126976,
+   "vsDefault": 0.373024
+  },
+  {
+   "name": "vel_sens_64",
+   "frames": 3584,
+   "peak": 0.273027,
+   "vsDefault": 0.226973
+  },
+  {
+   "name": "volume_minus_9db",
+   "frames": 3584,
+   "peak": 0.177407,
+   "vsDefault": 0.322593
+  },
+  {
+   "name": "volume_neg_inf",
+   "frames": 3584,
+   "peak": 0,
+   "vsDefault": 0.5
+  },
+  {
+   "name": "pan_left",
+   "frames": 3584,
+   "peak": 0.707107,
+   "vsDefault": 0.399997
+  },
+  {
+   "name": "pan_right_25",
+   "frames": 3584,
+   "peak": 0.522622,
+   "vsDefault": 0.229402
+  },
+  {
+   "name": "tune_semi_up_7",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.97413
+  },
+  {
+   "name": "tune_semi_down_fine",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.999578
+  },
+  {
+   "name": "start_end_window",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.703936
+  },
+  {
+   "name": "reverse",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.469306
+  },
+  {
+   "name": "reverse_window",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.66734
+  },
+  {
+   "name": "loop_point",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.799995
+  },
+  {
+   "name": "loop_lock",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.872365
+  },
+  {
+   "name": "loop_reverse",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.95887
+  },
+  {
+   "name": "loop_retrigger_stops",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.690621
+  },
+  {
+   "name": "note_on_release",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.499985
+  },
+  {
+   "name": "note_on_loop_release",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.5
+  },
+  {
+   "name": "amp_attack",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.490084
+  },
+  {
+   "name": "amp_decay_from_start",
+   "frames": 3584,
+   "peak": 0.480368,
+   "vsDefault": 0.5
+  },
+  {
+   "name": "amp_decay_from_end",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.499727
+  },
+  {
+   "name": "amp_decay_loop_from_end",
+   "frames": 6144,
+   "peak": 0.5,
+   "vsDefault": 0.5
+  },
+  {
+   "name": "offset",
+   "frames": 4608,
+   "peak": 0.5,
+   "vsDefault": 0.554492
+  },
+  {
+   "name": "offset_slow_bpm",
+   "frames": 4608,
+   "peak": 0.5,
+   "vsDefault": 0.834573
+  },
+  {
+   "name": "filter_classic",
+   "frames": 3584,
+   "peak": 0.997051,
+   "vsDefault": 1.41269
+  },
+  {
+   "name": "filter_lpf2",
+   "frames": 3584,
+   "peak": 0.52386,
+   "vsDefault": 0.942553
+  },
+  {
+   "name": "filter_lpf4",
+   "frames": 3584,
+   "peak": 0.37868,
+   "vsDefault": 0.846021
+  },
+  {
+   "name": "filter_hpf2",
+   "frames": 3584,
+   "peak": 0.955382,
+   "vsDefault": 0.537407
+  },
+  {
+   "name": "filter_hpf4",
+   "frames": 3584,
+   "peak": 0.942525,
+   "vsDefault": 0.601535
+  },
+  {
+   "name": "filter_bpf2",
+   "frames": 3584,
+   "peak": 0.111591,
+   "vsDefault": 0.58001
+  },
+  {
+   "name": "filter_bpf4",
+   "frames": 3584,
+   "peak": 0.0987093,
+   "vsDefault": 0.578764
+  },
+  {
+   "name": "filter_cutoff_low_reso_0",
+   "frames": 3584,
+   "peak": 0.0379356,
+   "vsDefault": 0.532027
+  },
+  {
+   "name": "filter_env_from_start",
+   "frames": 3584,
+   "peak": 0.635243,
+   "vsDefault": 1.00774
+  },
+  {
+   "name": "filter_env_from_end",
+   "frames": 3584,
+   "peak": 0.519468,
+   "vsDefault": 0.867054
+  },
+  {
+   "name": "filter_env_note_on",
+   "frames": 3584,
+   "peak": 0.248014,
+   "vsDefault": 0.605649
+  },
+  {
+   "name": "warp_stretch_150",
+   "frames": 5120,
+   "peak": 0.499999,
+   "vsDefault": 0.499973
+  },
+  {
+   "name": "warp_stretch_60_reverse",
+   "frames": 3584,
+   "peak": 0.499999,
+   "vsDefault": 0.797323
+  },
+  {
+   "name": "warp_pitch_75",
+   "frames": 4608,
+   "peak": 0.5,
+   "vsDefault": 0.975434
+  },
+  {
+   "name": "warp_seq_stretch",
+   "frames": 6144,
+   "peak": 0.499999,
+   "vsDefault": 0.499996
+  },
+  {
+   "name": "warp_seq_pitch",
+   "frames": 3584,
+   "peak": 0.5,
+   "vsDefault": 0.999696
+  },
+  {
+   "name": "poly_overlap",
+   "frames": 3584,
+   "peak": 0.750269,
+   "vsDefault": 0.248899
+  },
+  {
+   "name": "mono_retrigger",
+   "frames": 3584,
+   "peak": 0.654242,
+   "vsDefault": 0.748073
+  },
+  {
+   "name": "mute_group",
+   "frames": 3584,
+   "peak": 0.891,
+   "vsDefault": 0.44911
+  },
+  {
+   "name": "pad_link",
+   "frames": 3584,
+   "peak": 0.385321,
+   "vsDefault": 0.267645
+  },
+  {
+   "name": "pad_mute",
+   "frames": 3584,
+   "peak": 0.250405,
+   "vsDefault": 0.786538
+  },
+  {
+   "name": "voice_steal_40",
+   "frames": 3584,
+   "peak": 0.00783145,
+   "vsDefault": 0.539811
+  },
+  {
+   "name": "kit_volume_minus_6",
+   "frames": 3584,
+   "peak": 0.474667,
+   "vsDefault": 0.249406
+  },
+  {
+   "name": "main_volume_half",
+   "frames": 3584,
+   "peak": 0.462362,
+   "vsDefault": 0.375
+  },
+  {
+   "name": "limiter_overs",
+   "frames": 4096,
+   "peak": 0.997625,
+   "vsDefault": 0.497628
+  },
+  {
+   "name": "clamp_overs",
+   "frames": 2048,
+   "peak": 0.999226,
+   "vsDefault": 0.529156
+  },
+  {
+   "name": "kit_bank_a_first_eight",
+   "frames": 8192,
+   "peak": 0.98194,
+   "vsDefault": 1.50538
+  },
+  {
+   "name": "kit_bank_a_last_eight",
+   "frames": 8192,
+   "peak": 0.982623,
+   "vsDefault": 1.64173
+  }
+ ]
+}

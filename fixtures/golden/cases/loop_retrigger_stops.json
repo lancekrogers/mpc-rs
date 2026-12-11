@@ -1,0 +1,28 @@
+{
+ "name": "loop_retrigger_stops",
+ "frames": 6144,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "loop": true
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 3000,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

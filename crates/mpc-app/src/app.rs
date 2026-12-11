@@ -2,7 +2,7 @@ use egui::{Align2, Color32, FontId, Rect, Stroke, StrokeKind, Ui};
 use mpc_audio::{Controller, Output, Status};
 use mpc_core::{Kit, PADS};
 
-use crate::input::{LastPress, Probe};
+use crate::input::{LastPress, PadAction, Probe};
 use crate::layout::{KEY_LABELS, pad_rects, split_probe};
 
 const FLASH_SECONDS: f64 = 0.15;
@@ -77,10 +77,16 @@ impl PadApp {
         let events = ui.input(|i| i.events.clone());
         let now = ui.input(|i| i.time);
         let hits = self.probe.handle(&events, &self.rects);
-        for h in &hits {
-            if let Audio::Running { controller, .. } = &mut self.audio {
-                controller.hit(h.pad, h.velocity);
+        let actions = self.probe.take_actions();
+        if let Audio::Running { controller, .. } = &mut self.audio {
+            for a in actions {
+                match a {
+                    PadAction::Hit { pad, velocity } => controller.hit(pad, velocity),
+                    PadAction::Release { pad } => controller.release(pad),
+                };
             }
+        }
+        for h in &hits {
             self.lit_until[h.pad] = now + FLASH_SECONDS;
         }
         #[cfg(test)]

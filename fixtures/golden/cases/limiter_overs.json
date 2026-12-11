@@ -1,0 +1,43 @@
+{
+ "name": "limiter_overs",
+ "frames": 4096,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "noise": "samples/noise.f32",
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "volumeDb": 6
+  },
+  "1": {
+   "sample": "noise",
+   "volumeDb": 6
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 300,
+   "pad": 1,
+   "vel": 127
+  },
+  {
+   "frame": 600,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 900,
+   "pad": 1,
+   "vel": 127
+  }
+ ]
+}

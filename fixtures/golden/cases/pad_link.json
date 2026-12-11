@@ -1,0 +1,29 @@
+{
+ "name": "pad_link",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "noise": "samples/noise.f32",
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "padLink": 4
+  },
+  "3": {
+   "sample": "noise",
+   "volumeDb": -12,
+   "padLink": 1
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 100
+  }
+ ]
+}

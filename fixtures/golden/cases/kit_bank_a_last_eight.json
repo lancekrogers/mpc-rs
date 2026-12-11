@@ -1,0 +1,91 @@
+{
+ "name": "kit_bank_a_last_eight",
+ "frames": 8192,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "clap": "kits/basic/samples/clap.wav",
+  "hihat": "kits/basic/samples/hihat.wav",
+  "kick": "kits/basic/samples/kick.wav",
+  "snare": "kits/basic/samples/snare.wav",
+  "tick": "kits/basic/samples/tick.wav"
+ },
+ "pads": {
+  "8": {
+   "sample": "tick"
+  },
+  "9": {
+   "sample": "hihat",
+   "semi": 5,
+   "pan": -30
+  },
+  "10": {
+   "sample": "hihat",
+   "semi": -3,
+   "pan": 30
+  },
+  "11": {
+   "sample": "kick",
+   "semi": -12
+  },
+  "12": {
+   "sample": "kick",
+   "semi": 7
+  },
+  "13": {
+   "sample": "snare",
+   "semi": -7
+  },
+  "14": {
+   "sample": "clap",
+   "semi": 5
+  },
+  "15": {
+   "sample": "tick",
+   "semi": -12
+  }
+ },
+ "events": [
+  {
+   "frame": 13,
+   "pad": 8,
+   "vel": 127
+  },
+  {
+   "frame": 1013,
+   "pad": 9,
+   "vel": 118
+  },
+  {
+   "frame": 2013,
+   "pad": 10,
+   "vel": 109
+  },
+  {
+   "frame": 3013,
+   "pad": 11,
+   "vel": 100
+  },
+  {
+   "frame": 4013,
+   "pad": 12,
+   "vel": 91
+  },
+  {
+   "frame": 5013,
+   "pad": 13,
+   "vel": 82
+  },
+  {
+   "frame": 6013,
+   "pad": 14,
+   "vel": 73
+  },
+  {
+   "frame": 7013,
+   "pad": 15,
+   "vel": 64
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "name": "start_end_window",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "start": 0.2,
+   "end": 0.6
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

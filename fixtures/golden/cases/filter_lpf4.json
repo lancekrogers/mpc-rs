@@ -1,0 +1,25 @@
+{
+ "name": "filter_lpf4",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "noise": "samples/noise.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "noise",
+   "filterType": "lpf4",
+   "cutoff": 70,
+   "reso": 90
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

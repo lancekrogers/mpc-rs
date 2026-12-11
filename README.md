@@ -36,7 +36,8 @@ dedicated hardware.
 
 ## Status
 
-Early. This is the touch probe: a pad grid and a readout, nothing more.
+Early: a pad grid that plays a kit the way term-mpc does, plus a touch
+probe readout.
 
 What the code does today:
 
@@ -45,6 +46,12 @@ What the code does today:
 - Velocity from touch height: the top of a pad is loudest.
 - Mouse and keyboard play the same pads.
 - A bundled drum kit, or your own with `--kit`.
+- Every term-mpc pad parameter: start, end, loop, reverse, one shot or
+  note on, level, pan, envelopes, velocity sensitivity, tune, offset,
+  filters with their envelope, warp, mono/poly, mute groups and pad link.
+  They are set in the kit's `project.json`; there is no editing screen yet.
+- Playback matches term-mpc sample for sample: `fixtures/golden` holds
+  term-mpc renders that the tests compare against.
 
 What has been checked: it builds and runs on a Linux touchscreen laptop
 (after updating Rust to 1.95). Multi-touch counts and audio latency there
@@ -99,9 +106,12 @@ touch (id, position, pad, velocity). It also says whether input came as touch,
 mouse or key, and names the audio device, rate and buffer.
 
 `--kit DIR` takes a folder with a term-mpc `project.json`. Sample paths are
-looked for relative to the folder, then in its `samples/`. Bank A is read:
-sample, tune, pan, level, end and reverse. A folder of `.wav` files also
-works: they go on pads 1 to 16 in name order.
+looked for relative to the folder, then in its `samples/`. Bank A is read
+with every pad parameter, plus the tempo and kit volume. A folder of `.wav`
+files also works: they go on pads 1 to 16 in name order.
+
+`just golden ../term-mpc` regenerates the golden renders from a term-mpc
+checkout. It runs term-mpc's engine headless with Node (tested with 26).
 
 ## The pads
 

@@ -9,7 +9,14 @@ pub const COMMAND_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    Hit { pad: u8, velocity: u8 },
+    Hit {
+        pad: u8,
+        velocity: u8,
+    },
+    /// Pad let go: ends Note On voices.
+    Release {
+        pad: u8,
+    },
     StopAll,
 }
 
@@ -70,6 +77,12 @@ impl Controller {
         })
     }
 
+    pub fn release(&mut self, pad: usize) -> bool {
+        self.send(Command::Release {
+            pad: pad.min(u8::MAX as usize) as u8,
+        })
+    }
+
     pub fn status(&self) -> &Arc<Status> {
         &self.status
     }
@@ -125,6 +138,7 @@ impl Engine {
                 Command::Hit { pad, velocity } => {
                     self.mixer.trigger(pad as usize, velocity);
                 }
+                Command::Release { pad } => self.mixer.release(pad as usize),
                 Command::StopAll => self.mixer.stop_all(),
             }
         }

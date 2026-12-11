@@ -1,0 +1,218 @@
+{
+ "name": "voice_steal_40",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "volumeDb": -30
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 60
+  },
+  {
+   "frame": 37,
+   "pad": 0,
+   "vel": 61
+  },
+  {
+   "frame": 74,
+   "pad": 0,
+   "vel": 62
+  },
+  {
+   "frame": 111,
+   "pad": 0,
+   "vel": 63
+  },
+  {
+   "frame": 148,
+   "pad": 0,
+   "vel": 64
+  },
+  {
+   "frame": 185,
+   "pad": 0,
+   "vel": 65
+  },
+  {
+   "frame": 222,
+   "pad": 0,
+   "vel": 66
+  },
+  {
+   "frame": 259,
+   "pad": 0,
+   "vel": 67
+  },
+  {
+   "frame": 296,
+   "pad": 0,
+   "vel": 68
+  },
+  {
+   "frame": 333,
+   "pad": 0,
+   "vel": 69
+  },
+  {
+   "frame": 370,
+   "pad": 0,
+   "vel": 70
+  },
+  {
+   "frame": 407,
+   "pad": 0,
+   "vel": 71
+  },
+  {
+   "frame": 444,
+   "pad": 0,
+   "vel": 72
+  },
+  {
+   "frame": 481,
+   "pad": 0,
+   "vel": 73
+  },
+  {
+   "frame": 518,
+   "pad": 0,
+   "vel": 74
+  },
+  {
+   "frame": 555,
+   "pad": 0,
+   "vel": 75
+  },
+  {
+   "frame": 592,
+   "pad": 0,
+   "vel": 76
+  },
+  {
+   "frame": 629,
+   "pad": 0,
+   "vel": 77
+  },
+  {
+   "frame": 666,
+   "pad": 0,
+   "vel": 78
+  },
+  {
+   "frame": 703,
+   "pad": 0,
+   "vel": 79
+  },
+  {
+   "frame": 740,
+   "pad": 0,
+   "vel": 80
+  },
+  {
+   "frame": 777,
+   "pad": 0,
+   "vel": 81
+  },
+  {
+   "frame": 814,
+   "pad": 0,
+   "vel": 82
+  },
+  {
+   "frame": 851,
+   "pad": 0,
+   "vel": 83
+  },
+  {
+   "frame": 888,
+   "pad": 0,
+   "vel": 84
+  },
+  {
+   "frame": 925,
+   "pad": 0,
+   "vel": 85
+  },
+  {
+   "frame": 962,
+   "pad": 0,
+   "vel": 86
+  },
+  {
+   "frame": 999,
+   "pad": 0,
+   "vel": 87
+  },
+  {
+   "frame": 1036,
+   "pad": 0,
+   "vel": 88
+  },
+  {
+   "frame": 1073,
+   "pad": 0,
+   "vel": 89
+  },
+  {
+   "frame": 1110,
+   "pad": 0,
+   "vel": 90
+  },
+  {
+   "frame": 1147,
+   "pad": 0,
+   "vel": 91
+  },
+  {
+   "frame": 1184,
+   "pad": 0,
+   "vel": 92
+  },
+  {
+   "frame": 1221,
+   "pad": 0,
+   "vel": 93
+  },
+  {
+   "frame": 1258,
+   "pad": 0,
+   "vel": 94
+  },
+  {
+   "frame": 1295,
+   "pad": 0,
+   "vel": 95
+  },
+  {
+   "frame": 1332,
+   "pad": 0,
+   "vel": 96
+  },
+  {
+   "frame": 1369,
+   "pad": 0,
+   "vel": 97
+  },
+  {
+   "frame": 1406,
+   "pad": 0,
+   "vel": 98
+  },
+  {
+   "frame": 1443,
+   "pad": 0,
+   "vel": 99
+  }
+ ]
+}

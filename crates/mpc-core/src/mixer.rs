@@ -1,72 +1,73 @@
 use crate::kit::{Kit, PADS};
+use crate::pad::{PadParams, Warp, WarpMode};
+use crate::params::{db_to_gain, offset_seconds};
+use crate::stretch::time_stretch;
+use crate::voice::{Rates, Source, Start, Voice};
 
 pub const MAX_VOICES: usize = 32;
+/// Extra slots so fading voices never block a new one.
+const POOL: usize = MAX_VOICES + 8;
+/// Parameter refresh and the kit-volume ramp run on blocks of this many frames.
+pub const BLOCK: usize = 256;
+/// Last-resort guard: NaN becomes 0, overs stop at ±4.
+const LIMIT: f64 = 4.0;
+/// The master limiter acts above 0 dBFS, pulls down to -1 dBFS and lets go over about 80 ms.
+const CEILING: f64 = 1.0;
+const LIMITER_TARGET: f64 = 0.891;
 
-/// Gain for a hit at Vel Sens 127: (v/127)^2.
-pub fn velocity_gain(velocity: u8) -> f32 {
-    let v = velocity.clamp(1, 127) as f32 / 127.0;
-    v * v
-}
-
-/// Equal-power pan for -50..50, unity at centre.
-pub fn pan_gains(pan: f32) -> (f32, f32) {
-    let a = ((pan.clamp(-50.0, 50.0) + 50.0) / 100.0) * std::f32::consts::FRAC_PI_2;
-    (
-        a.cos() * std::f32::consts::SQRT_2,
-        a.sin() * std::f32::consts::SQRT_2,
-    )
-}
-
-pub fn db_to_gain(db: f32) -> f32 {
-    if !db.is_finite() || db <= -200.0 {
-        0.0
-    } else {
-        10f32.powf(db / 20.0)
-    }
-}
-
-pub fn hermite(buf: &[f32], pos: f64) -> f32 {
-    let last = buf.len() as i64 - 1;
-    let i = pos.floor() as i64;
-    let f = (pos - i as f64) as f32;
-    let at = |k: i64| buf[k.clamp(0, last) as usize];
-    let (xm1, x0, x1, x2) = (at(i - 1), at(i), at(i + 1), at(i + 2));
-    let c1 = 0.5 * (x1 - xm1);
-    let c2 = xm1 - 2.5 * x0 + 2.0 * x1 - 0.5 * x2;
-    let c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
-    ((c3 * f + c2) * f + c1) * f + x0
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-struct Voice {
-    active: bool,
-    pad: usize,
-    sample: usize,
-    pos: f64,
-    inc: f64,
-    seg_start: f64,
-    seg_end: f64,
-    reverse: bool,
-    gain_l: f32,
-    gain_r: f32,
-    born: u64,
+struct Warped {
+    key: (usize, usize, usize, f64),
+    l: Vec<f32>,
+    r: Vec<f32>,
 }
 
 pub struct Mixer {
     kit: Kit,
     rate: u32,
-    voices: [Voice; MAX_VOICES],
-    hits: u64,
+    rates: Rates,
+    limiter_release: f64,
+    voices: [Voice; POOL],
+    age: u64,
+    bpm: f64,
+    kit_db: f64,
+    main_volume: f64,
+    gain_now: f64,
+    lim_gain: f64,
+    block_pos: usize,
+    block_g0: f64,
+    block_step: f64,
+    block_target: f64,
+    bus_l: [f32; BLOCK],
+    bus_r: [f32; BLOCK],
+    warps: [Option<Warped>; PADS],
 }
 
 impl Mixer {
+    /// Prepares warp renders, so call it outside the audio callback.
     pub fn new(kit: Kit, output_rate: u32) -> Self {
-        Self {
+        let rate = output_rate.max(1);
+        let mut m = Self {
+            bpm: kit.bpm,
+            kit_db: kit.volume_db,
             kit,
-            rate: output_rate.max(1),
-            voices: [Voice::default(); MAX_VOICES],
-            hits: 0,
-        }
+            rate,
+            rates: Rates::new(rate as f64),
+            limiter_release: limiter_release(rate),
+            voices: [Voice::default(); POOL],
+            age: 0,
+            main_volume: 1.0,
+            gain_now: 1.0,
+            lim_gain: 1.0,
+            block_pos: 0,
+            block_g0: 1.0,
+            block_step: 0.0,
+            block_target: 1.0,
+            bus_l: [0.0; BLOCK],
+            bus_r: [0.0; BLOCK],
+            warps: std::array::from_fn(|_| None),
+        };
+        m.prepare_warps();
+        m
     }
 
     pub fn kit(&self) -> &Kit {
@@ -78,129 +79,403 @@ impl Mixer {
     }
 
     pub fn set_output_rate(&mut self, rate: u32) {
-        self.stop_all();
-        self.rate = rate.max(1);
-    }
-
-    pub fn active_voices(&self) -> usize {
-        self.voices.iter().filter(|v| v.active).count()
-    }
-
-    pub fn stop_all(&mut self) {
         for v in &mut self.voices {
-            v.active = false;
+            v.kill();
         }
+        self.rate = rate.max(1);
+        self.rates = Rates::new(self.rate as f64);
+        self.limiter_release = limiter_release(self.rate);
     }
 
-    /// Starts a one-shot voice; false if the pad is out of range, empty or its region is too short.
-    pub fn trigger(&mut self, pad: usize, velocity: u8) -> bool {
+    /// Replaces a pad's parameters. Rebuilds its warp render, so not for the audio callback.
+    pub fn set_pad(&mut self, pad: usize, params: PadParams) {
         if pad >= PADS {
-            return false;
+            return;
         }
-        let p = &self.kit.pads[pad];
-        let Some(idx) = p.sample else { return false };
-        let Some(sample) = self.kit.samples.get(idx) else {
-            return false;
-        };
-        let frames = sample.frames() as f64;
-        let seg_start = (p.start.min(p.end) as f64 * frames).floor();
-        let seg_end = (p.start.max(p.end) as f64 * frames).ceil();
-        if seg_end - seg_start < 2.0 {
-            return false;
+        let mute = params.mute;
+        self.kit.pads[pad] = params;
+        if mute {
+            self.cut_pad(pad);
         }
-        let tune = (p.semi as f64 + p.fine as f64 / 100.0) / 12.0;
-        let inc = sample.rate as f64 / self.rate as f64 * 2f64.powf(tune);
-        let g = db_to_gain(p.volume_db) * velocity_gain(velocity);
-        let (pl, pr) = pan_gains(p.pan);
-        self.hits += 1;
-        let slot = self.free_slot();
-        self.voices[slot] = Voice {
-            active: true,
-            pad,
-            sample: idx,
-            pos: if p.reverse { seg_end - 1.0 } else { seg_start },
-            inc,
-            seg_start,
-            seg_end,
-            reverse: p.reverse,
-            gain_l: g * pl,
-            gain_r: g * pr,
-            born: self.hits,
-        };
-        true
+        self.prepare_warp(pad);
     }
 
-    fn free_slot(&self) -> usize {
-        if let Some(i) = self.voices.iter().position(|v| !v.active) {
-            return i;
-        }
-        let mut oldest = 0;
-        for (i, v) in self.voices.iter().enumerate() {
-            if v.born < self.voices[oldest].born {
-                oldest = i;
-            }
-        }
-        oldest
+    /// Tempo for Offset and Seq warp. Rebuilds warp renders, so not for the audio callback.
+    pub fn set_bpm(&mut self, bpm: f64) {
+        self.bpm = bpm;
+        self.prepare_warps();
+    }
+
+    pub fn set_kit_volume_db(&mut self, db: f64) {
+        self.kit_db = db;
+    }
+
+    /// 0..1, applied squared.
+    pub fn set_main_volume(&mut self, value: f64) {
+        self.main_volume = value.clamp(0.0, 1.0);
+    }
+
+    /// Voices still sounding (fading ones excluded).
+    pub fn active_voices(&self) -> usize {
+        self.voices.iter().filter(|v| v.sounding()).count()
     }
 
     pub fn pads_sounding(&self) -> [bool; PADS] {
         let mut out = [false; PADS];
-        for v in self.voices.iter().filter(|v| v.active) {
+        for v in self.voices.iter().filter(|v| v.sounding()) {
             out[v.pad] = true;
         }
         out
     }
 
-    /// Overwrites `l` and `r` (equal length) with the next frames. Never allocates.
-    pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
-        let n = l.len().min(r.len());
-        l[..n].fill(0.0);
-        r[..n].fill(0.0);
-        let samples = &self.kit.samples;
-        for v in self.voices.iter_mut().filter(|v| v.active) {
-            let s = &samples[v.sample];
-            for i in 0..n {
-                l[i] += hermite(&s.l, v.pos) * v.gain_l;
-                r[i] += hermite(&s.r, v.pos) * v.gain_r;
-                if v.reverse {
-                    v.pos -= v.inc;
-                    if v.pos < v.seg_start {
-                        v.active = false;
-                        break;
-                    }
-                } else {
-                    v.pos += v.inc;
-                    if v.pos >= v.seg_end {
-                        v.active = false;
-                        break;
-                    }
+    /// Fades every voice out.
+    pub fn stop_all(&mut self) {
+        for v in &mut self.voices {
+            v.fade_out();
+        }
+    }
+
+    /// Note On pads release; One Shot pads ignore it.
+    pub fn release(&mut self, pad: usize) {
+        let Some(p) = self.kit.pads.get(pad) else {
+            return;
+        };
+        if !p.note_on {
+            return;
+        }
+        for v in &mut self.voices {
+            if v.active && v.pad == pad {
+                v.release(p, &self.rates);
+            }
+        }
+    }
+
+    /// Plays a pad, and the pad it links to. False if the pad did not start a voice.
+    pub fn trigger(&mut self, pad: usize, velocity: u8) -> bool {
+        if !self.start_pad(pad, velocity) {
+            return false;
+        }
+        let link = self.kit.pads[pad].pad_link as usize;
+        if link > 0 {
+            let target = (pad / PADS) * PADS + link - 1;
+            if target != pad {
+                self.start_pad(target, velocity);
+            }
+        }
+        true
+    }
+
+    fn cut_pad(&mut self, pad: usize) {
+        for v in &mut self.voices {
+            if v.active && v.pad == pad {
+                v.fade_out();
+            }
+        }
+    }
+
+    fn start_pad(&mut self, pad: usize, velocity: u8) -> bool {
+        let Some(p) = self.kit.pads.get(pad) else {
+            return false;
+        };
+        let Some(sample_idx) = p.sample.filter(|_| !p.mute) else {
+            return false;
+        };
+        let Some(sample) = self.kit.samples.get(sample_idx) else {
+            return false;
+        };
+        let frames = sample.frames();
+        if frames < 2 {
+            return false;
+        }
+        if p.looping && !p.note_on {
+            let mut stopped = false;
+            for v in &mut self.voices {
+                if v.sounding() && v.pad == pad && !v.released() {
+                    v.fade_out();
+                    stopped = true;
+                }
+            }
+            if stopped {
+                return false;
+            }
+        }
+        if p.mono {
+            for v in &mut self.voices {
+                if v.active && v.pad == pad {
+                    v.fade_out();
                 }
             }
         }
+        if p.mute_group > 0 {
+            for v in &mut self.voices {
+                if v.active && v.pad != pad && self.kit.pads[v.pad].mute_group == p.mute_group {
+                    v.fade_out();
+                }
+            }
+        }
+
+        let n = frames as f64;
+        let win_s = (p.start.min(p.end) * n).floor();
+        let win_e = (p.start.max(p.end) * n).ceil();
+        let (mut s, mut e) = (win_s, win_e);
+        let mut loop_start = if p.loop_lock {
+            s
+        } else {
+            (p.loop_point * n).floor()
+        };
+        if e - s < 2.0 {
+            return false;
+        }
+        let mut rate = 2f64.powf((p.semi + p.fine / 100.0) / 12.0);
+        let mut source = Source::Sample;
+        let factor = warp_factor(p, win_e - win_s, sample.rate as f64, self.bpm);
+        if (factor - 1.0).abs() > 1e-4 {
+            if p.warp_mode == WarpMode::Pitch {
+                rate = 1.0 / factor;
+            } else if let Some(w) = &self.warps[pad] {
+                source = Source::Warp;
+                let len = w.l.len() as f64;
+                let at = |x: f64| ((x - win_s) * factor).round().min(len);
+                loop_start = at(loop_start.max(s).min(e));
+                s = at(s);
+                e = at(e);
+            }
+        }
+        let start = Start {
+            pad,
+            sample: sample_idx,
+            source,
+            seg_start: s,
+            seg_end: e,
+            loop_start,
+            reverse: p.reverse,
+            inc: sample.rate as f64 / self.rate as f64 * rate,
+            velocity: velocity as f64,
+            delay: offset_seconds(p.offset, self.bpm) * self.rates.sr,
+        };
+        let slot = self.alloc_voice();
+        self.age += 1;
+        self.voices[slot].start(&start, &self.kit.pads[pad], self.age, &self.rates);
+        true
+    }
+
+    /// First free slot; at the voice limit the oldest sounding voice fades, and a full pool
+    /// reuses the oldest fading voice.
+    fn alloc_voice(&mut self) -> usize {
+        let mut sounding = 0;
+        let mut oldest: Option<usize> = None;
+        let mut oldest_fading: Option<usize> = None;
+        let mut free = None;
+        for (i, v) in self.voices.iter().enumerate() {
+            if !v.active {
+                free = free.or(Some(i));
+                continue;
+            }
+            let slot = if v.sounding() {
+                sounding += 1;
+                &mut oldest
+            } else {
+                &mut oldest_fading
+            };
+            if slot.is_none_or(|o| v.age < self.voices[o].age) {
+                *slot = Some(i);
+            }
+        }
+        if sounding >= MAX_VOICES
+            && let Some(o) = oldest
+        {
+            self.voices[o].fade_out();
+        }
+        if let Some(f) = free {
+            return f;
+        }
+        let victim = oldest_fading.or(oldest).unwrap_or(0);
+        self.voices[victim].kill();
+        victim
+    }
+
+    fn prepare_warps(&mut self) {
+        for pad in 0..PADS {
+            self.prepare_warp(pad);
+        }
+    }
+
+    fn prepare_warp(&mut self, pad: usize) {
+        let p = &self.kit.pads[pad];
+        let sample = p.sample.and_then(|i| Some((i, self.kit.samples.get(i)?)));
+        let Some((idx, sample)) = sample.filter(|_| p.warp_mode == WarpMode::Stretch) else {
+            self.warps[pad] = None;
+            return;
+        };
+        let n = sample.frames() as f64;
+        let win_s = (p.start.min(p.end) * n).floor() as usize;
+        let win_e = (p.start.max(p.end) * n).ceil() as usize;
+        let factor = warp_factor(p, (win_e - win_s) as f64, sample.rate as f64, self.bpm);
+        if win_e - win_s < 2 || (factor - 1.0).abs() <= 1e-4 {
+            self.warps[pad] = None;
+            return;
+        }
+        let key = (idx, win_s, win_e, factor);
+        if self.warps[pad].as_ref().is_some_and(|w| w.key == key) {
+            return;
+        }
+        let (l, r) = time_stretch(&sample.l[win_s..win_e], &sample.r[win_s..win_e], factor);
+        self.warps[pad] = Some(Warped { key, l, r });
+    }
+
+    /// Overwrites `l` and `r` (equal length) with the next frames. Never allocates.
+    pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let n = l.len().min(r.len());
+        let mut done = 0;
+        while done < n {
+            if self.block_pos == 0 {
+                self.begin_block();
+            }
+            let m = (n - done).min(BLOCK - self.block_pos);
+            let (a, b) = (self.block_pos, self.block_pos + m);
+            self.render_voices(a, b);
+            self.master(a, &mut l[done..done + m], &mut r[done..done + m]);
+            self.block_pos = if b == BLOCK { 0 } else { b };
+            if b == BLOCK {
+                self.gain_now = self.block_target;
+            }
+            done += m;
+        }
+    }
+
+    fn begin_block(&mut self) {
+        self.bus_l.fill(0.0);
+        self.bus_r.fill(0.0);
+        for v in self.voices.iter_mut().filter(|v| v.active) {
+            v.refresh(&self.kit.pads[v.pad]);
+        }
+        self.block_target = db_to_gain(self.kit_db) * self.main_volume * self.main_volume;
+        self.block_g0 = self.gain_now;
+        self.block_step = (self.block_target - self.block_g0) / BLOCK as f64;
+    }
+
+    fn render_voices(&mut self, a: usize, b: usize) {
+        let Mixer {
+            kit,
+            voices,
+            warps,
+            bus_l,
+            bus_r,
+            rates,
+            ..
+        } = self;
+        for v in voices.iter_mut().filter(|v| v.active) {
+            let (l, r) = match v.source {
+                Source::Sample => {
+                    let s = &kit.samples[v.sample];
+                    (&s.l[..], &s.r[..])
+                }
+                Source::Warp => match &warps[v.pad] {
+                    Some(w) => (&w.l[..], &w.r[..]),
+                    None => {
+                        v.kill();
+                        continue;
+                    }
+                },
+            };
+            let p = &kit.pads[v.pad];
+            v.render(p, l, r, &mut bus_l[a..b], &mut bus_r[a..b], rates);
+        }
+    }
+
+    /// Kit/main gain ramp, NaN and over guard, master limiter.
+    fn master(&mut self, at: usize, out_l: &mut [f32], out_r: &mut [f32]) {
+        let mut lim = self.lim_gain;
+        for (k, (ol, or)) in out_l.iter_mut().zip(out_r.iter_mut()).enumerate() {
+            let i = at + k;
+            let g = self.block_g0 + self.block_step * (i + 1) as f64;
+            let l = guard(self.bus_l[i] as f64 * g);
+            let r = guard(self.bus_r[i] as f64 * g);
+            let (mut l, mut r) = (l, r);
+            let peak = l.abs().max(r.abs());
+            if peak * lim > CEILING {
+                lim = LIMITER_TARGET / peak;
+            }
+            if lim != 1.0 {
+                l *= lim;
+                r *= lim;
+                lim += (1.0 - lim) * self.limiter_release;
+                if lim > 0.99999 {
+                    lim = 1.0;
+                }
+            }
+            *ol = l as f32;
+            *or = r as f32;
+        }
+        self.lim_gain = lim;
+    }
+}
+
+fn guard(x: f64) -> f64 {
+    if (-LIMIT..=LIMIT).contains(&x) {
+        x
+    } else if x > LIMIT {
+        LIMIT
+    } else if x < -LIMIT {
+        -LIMIT
+    } else {
+        0.0
+    }
+}
+
+fn limiter_release(rate: u32) -> f64 {
+    1.0 - (-1.0 / (0.08 * rate as f64)).exp()
+}
+
+/// Playback length factor of a pad's warp; `seg_frames` is the Start..End window.
+fn warp_factor(p: &PadParams, seg_frames: f64, sample_rate: f64, bpm: f64) -> f64 {
+    match p.warp {
+        Warp::Off => 1.0,
+        Warp::Seq => p.beats * 60.0 * sample_rate / bpm / seg_frames.max(1.0),
+        Warp::Percent(pc) => pc / 100.0,
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Hit {
-    pub frame: usize,
-    pub pad: usize,
-    pub velocity: u8,
+pub enum Event {
+    Hit {
+        frame: usize,
+        pad: usize,
+        velocity: u8,
+    },
+    Release {
+        frame: usize,
+        pad: usize,
+    },
 }
 
-/// Renders `frames` frames with each hit starting exactly at its frame.
-pub fn render_offline(mixer: &mut Mixer, hits: &[Hit], frames: usize) -> (Vec<f32>, Vec<f32>) {
+impl Event {
+    pub fn frame(&self) -> usize {
+        match *self {
+            Event::Hit { frame, .. } | Event::Release { frame, .. } => frame,
+        }
+    }
+}
+
+/// Renders `frames` frames with each event applied exactly at its frame (same-frame events in order).
+pub fn render_offline(mixer: &mut Mixer, events: &[Event], frames: usize) -> (Vec<f32>, Vec<f32>) {
     let mut l = vec![0.0; frames];
     let mut r = vec![0.0; frames];
-    let mut hits = hits.to_vec();
-    hits.sort_by_key(|h| h.frame);
+    let mut events = events.to_vec();
+    events.sort_by_key(Event::frame);
     let mut at = 0;
     let mut next = 0;
     while at < frames {
-        while next < hits.len() && hits[next].frame <= at {
-            mixer.trigger(hits[next].pad, hits[next].velocity);
+        while next < events.len() && events[next].frame() <= at {
+            match events[next] {
+                Event::Hit { pad, velocity, .. } => {
+                    mixer.trigger(pad, velocity);
+                }
+                Event::Release { pad, .. } => mixer.release(pad),
+            }
             next += 1;
         }
-        let until = hits.get(next).map_or(frames, |h| h.frame.min(frames));
+        let until = events.get(next).map_or(frames, |e| e.frame().min(frames));
         mixer.render(&mut l[at..until], &mut r[at..until]);
         at = until;
     }

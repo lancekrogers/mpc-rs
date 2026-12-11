@@ -1,0 +1,22 @@
+{
+ "name": "kit_volume_minus_6",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": -6,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine"
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "name": "warp_seq_pitch",
+ "frames": 3584,
+ "bpm": 90,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "warp": "seq",
+   "warpMode": "pitch",
+   "beats": 0.125
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

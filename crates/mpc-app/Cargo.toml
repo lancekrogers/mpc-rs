@@ -14,3 +14,6 @@ mpc-core.workspace = true
 mpc-audio.workspace = true
 eframe.workspace = true
 egui.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

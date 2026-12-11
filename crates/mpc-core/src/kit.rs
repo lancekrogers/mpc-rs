@@ -5,45 +5,33 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::pad::{PadParams, volume};
 use crate::wav::{Sample, WavError, read_wav};
 
 pub const PADS: usize = 16;
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct PadParams {
-    pub sample: Option<usize>,
-    pub start: f32,
-    pub end: f32,
-    pub reverse: bool,
-    pub volume_db: f32,
-    /// -50 (left) to 50 (right).
-    pub pan: f32,
-    pub semi: f32,
-    /// Cents.
-    pub fine: f32,
-}
-
-impl Default for PadParams {
-    fn default() -> Self {
-        Self {
-            sample: None,
-            start: 0.0,
-            end: 1.0,
-            reverse: false,
-            volume_db: 0.0,
-            pan: 0.0,
-            semi: 0.0,
-            fine: 0.0,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Kit {
     pub name: String,
     pub samples: Vec<Arc<Sample>>,
     pub sample_names: Vec<String>,
     pub pads: [PadParams; PADS],
+    pub bpm: f64,
+    /// Kit volume in dB.
+    pub volume_db: f64,
+}
+
+impl Default for Kit {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            samples: Vec::new(),
+            sample_names: Vec::new(),
+            pads: Default::default(),
+            bpm: 120.0,
+            volume_db: 0.0,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -83,12 +71,16 @@ impl Kit {
             name: doc["name"].as_str().unwrap_or("").to_string(),
             ..Kit::default()
         };
+        if let Some(bpm) = doc["bpm"].as_f64().filter(|b| b.is_finite()) {
+            kit.bpm = bpm.clamp(30.0, 300.0);
+        }
+        kit.volume_db = volume(doc.get("kitVolumeDb"), 0.0);
         let library = doc["library"].as_array().cloned().unwrap_or_default();
         let mut ids: Vec<String> = Vec::new();
         let empty = Vec::new();
         let pads = doc["pads"].as_array().unwrap_or(&empty);
         for (i, pad) in pads.iter().take(PADS).enumerate() {
-            let mut p = pad_params(pad);
+            let mut p = PadParams::from_json(pad);
             if let Some(id) = pad["sample"].as_str() {
                 let idx = match ids.iter().position(|x| x == id) {
                     Some(idx) => idx,
@@ -192,25 +184,6 @@ fn read_library_file(dir: &Path, path: &str) -> std::io::Result<Vec<u8>> {
     Err(last)
 }
 
-fn pad_params(v: &Value) -> PadParams {
-    let d = PadParams::default();
-    let num = |k: &str, def: f32| v[k].as_f64().map(|x| x as f32).unwrap_or(def);
-    let volume_db = match &v["volumeDb"] {
-        Value::String(s) if s == "-inf" => f32::NEG_INFINITY,
-        other => other.as_f64().map(|x| x as f32).unwrap_or(d.volume_db),
-    };
-    PadParams {
-        sample: None,
-        start: num("start", d.start).clamp(0.0, 1.0),
-        end: num("end", d.end).clamp(0.0, 1.0),
-        reverse: v["reverse"].as_bool().unwrap_or(d.reverse),
-        volume_db,
-        pan: num("pan", d.pan).clamp(-50.0, 50.0),
-        semi: num("semi", d.semi),
-        fine: num("fine", d.fine),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,10 +206,10 @@ mod tests {
 
     #[test]
     fn reads_term_mpc_pad_fields_and_shares_samples() {
-        let json = r#"{"version":3,"name":"K","pads":[
+        let json = r#"{"version":3,"name":"K","bpm":90,"kitVolumeDb":-3,"pads":[
             {"sample":"kick"},
             {"sample":"kick","semi":-5,"pan":30,"end":0.35,"reverse":true,"volumeDb":"-inf"},
-            {"sample":null}],
+            {"sample":null,"filterType":"hpf4","noteOn":true,"muteGroup":2}],
             "library":[{"id":"kick","path":"samples/kick.wav"}]}"#;
         let mut asked = Vec::new();
         let kit = Kit::from_project_json(json, |p| {
@@ -253,8 +226,12 @@ mod tests {
             (p.sample, p.semi, p.pan, p.end, p.reverse),
             (Some(0), -5.0, 30.0, 0.35, true)
         );
-        assert_eq!(p.volume_db, f32::NEG_INFINITY);
+        assert_eq!(p.volume_db, f64::NEG_INFINITY);
         assert_eq!(kit.pads[2].sample, None);
+        assert_eq!(kit.pads[2].filter_type, crate::FilterType::Hpf4);
+        assert!(kit.pads[2].note_on);
+        assert_eq!(kit.pads[2].mute_group, 2);
+        assert_eq!((kit.bpm, kit.volume_db), (90.0, -3.0));
         assert_eq!(kit.sample_name(1), Some("kick"));
     }
 

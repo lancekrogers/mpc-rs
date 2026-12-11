@@ -41,6 +41,8 @@ pub fn bundled() -> Result<Kit, KitError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mpc_core::{Event, Mixer, render_offline};
+    use serde_json::Value;
     use std::path::Path;
 
     #[test]
@@ -67,5 +69,44 @@ mod tests {
         let embedded = bundled().unwrap();
         assert_eq!(disk.pads, embedded.pads);
         assert_eq!(disk.sample_names, embedded.sample_names);
+    }
+
+    /// The embedded kit, loaded the way the app loads it, renders term-mpc's Basic Kit hits:
+    /// tuned, reversed, shortened and panned pads included.
+    #[test]
+    fn the_bundled_kit_renders_as_term_mpc_does() {
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/golden/cases");
+        for name in ["kit_bank_a_first_eight", "kit_bank_a_last_eight"] {
+            let json = std::fs::read_to_string(golden.join(format!("{name}.json"))).unwrap();
+            let doc: Value = serde_json::from_str(&json).unwrap();
+            let events: Vec<Event> = doc["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| Event::Hit {
+                    frame: e["frame"].as_u64().unwrap() as usize,
+                    pad: e["pad"].as_u64().unwrap() as usize,
+                    velocity: e["vel"].as_u64().unwrap() as u8,
+                })
+                .collect();
+            let frames = doc["frames"].as_u64().unwrap() as usize;
+            let want: Vec<f32> = std::fs::read(golden.join(format!("{name}.f32")))
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect();
+            let mut m = Mixer::new(bundled().unwrap(), 44_100);
+            let (l, r) = render_offline(&mut m, &events, frames);
+            let max = l
+                .iter()
+                .zip(&r)
+                .zip(want.as_chunks::<2>().0)
+                .map(|((&l, &r), w)| (l - w[0]).abs().max((r - w[1]).abs()))
+                .fold(0.0f32, f32::max);
+            assert!(max <= 1e-6, "{name}: max difference {max}");
+            assert!(l.iter().any(|x| x.abs() > 0.1), "{name} is not silent");
+        }
     }
 }

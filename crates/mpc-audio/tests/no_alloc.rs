@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use mpc_audio::{NullBackend, write_converted};
-use mpc_core::{Kit, Mixer, PadParams, Sample};
+use mpc_core::{FilterType, Kit, Mixer, PadParams, Sample, Warp, WarpMode};
 
 struct Counting;
 
@@ -57,7 +57,29 @@ fn the_callback_path_does_not_allocate() {
     for p in 0..16 {
         kit.pads[p] = PadParams {
             sample: Some(0),
-            semi: p as f32 - 8.0,
+            semi: p as f64 - 8.0,
+            filter_type: FilterType::ALL[p % 8],
+            cutoff: 60.0,
+            reso: 80.0,
+            fenv_depth: 40.0,
+            fenv_decay: 50.0,
+            amp_attack: (p % 3) as f64 * 20.0,
+            note_on: p % 2 == 0,
+            looping: p % 4 == 0,
+            mono: p % 5 == 0,
+            mute_group: (p % 3) as u8,
+            pad_link: if p == 1 { 9 } else { 0 },
+            offset: if p == 6 { 0.01 } else { 0.0 },
+            warp: match p % 4 {
+                1 => Warp::Percent(150.0),
+                3 => Warp::Seq,
+                _ => Warp::Off,
+            },
+            warp_mode: if p == 7 {
+                WarpMode::Pitch
+            } else {
+                WarpMode::Stretch
+            },
             ..PadParams::default()
         };
     }
@@ -75,6 +97,9 @@ fn the_callback_path_does_not_allocate() {
         for round in 0..50 {
             for pad in 0..16 {
                 ctl.hit(pad, (round * 7 % 127) as u8 + 1);
+                if round % 2 == 1 {
+                    ctl.release(pad);
+                }
             }
             null.pull_into(&mut out[..512]);
             null.pull_into(&mut out);

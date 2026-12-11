@@ -1,0 +1,29 @@
+{
+ "name": "filter_env_from_start",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "noise": "samples/noise.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "noise",
+   "filterType": "lpf2",
+   "cutoff": 20,
+   "reso": 60,
+   "fenvDepth": 90,
+   "fenvAttack": 40,
+   "fenvDecay": 55,
+   "fenvDecayFrom": "start"
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

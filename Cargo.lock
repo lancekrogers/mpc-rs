@@ -1260,6 +1260,7 @@ dependencies = [
  "egui",
  "mpc-audio",
  "mpc-core",
+ "serde_json",
 ]
 
 [[package]]

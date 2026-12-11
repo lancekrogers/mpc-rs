@@ -1,0 +1,26 @@
+{
+ "name": "loop_point",
+ "frames": 6144,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "loop": true,
+   "loopLock": false,
+   "loopPoint": 0.5,
+   "end": 0.8
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  }
+ ]
+}

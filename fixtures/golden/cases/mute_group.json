@@ -1,0 +1,43 @@
+{
+ "name": "mute_group",
+ "frames": 3584,
+ "bpm": 120,
+ "kitVolumeDb": 0,
+ "mainVolume": 1,
+ "samples": {
+  "click": "samples/click.f32",
+  "noise": "samples/noise.f32",
+  "sine": "samples/sine.f32"
+ },
+ "pads": {
+  "0": {
+   "sample": "sine",
+   "muteGroup": 1
+  },
+  "1": {
+   "sample": "noise",
+   "muteGroup": 1
+  },
+  "2": {
+   "sample": "click",
+   "muteGroup": 2
+  }
+ },
+ "events": [
+  {
+   "frame": 0,
+   "pad": 0,
+   "vel": 127
+  },
+  {
+   "frame": 900,
+   "pad": 2,
+   "vel": 127
+  },
+  {
+   "frame": 1200,
+   "pad": 1,
+   "vel": 127
+  }
+ ]
+}

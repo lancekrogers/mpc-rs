@@ -29,6 +29,13 @@ pub struct PadHit {
     pub source: Source,
 }
 
+/// What the audio side should do, in the order the input arrived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadAction {
+    Hit { pad: usize, velocity: u8 },
+    Release { pad: usize },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LastPress {
     pub source: Source,
@@ -42,6 +49,10 @@ pub struct LastPress {
 #[derive(Debug, Default)]
 pub struct Probe {
     active: BTreeMap<u64, Pos2>,
+    /// The pad each finger, the mouse and each key went down on, released when it lifts.
+    held_touch: BTreeMap<u64, usize>,
+    held_mouse: Option<usize>,
+    actions: Vec<PadAction>,
     pub max_simultaneous: usize,
     pub touch_starts: u64,
     pub touch_cancels: u64,
@@ -57,6 +68,11 @@ pub struct Probe {
 impl Probe {
     pub fn active_touches(&self) -> usize {
         self.active.len()
+    }
+
+    /// Hits and releases since the last call, in input order.
+    pub fn take_actions(&mut self) -> Vec<PadAction> {
+        std::mem::take(&mut self.actions)
     }
 
     pub fn active_positions(&self) -> impl Iterator<Item = (u64, Pos2)> + '_ {
@@ -77,6 +93,9 @@ impl Probe {
                             self.max_simultaneous = self.max_simultaneous.max(self.active.len());
                             let press =
                                 self.press(Source::Touch, Some(id.0), *pos, rects, &mut hits);
+                            if let Some(pad) = press.pad {
+                                self.held_touch.insert(id.0, pad);
+                            }
                             self.last_touch = Some(press);
                         }
                         TouchPhase::Move => {
@@ -84,12 +103,14 @@ impl Probe {
                                 *p = *pos;
                             }
                         }
-                        TouchPhase::End => {
+                        TouchPhase::End | TouchPhase::Cancel => {
                             self.active.remove(&id.0);
-                        }
-                        TouchPhase::Cancel => {
-                            self.active.remove(&id.0);
-                            self.touch_cancels += 1;
+                            if let Some(pad) = self.held_touch.remove(&id.0) {
+                                self.actions.push(PadAction::Release { pad });
+                            }
+                            if *phase == TouchPhase::Cancel {
+                                self.touch_cancels += 1;
+                            }
                         }
                     }
                 }
@@ -103,7 +124,26 @@ impl Probe {
                         self.pointer_ignored += 1;
                     } else {
                         self.mouse_presses += 1;
-                        self.press(Source::Mouse, None, *pos, rects, &mut hits);
+                        let press = self.press(Source::Mouse, None, *pos, rects, &mut hits);
+                        self.held_mouse = press.pad;
+                    }
+                }
+                Event::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    ..
+                } => {
+                    if let Some(pad) = self.held_mouse.take() {
+                        self.actions.push(PadAction::Release { pad });
+                    }
+                }
+                Event::Key {
+                    key,
+                    pressed: false,
+                    ..
+                } => {
+                    if let Some(pad) = key_pad(*key) {
+                        self.actions.push(PadAction::Release { pad });
                     }
                 }
                 Event::Key {
@@ -126,6 +166,10 @@ impl Probe {
                             pad,
                             velocity: KEY_VELOCITY,
                             source: Source::Key,
+                        });
+                        self.actions.push(PadAction::Hit {
+                            pad,
+                            velocity: KEY_VELOCITY,
                         });
                     }
                 }
@@ -152,6 +196,7 @@ impl Probe {
                 velocity,
                 source,
             });
+            self.actions.push(PadAction::Hit { pad, velocity });
         }
         let press = LastPress {
             source,
@@ -198,6 +243,16 @@ mod tests {
         }
     }
 
+    fn releases(p: &mut Probe) -> Vec<usize> {
+        p.take_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                PadAction::Release { pad } => Some(pad),
+                PadAction::Hit { .. } => None,
+            })
+            .collect()
+    }
+
     fn key(key: Key, repeat: bool) -> Event {
         Event::Key {
             key,
@@ -242,6 +297,11 @@ mod tests {
             &rects(),
         );
         assert!(hits.is_empty());
+        assert_eq!(
+            releases(&mut p),
+            vec![0, 15],
+            "each finger lets go of its pad"
+        );
         assert_eq!(p.active_touches(), 0);
         assert_eq!(p.touch_cancels, 1);
         assert_eq!(p.max_simultaneous, 2);
@@ -266,6 +326,7 @@ mod tests {
             }]
         );
         assert_eq!(p.last.unwrap().source, Source::Mouse);
+        assert_eq!(releases(&mut p), vec![5]);
         assert!(
             p.handle(&[button(pos2(-10.0, 0.0), true)], &rects())
                 .is_empty()
@@ -291,6 +352,15 @@ mod tests {
                 .all(|h| h.velocity == KEY_VELOCITY && h.source == Source::Key)
         );
         assert_eq!(p.key_presses, 2);
+        let up = Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        p.handle(&[up], &rects());
+        assert_eq!(releases(&mut p), vec![0]);
     }
 
     #[test]
@@ -307,7 +377,28 @@ mod tests {
             &rects(),
         );
         assert_eq!(hits.len(), 1);
+        assert_eq!(
+            releases(&mut p),
+            vec![hits[0].pad],
+            "the emulated mouse release is not a second one"
+        );
         assert_eq!(p.active_touches(), 0);
         assert_eq!(p.max_simultaneous, 1);
+    }
+
+    #[test]
+    fn a_release_and_a_new_hit_on_one_pad_keep_their_order() {
+        let mut p = Probe::default();
+        let a = pos2(150.0, 150.0);
+        p.handle(&[touch(1, TouchPhase::Start, a)], &rects());
+        p.take_actions();
+        p.handle(
+            &[touch(1, TouchPhase::End, a), touch(2, TouchPhase::Start, a)],
+            &rects(),
+        );
+        let actions = p.take_actions();
+        assert!(matches!(actions[0], PadAction::Release { .. }));
+        assert!(matches!(actions[1], PadAction::Hit { .. }));
+        assert_eq!(actions.len(), 2);
     }
 }
