@@ -1,33 +1,88 @@
-# mpc-rs
+<div align="center">
 
-A 16-pad sampler in Rust with a multi-touch interface. It reads term-mpc projects.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo-light.svg" alt="mpc-rs" width="360">
+</picture>
+
+<p><strong>A pad sampler in Rust with a touch front end. Sibling of term-mpc.</strong></p>
+
+<p>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20edition-DEA584?logo=rust&amp;logoColor=white" alt="Rust, 2024 edition"></a>
+  <a href="#install-and-run"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-555" alt="Platform: Linux and macOS"></a>
+  <a href="#status"><img src="https://img.shields.io/badge/status-early%3A%20touch%20probe-d29922" alt="Status: early, touch probe"></a>
+  <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
+</p>
+
+<p>
+  <a href="#status">Status</a> ·
+  <a href="#install-and-run">Install</a> ·
+  <a href="#the-pads">Pads</a> ·
+  <a href="#workspace">Workspace</a> ·
+  <a href="https://github.com/lancekrogers/term-mpc">term-mpc</a>
+</p>
+
+</div>
+
+Sixteen pads, big enough for your fingers. Touch a pad and it plays,
+louder the higher up the pad you land. Touch several at once and they all
+sound.
+
+mpc-rs is built in three parts. An audio core with no UI. A real-time audio
+crate. An [egui](https://github.com/emilk/egui) app on top. It reads
+[term-mpc](https://github.com/lancekrogers/term-mpc) projects, so a kit you
+made there plays here. It is aimed at touchscreens first and, later,
+dedicated hardware.
 
 ## Status
 
-Early. What works today:
+Early. This is the touch probe: a pad grid and a readout, nothing more.
 
-- A 4x4 pad grid (pad 1 bottom-left) that plays a drum kit from fingers, mouse or keyboard.
-  Each finger plays its own pad; velocity comes from where the finger lands (top of a pad is loudest).
-- A touch probe readout: active touches, the most seen at once, the last touch (id, position,
-  pad, velocity) and whether input arrived as touch, mouse or key, plus the audio device, rate and buffer.
-- Kits from a term-mpc `project.json` (bank A: sample, tune, pan, level, end, reverse) or a folder of WAVs.
+What the code does today:
 
-Not yet: sequencer, song, sampling, effects, MIDI, saving projects.
+- A 4x4 pad grid, pad 1 at the bottom left.
+- Multi-touch: each finger plays its own pad.
+- Velocity from touch height: the top of a pad is loudest.
+- Mouse and keyboard play the same pads.
+- A bundled drum kit, or your own with `--kit`.
 
-The window, touch and sound have so far been checked only by tests that run without a window
-or an audio device.
+What has not been checked: it has never been run on Linux, and the window,
+the touch input and the sound have not been tried on real hardware. The
+tests run without a window or an audio device.
 
-## Layout
+What is not built yet: sequencer, song, sampling, effects, MIDI, saving
+projects.
 
-| Crate | What it does |
-| --- | --- |
-| `mpc-core` | Samples, kits and the voice mixer. No UI, no audio device, no threads; renders offline for tests. |
-| `mpc-audio` | Real-time output with cpal, fed from the UI through a lock-free queue; a null backend for tests. |
-| `mpc-app` | The egui pad window (binary `mpc-rs`). |
+The plan, in order:
 
-## Run
+1. Touch probe and pads
+2. Playback parity with term-mpc
+3. Project format
+4. Sequence record and playback
+5. Song and WAV export
+6. Sampling, chop, effects
+7. MIDI input
+8. Full panel and lessons
 
-Needs Rust (stable, 2024 edition) and [just](https://github.com/casey/just).
+## Install and run
+
+You need Rust (stable, 2024 edition) and [just](https://github.com/casey/just).
+
+**macOS:** the Xcode command line tools and Rust. Nothing else.
+
+**Arch Linux:**
+
+```sh
+sudo pacman -S --needed base-devel rustup just pkgconf alsa-lib \
+  wayland libxkbcommon mesa libx11 libxcursor libxrandr libxi
+rustup default stable
+```
+
+`alsa-lib` and `pkgconf` are needed to build. The rest load at run time:
+`wayland`, `libxkbcommon` and `mesa` for a Wayland window, the X11 libraries
+for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
+
+Then, from a clone of this repository:
 
 ```sh
 just probe            # pad grid with the touch probe readout
@@ -38,25 +93,31 @@ just test             # tests; no window, no sound
 just check all        # fmt, clippy, tests
 ```
 
-Keys: `z x c v` play pads 1-4, `a s d f` 5-8, `q w e r` 9-12, `1 2 3 4` 13-16.
+The probe readout shows active touches, the most seen at once, and the last
+touch (id, position, pad, velocity). It also says whether input came as touch,
+mouse or key, and names the audio device, rate and buffer.
 
-`--kit DIR` takes a folder holding a term-mpc `project.json` (library paths are looked up relative to
-the folder, then in its `samples/`), or a folder of `.wav` files, which go on pads 1-16 in name order.
+`--kit DIR` takes a folder with a term-mpc `project.json`. Sample paths are
+looked for relative to the folder, then in its `samples/`. Bank A is read:
+sample, tune, pan, level, end and reverse. A folder of `.wav` files also
+works: they go on pads 1 to 16 in name order.
 
-### Linux
+## The pads
 
-On Arch:
-
-```sh
-sudo pacman -S --needed base-devel rustup just pkgconf alsa-lib \
-  wayland libxkbcommon mesa libx11 libxcursor libxrandr libxi
-rustup default stable
+```
+keyboard        pads
+1 2 3 4         13 14 15 16
+q w e r          9 10 11 12
+a s d f          5  6  7  8
+z x c v          1  2  3  4
 ```
 
-`alsa-lib` and `pkgconf` are needed to build. The others are loaded at run time: `wayland`,
-`libxkbcommon` and `mesa` for the window under Wayland, the X11 libraries for X11 sessions.
-On a PipeWire desktop, sound reaches PipeWire through `pipewire-alsa`.
+Same layout as term-mpc. Keys play at a fixed velocity of 100.
 
-### macOS
+## Workspace
 
-Xcode command line tools and Rust; nothing else.
+| Crate | What it does |
+| --- | --- |
+| `mpc-core` | Samples, kits and the voice mixer. No UI, no audio device, no threads. Renders offline for tests. |
+| `mpc-audio` | Real-time output with cpal, fed from the UI through a lock-free queue. A null backend for tests. |
+| `mpc-app` | The egui pad window. The binary is `mpc-rs`. |

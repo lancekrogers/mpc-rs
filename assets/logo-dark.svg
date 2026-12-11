@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 200" width="520" height="200" role="img" aria-label="mpc-rs">
+  <rect x="8" y="8" width="148" height="184" rx="20" fill="#161b22" stroke="#3d444d" stroke-width="2"/>
+  <circle cx="82" cy="28" r="3.5" fill="#484f58"/>
+  <rect x="31" y="60" width="25" height="25" rx="5" fill="#00afff"/>
+  <rect x="62" y="60" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="93" y="60" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="124" y="60" width="25" height="25" rx="5" fill="#00afff"/>
+  <rect x="31" y="91" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="62" y="91" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="93" y="91" width="25" height="25" rx="5" fill="#ffd700"/>
+  <rect x="124" y="91" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="31" y="122" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="62" y="122" width="25" height="25" rx="5" fill="#ff8700"/>
+  <rect x="93" y="122" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="124" y="122" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="31" y="153" width="25" height="25" rx="5" fill="#ff5f5f"/>
+  <rect x="62" y="153" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="93" y="153" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <rect x="124" y="153" width="25" height="25" rx="5" fill="#30363d" stroke="#484f58" stroke-width="1.5"/>
+  <circle cx="74.5" cy="134.5" r="15" fill="none" stroke="#e6edf3" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="74.5" cy="134.5" r="5.5" fill="#e6edf3" fill-opacity="0.9"/>
+  <text x="184" y="122" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="-1"><tspan fill="#9198a1">mpc-</tspan><tspan fill="#f0f6fc">rs</tspan></text>
+</svg>
