@@ -5,6 +5,7 @@ use mpc_core::chop::MAX_SLICES;
 use mpc_core::fx::FxCommand;
 use mpc_core::fx::knob::KnobFx;
 use mpc_core::levels::SixteenLevels;
+use mpc_core::project::AutoParam;
 use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
 use mpc_core::{BLOCK, KitChange, Player, WarpSet};
@@ -90,6 +91,16 @@ pub enum Command {
         points: [f64; MAX_SLICES],
         count: u8,
     },
+    /// MAIN VOLUME, 0..1.
+    MainVolume(f64),
+    /// Kit volume in dB.
+    KitVolume(f64),
+    /// A knob or fader move on a pad parameter; recorded as automation while recording.
+    Automate {
+        pad: u8,
+        param: AutoParam,
+        value: f64,
+    },
 }
 
 impl Command {
@@ -153,6 +164,9 @@ pub struct Status {
     warp_misses: AtomicU64,
     rec_offset: AtomicU32,
     song_pos: AtomicI64,
+    peak_l: AtomicU32,
+    peak_r: AtomicU32,
+    sounding: [AtomicU64; 2],
 }
 
 impl Status {
@@ -215,6 +229,19 @@ impl Status {
             length: f(&self.length),
             bpm: f(&self.bpm),
         }
+    }
+    /// Output peaks (absolute, after the master stage) since the last call; resets them.
+    pub fn take_peaks(&self) -> (f32, f32) {
+        let r = Ordering::Relaxed;
+        (
+            f32::from_bits(self.peak_l.swap(0, r)),
+            f32::from_bits(self.peak_r.swap(0, r)),
+        )
+    }
+    /// Pads with a voice sounding, as last rendered.
+    pub fn sounding(&self, pad: usize) -> bool {
+        let word = self.sounding[(pad / 64).min(1)].load(Ordering::Relaxed);
+        pad < 128 && word & (1 << (pad % 64)) != 0
     }
     pub(crate) fn note_dropped(&self) {
         self.dropped_commands.fetch_add(1, Ordering::Relaxed);
@@ -420,6 +447,9 @@ impl Engine {
                 let old = p.set_song(song);
                 self.discard(Trash::Song(old));
             }
+            Command::MainVolume(v) => p.mixer_mut().set_main_volume(v),
+            Command::KitVolume(db) => p.mixer_mut().set_kit_volume_db(db),
+            Command::Automate { pad, param, value } => p.automate(pad as usize, param, value),
         }
     }
 
@@ -433,6 +463,14 @@ impl Engine {
         if let Some(tap) = &mut self.tap {
             tap.process(&mut self.l[..], &mut self.r[..]);
         }
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let (pl, pr) = (peak(&self.l[..]), peak(&self.r[..]));
+        self.status
+            .peak_l
+            .fetch_max(pl.to_bits(), Ordering::Relaxed);
+        self.status
+            .peak_r
+            .fetch_max(pr.to_bits(), Ordering::Relaxed);
         self.played = 0;
     }
 
@@ -496,6 +534,14 @@ impl Engine {
         s.warp_misses.store(self.player.mixer().warp_misses(), r);
         s.active_voices
             .store(self.player.mixer().active_voices() as u32, r);
+        let sounding = self.player.mixer().pads_sounding();
+        for (w, word) in s.sounding.iter().enumerate() {
+            let mut bits = 0u64;
+            for (i, on) in sounding.iter().skip(w * 64).take(64).enumerate() {
+                bits |= u64::from(*on) << i;
+            }
+            word.store(bits, r);
+        }
     }
 
     pub fn end_callback(&mut self, frames: usize) {

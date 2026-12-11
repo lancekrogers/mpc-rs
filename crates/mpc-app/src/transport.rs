@@ -252,6 +252,17 @@ impl Deck {
         self.erase
     }
 
+    /// An undo snapshot before an edit the app makes itself.
+    pub fn push_undo(&mut self, p: &Project) {
+        self.history.push(p);
+    }
+
+    /// The engine's new copy of a sequence the app edited, with fresh room.
+    pub fn sequence_command(&mut self, index: usize, s: &Session) -> Command {
+        self.since.remove(&index);
+        self.sequence(index, s)
+    }
+
     fn sequence(&self, index: usize, s: &Session) -> Command {
         Command::SetSequence {
             index: index as u8,

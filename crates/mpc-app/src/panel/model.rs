@@ -5,10 +5,14 @@ use std::collections::BTreeMap;
 
 use egui::Key;
 
+pub use super::data::ScreenData;
+
 pub type ControlId = &'static str;
 
 /// What a model gives the panel to draw, and how it is told what the hands did.
 pub trait PanelModel {
+    /// The clock in seconds, before this frame's actions.
+    fn begin(&mut self, _now: f64) {}
     fn view(&self) -> PanelView;
     fn act(&mut self, action: PanelAction);
     /// Called once a frame with the clock in seconds; true asks for another frame soon.
@@ -218,6 +222,11 @@ pub struct Meters {
     pub left: f32,
     pub right: f32,
     pub input: Option<f32>,
+    /// The highest recent peaks, held for a moment.
+    pub hold_left: f32,
+    pub hold_right: f32,
+    /// Something reached full scale recently.
+    pub clip: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -237,6 +246,8 @@ pub struct PanelView {
     pub power: bool,
     pub project: String,
     pub status: String,
+    /// What the display shows, as data for a graphical display.
+    pub screen: ScreenData,
 }
 
 impl PanelView {

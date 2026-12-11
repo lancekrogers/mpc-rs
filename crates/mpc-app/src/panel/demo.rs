@@ -560,7 +560,7 @@ impl PanelModel for DemoModel {
             meters: Meters {
                 left: self.peak.0,
                 right: self.peak.1,
-                input: None,
+                ..Meters::default()
             },
             transport: Transport {
                 state: self.transport,
@@ -573,6 +573,7 @@ impl PanelModel for DemoModel {
             power: false,
             project: "demo".into(),
             status: self.status.clone(),
+            ..PanelView::default()
         }
     }
 

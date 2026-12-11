@@ -1,10 +1,13 @@
 //! The full hardware-style panel: display, pads, buttons, knobs, encoder, fader and meters.
-//! It talks to the engine only through [`PanelModel`]; `--panel` shows it over a demo model.
+//! It talks to the engine only through [`PanelModel`]: [`EngineModel`] plays the real engine,
+//! `--panel-demo` shows a demo model.
 
 mod controls;
+pub mod data;
 mod demo;
 mod display;
 mod draw;
+mod engine;
 mod input;
 mod keys;
 mod layout;
@@ -22,6 +25,7 @@ use std::process::ExitCode;
 use egui::{Ui, ViewportCommand};
 
 pub use demo::DemoModel;
+pub use engine::EngineModel;
 pub use input::PanelInput;
 pub use layout::Layout;
 pub use model::{PanelAction, PanelModel};
@@ -50,6 +54,7 @@ impl<M: PanelModel> Panel<M> {
             _ => Layout::new(screen),
         };
         let (events, now) = ui.input(|i| (i.events.clone(), i.time));
+        self.model.begin(now);
         let before = self.model.view();
         let actions = self.input.handle(&events, &layout, &before);
         for a in &actions {
@@ -66,11 +71,12 @@ impl<M: PanelModel> Panel<M> {
     }
 }
 
-struct PanelApp {
-    panel: Panel<DemoModel>,
+struct PanelApp<M: PanelModel> {
+    panel: Panel<M>,
+    on_quit: fn(&mut M),
 }
 
-impl eframe::App for PanelApp {
+impl<M: PanelModel> eframe::App for PanelApp<M> {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let actions = self.panel.show(ui);
         if actions.iter().any(|a| {
@@ -86,21 +92,25 @@ impl eframe::App for PanelApp {
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
     }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        (self.on_quit)(&mut self.panel.model);
+    }
 }
 
-const USAGE: &str = "usage: mpc-rs --panel [--fullscreen]
+const USAGE: &str = "usage: mpc-rs --panel-demo [--fullscreen]
 
-  --panel        the full panel over a demo model (no engine, no sound yet)
+  --panel-demo   the panel over a demo model (no engine, no sound)
   --fullscreen   start fullscreen";
 
-/// Runs the panel when `--panel` is among the arguments; None otherwise.
+/// Runs the demo panel when `--panel-demo` is among the arguments; None otherwise.
 pub fn run_from_args(args: impl IntoIterator<Item = String>) -> Option<ExitCode> {
     let args: Vec<String> = args.into_iter().collect();
-    if !args.iter().any(|a| a == "--panel") {
+    if !args.iter().any(|a| a == "--panel-demo") {
         return None;
     }
     let mut fullscreen = false;
-    for a in args.iter().filter(|a| *a != "--panel") {
+    for a in args.iter().filter(|a| *a != "--panel-demo") {
         match a.as_str() {
             "--fullscreen" => fullscreen = true,
             "-h" | "--help" => {
@@ -108,13 +118,19 @@ pub fn run_from_args(args: impl IntoIterator<Item = String>) -> Option<ExitCode>
                 return Some(ExitCode::SUCCESS);
             }
             other => {
-                eprintln!("--panel: unsupported argument: {other}\n{USAGE}");
+                eprintln!("--panel-demo: unsupported argument: {other}\n{USAGE}");
                 return Some(ExitCode::from(2));
             }
         }
     }
+    Some(run(DemoModel::with_drum_names(), fullscreen, |_| {}))
+}
+
+/// Opens the panel window over `model` until it is closed.
+pub fn run<M: PanelModel + 'static>(model: M, fullscreen: bool, on_quit: fn(&mut M)) -> ExitCode {
     let app = PanelApp {
-        panel: Panel::new(DemoModel::with_drum_names()),
+        panel: Panel::new(model),
+        on_quit,
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -123,15 +139,13 @@ pub fn run_from_args(args: impl IntoIterator<Item = String>) -> Option<ExitCode>
             .with_fullscreen(fullscreen),
         ..Default::default()
     };
-    Some(
-        match eframe::run_native("mpc-rs", options, Box::new(|_cc| Ok(Box::new(app)))) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("window: {e}");
-                ExitCode::from(1)
-            }
-        },
-    )
+    match eframe::run_native("mpc-rs", options, Box::new(|_cc| Ok(Box::new(app)))) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("window: {e}");
+            ExitCode::from(1)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -142,12 +156,13 @@ mod tests {
     fn only_the_panel_flag_opts_in_and_bad_arguments_are_refused() {
         let args = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
         assert!(run_from_args(args("--kit /k --probe")).is_none());
+        assert!(run_from_args(args("--panel")).is_none());
         assert_eq!(
-            run_from_args(args("--panel --nope")),
+            run_from_args(args("--panel-demo --nope")),
             Some(ExitCode::from(2))
         );
         assert_eq!(
-            run_from_args(args("--panel --help")),
+            run_from_args(args("--panel-demo --help")),
             Some(ExitCode::SUCCESS)
         );
     }

@@ -34,7 +34,7 @@ pub enum Audio {
 }
 
 impl Audio {
-    fn controller(&self) -> Option<&Controller> {
+    pub(crate) fn controller(&self) -> Option<&Controller> {
         match self {
             Audio::Running { controller, .. } => Some(controller),
             #[cfg(test)]
@@ -43,7 +43,7 @@ impl Audio {
         }
     }
 
-    fn controller_mut(&mut self) -> Option<&mut Controller> {
+    pub(crate) fn controller_mut(&mut self) -> Option<&mut Controller> {
         match self {
             Audio::Running { controller, .. } => Some(controller),
             #[cfg(test)]

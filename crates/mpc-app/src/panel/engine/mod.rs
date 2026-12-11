@@ -1,0 +1,435 @@
+//! The panel over the real engine. Pads, transport and every screen act on the session and
+//! reach the audio thread only through commands; the view reads the project and the engine's
+//! published status.
+
+mod chop;
+mod controls;
+mod fx;
+mod holds;
+mod menus;
+mod pads;
+mod params;
+mod project;
+mod record;
+mod sample;
+mod screen;
+mod seq;
+mod song;
+mod stepedit;
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+
+use mpc_audio::{Command, Controller, Transport};
+use mpc_core::fx::FxCommand;
+use mpc_core::project::SEQUENCE_COUNT;
+use mpc_core::timing::Division;
+use mpc_core::{Kit, PAD_COUNT, PADS, PadParams};
+
+use super::model::{Contact, PanelAction, PanelModel, PanelView};
+use crate::app::Audio;
+use crate::capture::Sampling;
+use crate::live::Live;
+use crate::midi::Midi;
+use crate::session::Session;
+use crate::transport::Deck;
+
+use holds::Holds;
+use pads::Role;
+use screen::ScreenId;
+
+/// Seconds a hit lights its pad.
+const FLASH: f64 = 0.15;
+/// Seconds a changed project waits before it is saved by itself.
+const AUTOSAVE_AFTER: f64 = 2.0;
+/// Seconds a meter peak is held.
+const PEAK_HOLD: f64 = 1.5;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Copy {
+    pub seq: bool,
+    pub from: usize,
+    pub to: Vec<usize>,
+}
+
+#[derive(Debug, Default)]
+struct MeterHold {
+    level: (f32, f32),
+    hold: (f32, f32),
+    held_at: f64,
+    clip_at: f64,
+}
+
+pub struct EngineModel {
+    session: Session,
+    kit: Kit,
+    audio: Audio,
+    rate: u32,
+    deck: Deck,
+    live: Live,
+    sampling: Option<Sampling>,
+    midi: Midi,
+    now: f64,
+    screen: ScreenId,
+    /// Where a menu opened from returns to.
+    back: ScreenId,
+    bank: usize,
+    /// The selected pad, 0..128.
+    sel: usize,
+    holds: Holds,
+    held_pads: BTreeMap<Contact, (usize, Role)>,
+    flash: [f64; PAD_COUNT],
+    note_repeat: bool,
+    division: Division,
+    mute_mode: bool,
+    copy: Option<Copy>,
+    meter: MeterHold,
+    count_in_from: Option<u64>,
+    dirty_since: Option<f64>,
+    autosave_note: bool,
+    ui: screen::UiState,
+    pub quit: bool,
+}
+
+impl EngineModel {
+    pub fn new(session: Session, kit: Kit, audio: Audio, rate: u32) -> Self {
+        let live = Live::new(&kit, &session.project);
+        let mut m = Self {
+            session,
+            kit,
+            audio,
+            rate: rate.max(1),
+            deck: Deck::default(),
+            live,
+            sampling: None,
+            midi: Midi::Off(""),
+            now: 0.0,
+            screen: ScreenId::Sample,
+            back: ScreenId::Sample,
+            bank: 0,
+            sel: 0,
+            holds: Holds::default(),
+            held_pads: BTreeMap::new(),
+            flash: [f64::NEG_INFINITY; PAD_COUNT],
+            note_repeat: false,
+            division: Division::Q16,
+            mute_mode: false,
+            copy: None,
+            meter: MeterHold::default(),
+            count_in_from: None,
+            dirty_since: None,
+            autosave_note: false,
+            ui: screen::UiState::default(),
+            quit: false,
+        };
+        if m.controller().is_none() {
+            m.say("no audio device: pads and the transport make no sound");
+        }
+        m
+    }
+
+    pub fn with_sampling(mut self, sampling: Sampling) -> Self {
+        self.sampling = Some(sampling);
+        self
+    }
+
+    pub fn with_midi(mut self, midi: Midi) -> Self {
+        self.midi = midi;
+        self
+    }
+
+    fn controller(&self) -> Option<&Controller> {
+        self.audio.controller()
+    }
+
+    /// Transport as the engine last rendered it (stopped with no audio).
+    fn t(&self) -> Transport {
+        self.controller()
+            .map(|c| c.status().transport())
+            .unwrap_or_default()
+    }
+
+    fn rec_offset(&self) -> u32 {
+        self.controller().map_or(0, |c| c.status().rec_offset())
+    }
+
+    fn say(&mut self, text: impl Into<String>) {
+        self.session.message = text.into();
+    }
+
+    /// Sends commands to the audio thread; effect settings are kept for saving too.
+    fn send(&mut self, cmds: impl IntoIterator<Item = Command>) {
+        let mut dropped = false;
+        let mut any = false;
+        for c in cmds {
+            any = true;
+            if let Command::Fx(fx) = &c {
+                self.session.fx.apply(fx);
+                if !matches!(
+                    fx,
+                    FxCommand::PadFxDown { .. }
+                        | FxCommand::PadFxPressure { .. }
+                        | FxCommand::PadFxUp { .. }
+                ) {
+                    self.session.dirty = true;
+                }
+            }
+            match self.audio.controller_mut() {
+                Some(ctl) => dropped |= !ctl.send(c),
+                None => drop(c),
+            }
+        }
+        if dropped {
+            self.say("audio is busy: a control was dropped");
+        } else if any && self.controller().is_none() && self.session.message.is_empty() {
+            self.say("no audio device: nothing plays");
+        }
+    }
+
+    /// Brings the engine in step with the project and kit after edits.
+    fn flush(&mut self) {
+        let changes = self.live.changes(&self.kit, &self.session.project);
+        self.send(changes);
+    }
+
+    /// The pad's parameters, as the kit plays them.
+    fn pad(&self, pad: usize) -> &PadParams {
+        &self.kit.pads[pad.min(PAD_COUNT - 1)]
+    }
+
+    /// Edits a pad's parameters in the project and the kit (the kit keeps its sample index).
+    fn edit_pad(&mut self, pad: usize, f: impl FnOnce(&mut PadParams)) {
+        let pad = pad.min(PAD_COUNT - 1);
+        let before = self.kit.pads[pad].clone();
+        let mut p = before.clone();
+        f(&mut p);
+        p.sample = before.sample;
+        if p == before {
+            return;
+        }
+        let mut stored = p.clone();
+        stored.sample = None;
+        self.session.project.pads[pad].params = stored;
+        self.kit.pads[pad] = p.clone();
+        self.session.dirty = true;
+        self.flush();
+        let t = self.t();
+        if t.recording {
+            let autos = params::automation(&before, &p);
+            self.send(autos.into_iter().map(|(param, value)| Command::Automate {
+                pad: pad as u8,
+                param,
+                value,
+            }));
+        }
+    }
+
+    fn sample_name(&self, pad: usize) -> Option<&str> {
+        self.kit.sample_name(pad)
+    }
+
+    fn pad_label(&self, pad: usize) -> String {
+        format!(
+            "{}{:02}",
+            (b'A' + (pad / PADS) as u8) as char,
+            pad % PADS + 1
+        )
+    }
+
+    fn seq_index(&self) -> usize {
+        self.t().sequence.min(SEQUENCE_COUNT - 1)
+    }
+
+    fn shift(&self) -> bool {
+        self.holds.shift()
+    }
+
+    fn set_screen(&mut self, id: ScreenId) {
+        if self.screen == id {
+            return;
+        }
+        screen::get(self.screen).leave(self);
+        if !id.is_menu() {
+            self.back = id;
+        } else if !self.screen.is_menu() {
+            self.back = self.screen;
+        }
+        self.screen = id;
+        screen::get(id).enter(self);
+        self.say(screen::get(id).title(self));
+    }
+
+    /// Back where a menu was opened from.
+    fn close_menu(&mut self) {
+        let to = self.back;
+        self.set_screen(to);
+    }
+
+    fn undo_point(&mut self) {
+        let p = self.session.project.clone();
+        self.deck.push_undo(&p);
+    }
+
+    /// The engine's copy of a sequence after the app changed it.
+    fn sequence_changed(&mut self, index: usize) {
+        let cmd = self.deck.sequence_command(index, &self.session);
+        self.session.dirty = true;
+        self.send([cmd]);
+    }
+
+    fn sync_engine(&mut self) {
+        if let Some(ctl) = self.audio.controller_mut() {
+            let (deck, session) = (&mut self.deck, &mut self.session);
+            ctl.drain(|r| deck.recorded(r, session));
+        }
+        let fresh = self.deck.refresh(&self.session, false);
+        self.send(fresh);
+        if let Some(sampling) = self.sampling.as_mut() {
+            for note in sampling.collect(&mut self.session, &mut self.kit) {
+                self.session.message = note;
+            }
+        }
+        self.flush();
+        if let Some(ctl) = self.audio.controller_mut() {
+            ctl.collect_trash();
+        }
+    }
+
+    fn update_meters(&mut self) {
+        let (l, r) = self
+            .controller()
+            .map_or((0.0, 0.0), |c| c.status().take_peaks());
+        let m = &mut self.meter;
+        let decay = 0.6f32;
+        m.level = ((m.level.0 * decay).max(l), (m.level.1 * decay).max(r));
+        if l >= m.hold.0 || r >= m.hold.1 || self.now - m.held_at > PEAK_HOLD {
+            m.hold = (l.max(m.level.0), r.max(m.level.1));
+            m.held_at = self.now;
+        }
+        if l >= 1.0 || r >= 1.0 {
+            m.clip_at = self.now;
+        }
+    }
+
+    fn update_count_in(&mut self) {
+        let t = self.t();
+        let frames = self.controller().map_or(0, |c| c.status().frames());
+        self.count_in_from = match (t.count_in, self.count_in_from) {
+            (true, None) => Some(frames),
+            (true, keep) => keep,
+            (false, _) => None,
+        };
+    }
+
+    /// Beat of the count-in, 1-based, and beats per bar.
+    fn count_in_beat(&self) -> (u8, u8) {
+        let of = self.session.project.time_sig[0].clamp(1, 32) as u8;
+        let Some(from) = self.count_in_from else {
+            return (1, of);
+        };
+        let frames = self.controller().map_or(0, |c| c.status().frames());
+        let seconds = frames.saturating_sub(from) as f64 / self.rate as f64;
+        let beat_len =
+            60.0 / self.t().bpm.max(1.0) * 4.0 / self.session.project.time_sig[1].max(1) as f64;
+        (((seconds / beat_len) as u8).saturating_add(1).min(of), of)
+    }
+
+    fn autosave(&mut self) {
+        if !self.session.dirty {
+            self.dirty_since = None;
+            return;
+        }
+        let since = *self.dirty_since.get_or_insert(self.now);
+        if self.now - since < AUTOSAVE_AFTER {
+            return;
+        }
+        self.dirty_since = None;
+        if self.session.dir.is_none() {
+            if !self.autosave_note {
+                self.autosave_note = true;
+            }
+            return;
+        }
+        let keep = self.session.message.clone();
+        match self.session.save() {
+            Ok(()) => self.session.message = keep,
+            Err(_) => {
+                let why = self.session.message.clone();
+                self.say(format!("auto-{why}"));
+            }
+        }
+    }
+
+    pub fn save_now(&mut self) {
+        let _ = self.session.save();
+    }
+
+    /// The app is closing: save what changed into the project folder.
+    pub fn closing(&mut self) {
+        if self.session.dirty && self.session.dir.is_some() {
+            let _ = self.session.save();
+        }
+    }
+
+    #[cfg(test)]
+    fn backend(&mut self) -> Option<&mut mpc_audio::NullBackend> {
+        match &mut self.audio {
+            Audio::Null { backend, .. } => Some(backend),
+            _ => None,
+        }
+    }
+}
+
+impl PanelModel for EngineModel {
+    fn begin(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    fn view(&self) -> PanelView {
+        view::build(self)
+    }
+
+    fn act(&mut self, action: PanelAction) {
+        match action {
+            PanelAction::PadDown {
+                pad,
+                velocity,
+                contact,
+                shift,
+            } => self.pad_down(pad, velocity, contact, shift),
+            PanelAction::PadUp { contact, .. } => self.pad_up(contact),
+            PanelAction::Press { control, shift, .. } => self.press(control, shift),
+            PanelAction::Release { control, .. } => self.release(control),
+            PanelAction::Turn {
+                control,
+                steps,
+                shift,
+            } => self.turn(control, steps, shift),
+            PanelAction::Set { control, value } => self.set(control, value),
+            PanelAction::Dead { control, shift } => self.dead(control, shift),
+        }
+        self.flush();
+    }
+
+    fn tick(&mut self, now: f64) -> bool {
+        self.now = now;
+        self.sync_engine();
+        self.update_meters();
+        self.update_count_in();
+        if let Some(pad) = self.midi.new_hit() {
+            self.flash[pad] = now;
+        }
+        self.autosave();
+        let t = self.t();
+        let flashing = self.flash.iter().any(|&f| now - f < FLASH);
+        flashing
+            || t.playing
+            || t.armed
+            || self.meter.level.0 > 0.001
+            || self.meter.level.1 > 0.001
+            || self.sampling.is_some() && self.screen == ScreenId::Record
+    }
+}

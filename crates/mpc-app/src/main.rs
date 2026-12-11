@@ -20,13 +20,17 @@ use mpc_core::record::RecConfig;
 use session::Session;
 
 const USAGE: &str =
-    "usage: mpc-rs [--project <dir> | --kit <dir>] [--probe] [--buffer <frames>] [--fullscreen]
-              [--touch window|direct|auto] [--touch-device <path>]
+    "usage: mpc-rs [--project <dir> | --kit <dir>] [--simple | --probe] [--buffer <frames>]
+              [--fullscreen] [--touch window|direct|auto] [--touch-device <path>]
               [--input <name|default|index> | --input list]
+       mpc-rs --panel-demo [--fullscreen]
 
   --project <dir>    open a term-mpc project folder and save into it (created on first save)
   --kit <dir>        play a folder with a term-mpc project.json, or a folder of WAVs (not saved)
-  --probe            show the touch probe readout
+  --panel            the full panel (the default)
+  --simple           the simple pad grid with a transport bar instead of the panel
+  --probe            the simple pad grid with the touch probe readout
+  --panel-demo       the panel over a demo model: no engine, no sound
   --buffer <frames>  requested audio buffer (default 256; the device default if refused)
   --fullscreen       start fullscreen
   --touch <mode>     window: touches from the window only; direct: also read the touchscreen
@@ -41,6 +45,8 @@ struct Args {
     project: Option<PathBuf>,
     kit: Option<PathBuf>,
     probe: bool,
+    /// The simple pad grid instead of the panel.
+    grid: bool,
     buffer: Option<u32>,
     fullscreen: bool,
     touch: touch::Options,
@@ -52,6 +58,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         project: None,
         kit: None,
         probe: false,
+        grid: false,
         buffer: Some(256),
         fullscreen: false,
         touch: touch::Options::default(),
@@ -62,7 +69,12 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         match arg.as_str() {
             "--kit" => out.kit = Some(it.next().ok_or("--kit needs a folder")?.into()),
             "--project" => out.project = Some(it.next().ok_or("--project needs a folder")?.into()),
-            "--probe" => out.probe = true,
+            "--probe" => {
+                out.probe = true;
+                out.grid = true;
+            }
+            "--simple" => out.grid = true,
+            "--panel" => out.grid = false,
             "--fullscreen" => out.fullscreen = true,
             "--touch" => {
                 out.touch.mode = touch::Mode::parse(&it.next().ok_or("--touch needs a mode")?)?
@@ -170,6 +182,16 @@ fn main() -> ExitCode {
         }
     };
     let midi = midi::Midi::start(&midi_args, &mut audio);
+    if !args.grid {
+        let rate = match &audio {
+            Audio::Running { output, .. } => output.info.sample_rate,
+            _ => 44_100,
+        };
+        let model = panel::EngineModel::new(session, kit, audio, rate)
+            .with_sampling(sampling)
+            .with_midi(midi);
+        return panel::run(model, args.fullscreen, panel::EngineModel::closing);
+    }
     let mut app = PadApp::new(&kit, session, audio, args.probe).with_touch(args.touch);
     app.midi = midi;
     app.sampling = Some(sampling);
@@ -206,6 +228,7 @@ mod tests {
                 project: None,
                 kit: Some("/k".into()),
                 probe: true,
+                grid: true,
                 buffer: Some(128),
                 fullscreen: true,
                 touch: touch::Options::default(),
@@ -213,6 +236,10 @@ mod tests {
             }
         );
         assert_eq!(parse("").unwrap().buffer, Some(256));
+        assert!(!parse("").unwrap().grid, "the panel is the default");
+        assert!(!parse("--panel").unwrap().grid);
+        let simple = parse("--simple").unwrap();
+        assert!(simple.grid && !simple.probe);
         assert_eq!(parse("--buffer 0").unwrap().buffer, None);
         let t = parse("--touch direct --touch-device /dev/input/event3")
             .unwrap()

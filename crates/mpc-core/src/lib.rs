@@ -18,6 +18,7 @@ pub mod sample_edit;
 pub mod sample_file;
 pub mod seq;
 pub mod seqedit;
+pub mod seqtools;
 pub mod song;
 pub mod stretch;
 pub mod take;

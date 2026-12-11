@@ -208,6 +208,15 @@ fn the_sequencer_path_does_not_allocate() {
                 ctl.send(Command::Play { cont: true });
                 ctl.send(Command::Recall);
             }
+            if round % 10 == 5 {
+                ctl.send(Command::MainVolume(0.5 + round as f64 / 200.0));
+                ctl.send(Command::KitVolume(-(round as f64) / 10.0));
+                ctl.send(Command::Automate {
+                    pad: 2,
+                    param: AutoParam::Cutoff,
+                    value: round as f64,
+                });
+            }
             for pad in 0..16 {
                 ctl.hit(pad, 40 + pad as u8);
                 if (round + pad) % 3 == 0 {
@@ -228,6 +237,9 @@ fn the_sequencer_path_does_not_allocate() {
     assert_eq!(s.leaked(), 0);
     assert_eq!(s.warp_misses(), 0, "every tempo had its renders");
     assert_eq!(s.rec_offset(), 300);
+    let (l, r) = s.take_peaks();
+    assert!(l > 0.0 && r > 0.0, "peaks are published");
+    assert_eq!(s.take_peaks(), (0.0, 0.0), "and reset when read");
 }
 
 #[test]

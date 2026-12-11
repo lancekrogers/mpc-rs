@@ -1,0 +1,183 @@
+//! The engine model driven by panel actions over the null audio backend.
+
+mod pads;
+mod transport;
+
+use std::path::PathBuf;
+
+use mpc_audio::NullBackend;
+use mpc_core::Player;
+
+use super::EngineModel;
+use crate::app::Audio;
+use crate::panel::model::{Contact, PanelAction, PanelModel, PanelView};
+use crate::session::Session;
+
+pub const RATE: u32 = 44_100;
+
+pub struct Rig {
+    pub m: EngineModel,
+    /// Seconds of audio pulled so far: the clock the model sees.
+    pub now: f64,
+    pub audio: Vec<f32>,
+    next_touch: u64,
+}
+
+#[allow(dead_code)]
+pub fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mpc-rs-engine-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+impl Rig {
+    pub fn with(session: Session, kit: mpc_core::Kit, fx: bool) -> Rig {
+        let mut player = Player::new(kit.clone(), &session.project, RATE);
+        if fx {
+            player.install_fx(&session.project);
+        }
+        let (controller, backend) = NullBackend::new(player, 2);
+        let audio = Audio::Null {
+            controller,
+            backend: Box::new(backend),
+        };
+        let mut m = EngineModel::new(session, kit, audio, RATE);
+        m.begin(1.0);
+        m.tick(1.0);
+        Rig {
+            m,
+            now: 1.0,
+            audio: Vec::new(),
+            next_touch: 1,
+        }
+    }
+
+    /// The bundled kit at 120 BPM with empty one-bar sequences.
+    pub fn bundled() -> Rig {
+        let (mut s, kit) = Session::bundled().unwrap();
+        s.project.bpm = 120.0;
+        for q in &mut s.project.sequences {
+            q.bars = 1;
+            q.events.clear();
+        }
+        Rig::with(s, kit, false)
+    }
+
+    /// A new project folder from the bundled kit.
+    #[allow(dead_code)]
+    pub fn project(dir: &std::path::Path, fx: bool) -> Rig {
+        let (mut s, kit) = Session::open(dir).unwrap();
+        s.project.bpm = 120.0;
+        for q in &mut s.project.sequences {
+            q.bars = 1;
+            q.events.clear();
+        }
+        Rig::with(s, kit, fx)
+    }
+
+    pub fn act(&mut self, a: PanelAction) {
+        self.m.begin(self.now);
+        self.m.act(a);
+    }
+
+    pub fn press(&mut self, control: &'static str) {
+        self.act(PanelAction::Press {
+            control,
+            contact: Contact::Mouse,
+            shift: false,
+        });
+    }
+
+    pub fn release(&mut self, control: &'static str) {
+        self.act(PanelAction::Release {
+            control,
+            contact: Contact::Mouse,
+        });
+    }
+
+    pub fn tap(&mut self, control: &'static str) {
+        self.press(control);
+        self.release(control);
+    }
+
+    /// SHIFT held while `control` is tapped.
+    pub fn shift_tap(&mut self, control: &'static str) {
+        self.press("shift");
+        self.tap(control);
+        self.release("shift");
+    }
+
+    pub fn pad_down(&mut self, pad: usize, velocity: u8) -> Contact {
+        let c = Contact::Touch(self.next_touch);
+        self.next_touch += 1;
+        self.act(PanelAction::PadDown {
+            pad,
+            velocity,
+            contact: c,
+            shift: false,
+        });
+        c
+    }
+
+    pub fn pad_up(&mut self, pad: usize, contact: Contact) {
+        self.act(PanelAction::PadUp { pad, contact });
+    }
+
+    pub fn hit(&mut self, pad: usize, velocity: u8) {
+        let c = self.pad_down(pad, velocity);
+        self.pad_up(pad, c);
+    }
+
+    pub fn turn(&mut self, control: &'static str, steps: i32) {
+        self.act(PanelAction::Turn {
+            control,
+            steps,
+            shift: false,
+        });
+    }
+
+    /// Renders `seconds` of audio in 512-frame callbacks, ticking the model after each.
+    pub fn run(&mut self, seconds: f64) -> Vec<f32> {
+        let frames = (seconds * RATE as f64).round() as usize;
+        let mut out = Vec::with_capacity(frames * 2);
+        let mut done = 0;
+        while done < frames {
+            let n = (frames - done).min(512);
+            let block = self.m.backend().unwrap().pull(n);
+            out.extend(block);
+            done += n;
+            self.now += n as f64 / RATE as f64;
+            self.m.begin(self.now);
+            self.m.tick(self.now);
+        }
+        self.audio.extend_from_slice(&out);
+        out
+    }
+
+    pub fn view(&self) -> PanelView {
+        self.m.view()
+    }
+
+    pub fn status(&self) -> String {
+        self.m.session.message.clone()
+    }
+
+    pub fn text(&self) -> String {
+        let d = self.view().display;
+        d.lines
+            .iter()
+            .map(|l| l.0.iter().map(|s| s.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    pub fn healthy(&self) {
+        let s = self.m.controller().unwrap().status();
+        assert_eq!(s.dropped_commands(), 0, "commands dropped");
+        assert_eq!(s.leaked(), 0, "replaced data leaked");
+    }
+}
+
+pub fn peak(x: &[f32]) -> f32 {
+    x.iter().fold(0.0, |m, v| m.max(v.abs()))
+}
