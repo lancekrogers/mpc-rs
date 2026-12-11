@@ -5,9 +5,12 @@ mod engine;
 pub mod fake;
 mod input;
 pub mod midi;
+mod midi_out;
+mod midi_tee;
 mod null;
 mod output;
 mod sender;
+mod sync;
 mod take_writer;
 mod tap;
 
@@ -19,11 +22,19 @@ pub use engine::{
 pub use input::{
     CaptureError, CpalInputs, InputFeed, InputHost, InputShared, InputSpec, OpenedInput, resolve,
 };
+pub use midi_out::{MidiOut, MidiSink, OutStats, PadNotes};
+#[cfg(unix)]
+pub use midi_tee::VirtualSource;
+pub use midi_tee::{
+    MidiIn, MidirSink, PHASE_TOLERANCE_TICKS, SharedSender, SyncReport, TeeSource, TransportSink,
+    encode, list_output_ports,
+};
 pub use null::NullBackend;
 pub use output::{
     AudioError, Output, OutputInfo, OutputOptions, start_output, start_output_tapped,
     write_converted,
 };
 pub use sender::Sender;
+pub use sync::{CLOCK_RING, ClockFeed, ClockMsg, ClockOut, ClockShared, clock_pair};
 pub use take_writer::{STREAM_RING_SECONDS, WrittenTake};
 pub use tap::{CaptureTap, OutputTap, TapShared};

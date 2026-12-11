@@ -9,6 +9,7 @@ pub mod kit;
 pub mod levels;
 pub mod limits;
 pub mod midi;
+pub mod midi_sync;
 pub mod mixer;
 pub mod pad;
 pub mod params;
