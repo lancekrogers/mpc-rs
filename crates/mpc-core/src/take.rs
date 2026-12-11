@@ -174,6 +174,7 @@ pub fn resample_offline(kit: Kit, events: &[Event], frames: usize) -> Take {
         reason: StopReason::Manual,
         pre_roll: 0,
         dropped_frames: 0,
+        xruns: 0,
         peak,
     }
 }
@@ -195,6 +196,7 @@ mod tests {
             reason: StopReason::Manual,
             pre_roll: 0,
             dropped_frames: 0,
+            xruns: 0,
             peak: 1.0,
         }
     }

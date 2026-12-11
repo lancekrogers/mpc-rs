@@ -31,6 +31,7 @@ struct OpenInput {
     rx: rtrb::Consumer<f32>,
     shared: Arc<InputShared>,
     seen_dropped: u64,
+    seen_xruns: u64,
     _stream: Box<dyn Send>,
 }
 
@@ -40,6 +41,7 @@ struct Link {
     resample_rx: rtrb::Consumer<f32>,
     shared: Arc<TapShared>,
     monitor_rs: StreamResampler,
+    seen_dropped: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -178,6 +180,7 @@ impl Capture {
         self.prepare()?;
         self.take_pad = self.target_pad;
         self.recorder.arm();
+        self.sync_flags();
         Ok(())
     }
 
@@ -186,18 +189,22 @@ impl Capture {
         self.prepare()?;
         self.take_pad = self.target_pad;
         self.recorder.start();
+        self.sync_flags();
         Ok(())
     }
 
-    /// Ends the take; its result arrives through `take_finished`.
+    /// Ends the take with what has arrived; its result arrives through `take_finished`.
     pub fn stop(&mut self) -> bool {
+        self.pump();
         let stopped = self.recorder.stop();
         self.collect();
+        self.sync_flags();
         stopped
     }
 
     pub fn cancel(&mut self) {
         self.recorder.cancel();
+        self.sync_flags();
     }
 
     /// Mixes the input into the output (never the resample source, which would feed back).
@@ -251,6 +258,7 @@ impl Capture {
             resample_rx,
             shared: shared.clone(),
             monitor_rs: StreamResampler::new(in_rate, out_rate),
+            seen_dropped: 0,
         });
         self.sync_flags();
         let backlog = (MONITOR_MAX_BACKLOG_SECONDS * out_rate as f64) as usize;
@@ -315,11 +323,17 @@ impl Capture {
         let source = self.source;
         if let Some(link) = &mut self.link {
             let n = link.resample_rx.slots() / 2;
+            let dropped = link.shared.resample_dropped();
+            let gap = (dropped - link.seen_dropped) as usize;
+            link.seen_dropped = dropped;
             if let Ok(chunk) = link.resample_rx.read_chunk(n * 2) {
                 deinterleave(chunk, &mut self.scratch_l, &mut self.scratch_r);
                 if source == Source::Resample {
                     self.meter.push(&self.scratch_l, &self.scratch_r);
                     self.recorder.push(&self.scratch_l, &self.scratch_r);
+                    if gap > 0 {
+                        self.recorder.gap(gap);
+                    }
                 }
             }
         }
@@ -329,6 +343,9 @@ impl Capture {
             let dropped = input.shared.dropped_frames();
             let gap = (dropped - input.seen_dropped) as usize;
             input.seen_dropped = dropped;
+            let xruns = input.shared.xruns();
+            self.recorder.xrun(xruns - input.seen_xruns);
+            input.seen_xruns = xruns;
             let n = input.rx.slots() / 2;
             self.scratch_l.clear();
             self.scratch_r.clear();
@@ -371,9 +388,9 @@ impl Capture {
             self.input = None;
             self.recorder.device_lost();
             self.error = Some(format!("input \"{name}\" was lost"));
-            self.sync_flags();
         }
         self.collect();
+        self.sync_flags();
     }
 
     fn busy(&self) -> bool {
@@ -386,8 +403,9 @@ impl Capture {
         }
     }
 
+    /// Drains what queued while nobody pumped, so a take starts with fresh audio.
     fn prepare(&mut self) -> Result<(), CaptureError> {
-        self.collect();
+        self.pump();
         let rate = match self.source {
             Source::Input => {
                 self.open_input()?;
@@ -434,6 +452,7 @@ impl Capture {
             rx,
             shared,
             seen_dropped: 0,
+            seen_xruns: 0,
             _stream: opened.stream,
         });
         self.sync_flags();
@@ -442,7 +461,7 @@ impl Capture {
 
     fn sync_flags(&mut self) {
         let monitor = self.monitoring() && self.input.is_some();
-        let resample = self.source == Source::Resample;
+        let resample = self.source == Source::Resample && self.busy();
         if let Some(link) = &mut self.link {
             if !monitor {
                 link.monitor_rs.reset();

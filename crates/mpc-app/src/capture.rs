@@ -155,21 +155,22 @@ impl Sampling {
     /// Stores every finished take on its pad; returns one message per result.
     pub fn collect(&mut self, session: &mut Session, kit: &mut Kit) -> Vec<String> {
         let mut out = Vec::new();
-        while let Some((pad, f)) = self.lock().take_finished() {
+        loop {
+            let next = self.lock().take_finished();
+            let Some((pad, f)) = next else { break };
+            let name = pad_name(pad);
             out.push(match f {
                 Finished::Take(t) => store(session, kit, pad, &t, "rec").unwrap_or_else(|e| e),
-                Finished::Nothing { armed: true, .. } => format!(
-                    "nothing recorded on pad {}: the input never crossed the threshold",
-                    pad_name(pad)
-                ),
-                Finished::Nothing { reason, .. } => format!(
-                    "nothing recorded on pad {}: {}",
-                    pad_name(pad),
-                    match reason {
-                        StopReason::DeviceLost => "the input was lost",
-                        _ => "no audio arrived before the stop",
-                    }
-                ),
+                Finished::Nothing {
+                    reason: StopReason::DeviceLost,
+                    ..
+                } => format!("nothing recorded on pad {name}: the input was lost"),
+                Finished::Nothing { armed: true, .. } => {
+                    format!("nothing recorded on pad {name}: the input never crossed the threshold")
+                }
+                Finished::Nothing { .. } => {
+                    format!("nothing recorded on pad {name}: no audio arrived before the stop")
+                }
             });
         }
         out
@@ -216,6 +217,9 @@ fn describe(take: &Take) -> String {
     if take.dropped_frames > 0 {
         s.push_str(&format!(" · {} frames lost", take.dropped_frames));
     }
+    if take.xruns > 0 {
+        s.push_str(&format!(" · {} device glitches", take.xruns));
+    }
     if take.reason == StopReason::DeviceLost {
         s.push_str(" · input lost");
     }
@@ -248,6 +252,7 @@ mod tests {
             reason: StopReason::Manual,
             pre_roll: 0,
             dropped_frames: 0,
+            xruns: 0,
             peak: 0.5,
         }
     }

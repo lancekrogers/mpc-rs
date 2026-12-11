@@ -87,6 +87,8 @@ pub struct Take {
     pub pre_roll: usize,
     /// Frames lost to overruns while armed or recording; recorded as silence.
     pub dropped_frames: u64,
+    /// Under/overruns the device reported while armed or recording (length unknown).
+    pub xruns: u64,
     pub peak: f32,
 }
 
@@ -130,6 +132,7 @@ pub struct Recorder {
     limit: usize,
     pre_roll: usize,
     dropped: u64,
+    xruns: u64,
     peak: f32,
     finished: Option<Finished>,
 }
@@ -150,6 +153,7 @@ impl Recorder {
             limit: 1,
             pre_roll: 0,
             dropped: 0,
+            xruns: 0,
             peak: 0.0,
             finished: None,
         };
@@ -301,6 +305,13 @@ impl Recorder {
         }
     }
 
+    /// The device reported `count` glitches it could not say the length of.
+    pub fn xrun(&mut self, count: u64) {
+        if matches!(self.state, RecState::Armed | RecState::Recording) {
+            self.xruns += count;
+        }
+    }
+
     fn clear(&mut self) {
         self.l = Vec::new();
         self.r = Vec::new();
@@ -308,6 +319,7 @@ impl Recorder {
         self.pre_len = 0;
         self.pre_roll = 0;
         self.dropped = 0;
+        self.xruns = 0;
         self.peak = 0.0;
     }
 
@@ -380,6 +392,7 @@ impl Recorder {
                 reason,
                 pre_roll: self.pre_roll,
                 dropped_frames: self.dropped,
+                xruns: self.xruns,
                 peak: self.peak,
             })
         });
@@ -533,12 +546,13 @@ mod tests {
         rec.gap(5);
         rec.arm();
         rec.push(&[0.5; 10], &[0.5; 10]);
+        rec.xrun(2);
         rec.gap(20);
         rec.push(&[0.5; 10], &[0.5; 10]);
         rec.stop();
         let t = take(&mut rec);
         assert_eq!(t.frames(), 40);
-        assert_eq!(t.dropped_frames, 20);
+        assert_eq!((t.dropped_frames, t.xruns), (20, 2));
         assert!(t.l[10..30].iter().all(|&v| v == 0.0));
         rec.arm();
         rec.gap(5_000);

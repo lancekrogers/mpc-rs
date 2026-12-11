@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use cpal::{FromSample, Sample};
+use cpal::{ErrorKind, FromSample, Sample};
 
 use crate::input::{CaptureError, InputFeed, InputHost, OpenedInput};
 
@@ -124,6 +124,13 @@ impl FakeControl {
     pub fn lose(&self) {
         if let Some(f) = lock(&self.0).feed.as_ref() {
             f.lose();
+        }
+    }
+
+    /// An error from the stream's error callback (an xrun, say).
+    pub fn error(&self, kind: ErrorKind) {
+        if let Some(f) = lock(&self.0).feed.as_ref() {
+            f.shared().note_error(kind);
         }
     }
 

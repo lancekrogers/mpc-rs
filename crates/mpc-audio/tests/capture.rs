@@ -2,6 +2,7 @@ use std::f64::consts::TAU;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use cpal::ErrorKind;
 use mpc_audio::fake::{FakeControl, FakeInputs};
 use mpc_audio::{Capture, CaptureError, InputSpec, Source, engine_pair, spawn_pump};
 use mpc_core::record::{Finished, RecConfig, RecState, StopReason, Take};
@@ -323,4 +324,70 @@ fn the_pump_thread_drains_while_the_ui_holds_the_capture_briefly() {
     c.stop();
     let (_, t) = finished_take(&mut c);
     assert_eq!(t.l, x);
+}
+
+fn resample_rig() -> (Capture, mpc_audio::Controller, mpc_audio::Engine) {
+    let (host, _) = FakeInputs::new(&[], None, SR, 2);
+    let mut cap = Capture::new(Box::new(host), RecConfig::default());
+    cap.set_source(Source::Resample).unwrap();
+    let mut kit = Kit {
+        samples: vec![Arc::new(Sample::mono(SR, tone(SR, 500.0, 0.5, 0, 200_000)))],
+        sample_names: vec!["t".into()],
+        ..Kit::default()
+    };
+    kit.pads[0] = PadParams {
+        sample: Some(0),
+        ..PadParams::default()
+    };
+    let (pads, engine) = engine_with_tap(&mut cap, kit, SR);
+    (cap, pads, engine)
+}
+
+#[test]
+fn resample_takes_nothing_played_before_the_arm() {
+    let (mut cap, mut pads, mut engine) = resample_rig();
+    pads.hit(0, 127);
+    let mut out = vec![0.0f32; 512 * 2];
+    for _ in 0..120 {
+        engine.process(&mut out, 2);
+    }
+    cap.arm().unwrap();
+    for _ in 0..10 {
+        engine.process(&mut out, 2);
+    }
+    cap.stop();
+    let (_, t) = finished_take(&mut cap);
+    assert_eq!((t.frames(), t.dropped_frames), (5_120, 0));
+    assert_eq!(t.l[5_119], out[511 * 2]);
+    assert_eq!(cap.status().resample_dropped, 0);
+}
+
+#[test]
+fn a_full_resample_ring_is_counted_in_the_take() {
+    let (mut cap, mut pads, mut engine) = resample_rig();
+    cap.arm().unwrap();
+    pads.hit(0, 127);
+    let mut out = vec![0.0f32; 512 * 2];
+    for _ in 0..120 {
+        engine.process(&mut out, 2);
+    }
+    cap.stop();
+    let (_, t) = finished_take(&mut cap);
+    assert_eq!(t.frames(), 61_440);
+    assert_eq!(t.dropped_frames, 61_440 - 48_000);
+    assert_eq!(cap.status().resample_dropped, 13_440);
+}
+
+#[test]
+fn device_xruns_during_a_take_are_reported_with_it() {
+    let (mut cap, ctl) = rig(2, RecConfig::default());
+    ctl.error(ErrorKind::Xrun);
+    cap.start().unwrap();
+    ctl.error(ErrorKind::Xrun);
+    ctl.error(ErrorKind::Xrun);
+    play(&mut cap, &ctl, &tone(SR, 1000.0, 0.5, 0, 960), 2);
+    cap.stop();
+    let (_, t) = finished_take(&mut cap);
+    assert_eq!((t.xruns, t.dropped_frames), (2, 0));
+    assert_eq!(cap.status().xruns, 2);
 }
