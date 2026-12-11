@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use mpc_core::Mixer;
 
+use crate::tap::OutputTap;
+
 /// Largest block rendered at once; bigger device buffers are rendered in chunks.
 pub const MAX_BLOCK: usize = 2048;
 pub const COMMAND_CAPACITY: usize = 256;
@@ -95,6 +97,7 @@ pub struct Engine {
     status: Arc<Status>,
     l: Box<[f32]>,
     r: Box<[f32]>,
+    tap: Option<Box<dyn OutputTap>>,
 }
 
 pub fn engine_pair(mixer: Mixer) -> (Controller, Engine) {
@@ -110,6 +113,7 @@ pub fn engine_pair(mixer: Mixer) -> (Controller, Engine) {
         status,
         l: vec![0.0; MAX_BLOCK].into_boxed_slice(),
         r: vec![0.0; MAX_BLOCK].into_boxed_slice(),
+        tap: None,
     };
     (controller, engine)
 }
@@ -121,6 +125,11 @@ impl Engine {
 
     pub fn status(&self) -> &Arc<Status> {
         &self.status
+    }
+
+    /// Sees (and may add to) every rendered block; set before the stream starts.
+    pub fn set_tap(&mut self, tap: Box<dyn OutputTap>) {
+        self.tap = Some(tap);
     }
 
     /// The whole callback body: apply queued commands, render, interleave into `out`.
@@ -149,6 +158,9 @@ impl Engine {
             let n = (frames - done).min(MAX_BLOCK);
             let (l, r) = (&mut self.l[..n], &mut self.r[..n]);
             self.mixer.render(l, r);
+            if let Some(tap) = &mut self.tap {
+                tap.process(l, r);
+            }
             let dest = &mut out[done * channels..(done + n) * channels];
             for (i, frame) in dest.chunks_exact_mut(channels).enumerate() {
                 if channels == 1 {

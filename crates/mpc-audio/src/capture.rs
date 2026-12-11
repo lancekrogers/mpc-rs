@@ -1,0 +1,497 @@
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use mpc_core::record::{Finished, MeterReading, PeakMeter, RecConfig, RecState, Recorder};
+use mpc_core::resample::StreamResampler;
+
+use crate::input::{CaptureError, InputFeed, InputHost, InputShared, InputSpec, resolve};
+use crate::tap::{CaptureTap, OutputTap, TapShared};
+
+/// Seconds of stereo audio each ring holds between a callback and the drain.
+const RING_SECONDS: usize = 1;
+/// Monitored input queued beyond this is skipped, so drift cannot build latency.
+const MONITOR_MAX_BACKLOG_SECONDS: f64 = 0.03;
+pub const PUMP_PERIOD: Duration = Duration::from_millis(2);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// The chosen input device.
+    Input,
+    /// The engine's own output, through the output tap.
+    Resample,
+}
+
+struct OpenInput {
+    name: String,
+    rate: u32,
+    channels: u16,
+    rx: rtrb::Consumer<f32>,
+    shared: Arc<InputShared>,
+    seen_dropped: u64,
+    _stream: Box<dyn Send>,
+}
+
+struct Link {
+    rate: u32,
+    monitor_tx: rtrb::Producer<f32>,
+    resample_rx: rtrb::Consumer<f32>,
+    shared: Arc<TapShared>,
+    monitor_rs: StreamResampler,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptureStatus {
+    pub state: RecState,
+    pub source: Source,
+    /// The chosen input by name.
+    pub input: Option<String>,
+    /// The input device is open: (rate, channels).
+    pub open: Option<(u32, u16)>,
+    pub target_pad: usize,
+    pub recorded_frames: usize,
+    pub limit_frames: usize,
+    pub rate: u32,
+    pub monitor: bool,
+    pub input_dropped_frames: u64,
+    pub xruns: u64,
+    pub monitor_underruns: u64,
+    pub monitor_skipped: u64,
+    pub resample_dropped: u64,
+    /// Why the input closed or could not open.
+    pub error: Option<String>,
+}
+
+/// Sampling, off the audio thread: owns the chosen input, the recorder and the meter, and
+/// drains the rings the callbacks fill. Call `pump` often (`spawn_pump` does).
+pub struct Capture {
+    host: Box<dyn InputHost>,
+    selected: Option<String>,
+    input: Option<OpenInput>,
+    source: Source,
+    recorder: Recorder,
+    meter: PeakMeter,
+    target_pad: usize,
+    take_pad: usize,
+    monitor: bool,
+    link: Option<Link>,
+    finished: VecDeque<(usize, Finished)>,
+    scratch_l: Vec<f32>,
+    scratch_r: Vec<f32>,
+    error: Option<String>,
+}
+
+impl Capture {
+    pub fn new(host: Box<dyn InputHost>, config: RecConfig) -> Self {
+        Self {
+            host,
+            selected: None,
+            input: None,
+            source: Source::Input,
+            recorder: Recorder::new(48_000, config),
+            meter: PeakMeter::new(48_000),
+            target_pad: 0,
+            take_pad: 0,
+            monitor: false,
+            link: None,
+            finished: VecDeque::new(),
+            scratch_l: Vec::new(),
+            scratch_r: Vec::new(),
+            error: None,
+        }
+    }
+
+    pub fn devices(&self) -> Result<Vec<String>, CaptureError> {
+        self.host.devices()
+    }
+
+    pub fn default_device(&self) -> Option<String> {
+        self.host.default_device()
+    }
+
+    /// Resolves `spec` against a fresh listing and keeps the device by name. Nothing is
+    /// opened until a take, an arm or monitoring needs it.
+    pub fn select(&mut self, spec: &InputSpec) -> Result<String, CaptureError> {
+        let devices = self.host.devices()?;
+        let default = self.host.default_device();
+        let name = resolve(spec, &devices, default.as_deref())?;
+        if self.selected.as_deref() != Some(&name) {
+            if self.busy() && self.source == Source::Input {
+                return Err(CaptureError::Busy);
+            }
+            self.close_input();
+        }
+        self.selected = Some(name.clone());
+        Ok(name)
+    }
+
+    pub fn selected(&self) -> Option<&str> {
+        self.selected.as_deref()
+    }
+
+    pub fn source(&self) -> Source {
+        self.source
+    }
+
+    /// Switches between the input and resample; refused while armed or recording.
+    pub fn set_source(&mut self, source: Source) -> Result<(), CaptureError> {
+        if source == self.source {
+            return Ok(());
+        }
+        if self.busy() {
+            return Err(CaptureError::Busy);
+        }
+        self.source = source;
+        if source == Source::Resample {
+            self.close_input();
+        }
+        self.sync_flags();
+        Ok(())
+    }
+
+    pub fn config(&self) -> RecConfig {
+        self.recorder.config()
+    }
+
+    /// False while armed or recording.
+    pub fn set_config(&mut self, config: RecConfig) -> bool {
+        !self.busy() && self.recorder.set_config(config)
+    }
+
+    pub fn target_pad(&self) -> usize {
+        self.target_pad
+    }
+
+    /// The pad the next take goes to (a running take keeps its own).
+    pub fn set_target_pad(&mut self, pad: usize) {
+        self.target_pad = pad;
+    }
+
+    pub fn state(&self) -> RecState {
+        self.recorder.state()
+    }
+
+    /// Waits for the threshold (or records at once at -96 dB), opening the input if needed.
+    pub fn arm(&mut self) -> Result<(), CaptureError> {
+        self.prepare()?;
+        self.take_pad = self.target_pad;
+        self.recorder.arm();
+        Ok(())
+    }
+
+    /// Records from now, opening the input if needed.
+    pub fn start(&mut self) -> Result<(), CaptureError> {
+        self.prepare()?;
+        self.take_pad = self.target_pad;
+        self.recorder.start();
+        Ok(())
+    }
+
+    /// Ends the take; its result arrives through `take_finished`.
+    pub fn stop(&mut self) -> bool {
+        let stopped = self.recorder.stop();
+        self.collect();
+        stopped
+    }
+
+    pub fn cancel(&mut self) {
+        self.recorder.cancel();
+    }
+
+    /// Mixes the input into the output (never the resample source, which would feed back).
+    pub fn set_monitor(&mut self, on: bool) -> Result<(), CaptureError> {
+        if on && self.source == Source::Input {
+            self.open_input()?;
+        }
+        self.monitor = on;
+        self.sync_flags();
+        Ok(())
+    }
+
+    pub fn monitoring(&self) -> bool {
+        self.monitor && self.source == Source::Input
+    }
+
+    /// Peak and held peak since the last call.
+    pub fn meter(&mut self) -> MeterReading {
+        self.meter.read()
+    }
+
+    pub fn clear_clip(&mut self) {
+        self.meter.clear_clip();
+    }
+
+    /// A finished take (or a stop with nothing recorded) and the pad it was meant for.
+    pub fn take_finished(&mut self) -> Option<(usize, Finished)> {
+        self.finished.pop_front()
+    }
+
+    /// Closes the input device (a running input take ends with what it has).
+    pub fn close_input(&mut self) {
+        if self.input.take().is_some() && self.source == Source::Input {
+            self.recorder.device_lost();
+            self.collect();
+        }
+        self.sync_flags();
+    }
+
+    /// Makes the tap the output engine runs; the previous one stops being fed.
+    pub fn output_tap(&mut self, out_rate: u32) -> Box<dyn OutputTap> {
+        let out_rate = out_rate.max(1);
+        let size = out_rate as usize * RING_SECONDS * 2;
+        let (monitor_tx, monitor_rx) = rtrb::RingBuffer::new(size);
+        let (resample_tx, resample_rx) = rtrb::RingBuffer::new(size);
+        let shared = Arc::new(TapShared::default());
+        let in_rate = self.input.as_ref().map_or(out_rate, |i| i.rate);
+        self.link = Some(Link {
+            rate: out_rate,
+            monitor_tx,
+            resample_rx,
+            shared: shared.clone(),
+            monitor_rs: StreamResampler::new(in_rate, out_rate),
+        });
+        self.sync_flags();
+        let backlog = (MONITOR_MAX_BACKLOG_SECONDS * out_rate as f64) as usize;
+        Box::new(CaptureTap::new(monitor_rx, resample_tx, shared, backlog))
+    }
+
+    pub fn status(&self) -> CaptureStatus {
+        let input = self.input.as_ref();
+        let link = self.link.as_ref().map(|l| &l.shared);
+        CaptureStatus {
+            state: self.recorder.state(),
+            source: self.source,
+            input: self.selected.clone(),
+            open: input.map(|i| (i.rate, i.channels)),
+            target_pad: self.target_pad,
+            recorded_frames: self.recorder.recorded_frames(),
+            limit_frames: self.recorder.limit_frames(),
+            rate: self.recorder.rate(),
+            monitor: self.monitoring(),
+            input_dropped_frames: input.map_or(0, |i| i.shared.dropped_frames()),
+            xruns: input.map_or(0, |i| i.shared.xruns()),
+            monitor_underruns: link.map_or(0, |s| s.monitor_underruns()),
+            monitor_skipped: link.map_or(0, |s| s.monitor_skipped()),
+            resample_dropped: link.map_or(0, |s| s.resample_dropped()),
+            error: self.error.clone(),
+        }
+    }
+
+    /// One line for a readout.
+    pub fn probe_line(&self) -> String {
+        let s = self.status();
+        let input = match (&s.source, &s.input, s.open) {
+            (Source::Resample, _, _) => "resample".to_string(),
+            (_, None, _) => "none".to_string(),
+            (_, Some(n), Some((rate, ch))) => format!("{n} {rate} Hz {ch}ch"),
+            (_, Some(n), None) => format!("{n} (closed)"),
+        };
+        let state = match s.state {
+            RecState::Idle => "idle",
+            RecState::Armed => "armed",
+            RecState::Recording => "rec",
+            RecState::Stopped => "done",
+        };
+        let mut line = format!(
+            "INPUT   {input} · {state} {:.1}s · drop {} xrun {}",
+            s.recorded_frames as f64 / s.rate.max(1) as f64,
+            s.input_dropped_frames,
+            s.xruns
+        );
+        if s.monitor {
+            line.push_str(" · monitor");
+        }
+        if let Some(e) = &s.error {
+            line.push_str(" · ");
+            line.push_str(e);
+        }
+        line
+    }
+
+    /// Drains both rings into the recorder, meter and monitor; handles device loss.
+    pub fn pump(&mut self) {
+        let source = self.source;
+        if let Some(link) = &mut self.link {
+            let n = link.resample_rx.slots() / 2;
+            if let Ok(chunk) = link.resample_rx.read_chunk(n * 2) {
+                deinterleave(chunk, &mut self.scratch_l, &mut self.scratch_r);
+                if source == Source::Resample {
+                    self.meter.push(&self.scratch_l, &self.scratch_r);
+                    self.recorder.push(&self.scratch_l, &self.scratch_r);
+                }
+            }
+        }
+        let mut lost = None;
+        let monitor = self.monitor;
+        if let Some(input) = &mut self.input {
+            let dropped = input.shared.dropped_frames();
+            let gap = (dropped - input.seen_dropped) as usize;
+            input.seen_dropped = dropped;
+            let n = input.rx.slots() / 2;
+            self.scratch_l.clear();
+            self.scratch_r.clear();
+            if let Ok(chunk) = input.rx.read_chunk(n * 2) {
+                deinterleave(chunk, &mut self.scratch_l, &mut self.scratch_r);
+            }
+            self.meter.push(&self.scratch_l, &self.scratch_r);
+            self.recorder.push(&self.scratch_l, &self.scratch_r);
+            if gap > 0 {
+                self.recorder.gap(gap);
+            }
+            if let Some(link) = self.link.as_mut().filter(|_| monitor) {
+                let Link {
+                    monitor_tx,
+                    monitor_rs,
+                    shared,
+                    ..
+                } = link;
+                if monitor_rs.rates() != (input.rate, link.rate) {
+                    *monitor_rs = StreamResampler::new(input.rate, link.rate);
+                }
+                let mut full = 0u64;
+                for (&a, &b) in self.scratch_l.iter().zip(&self.scratch_r) {
+                    monitor_rs.push(a, b, |x, y| {
+                        if monitor_tx.slots() >= 2 {
+                            let _ = monitor_tx.push(x);
+                            let _ = monitor_tx.push(y);
+                        } else {
+                            full += 1;
+                        }
+                    });
+                }
+                shared.note_monitor_full(full);
+            }
+            if input.shared.lost() {
+                lost = Some(input.name.clone());
+            }
+        }
+        if let Some(name) = lost {
+            self.input = None;
+            self.recorder.device_lost();
+            self.error = Some(format!("input \"{name}\" was lost"));
+            self.sync_flags();
+        }
+        self.collect();
+    }
+
+    fn busy(&self) -> bool {
+        matches!(self.recorder.state(), RecState::Armed | RecState::Recording)
+    }
+
+    fn collect(&mut self) {
+        if let Some(f) = self.recorder.take_finished() {
+            self.finished.push_back((self.take_pad, f));
+        }
+    }
+
+    fn prepare(&mut self) -> Result<(), CaptureError> {
+        self.collect();
+        let rate = match self.source {
+            Source::Input => {
+                self.open_input()?;
+                self.input.as_ref().map_or(48_000, |i| i.rate)
+            }
+            Source::Resample => self.link.as_ref().ok_or(CaptureError::NoOutput)?.rate,
+        };
+        if !self.busy() && self.recorder.rate() != rate {
+            self.recorder = Recorder::new(rate, self.recorder.config());
+            self.meter = PeakMeter::new(rate);
+        }
+        Ok(())
+    }
+
+    fn open_input(&mut self) -> Result<(), CaptureError> {
+        if self.input.is_some() {
+            return Ok(());
+        }
+        let name = self.selected.clone().ok_or(CaptureError::NoInputSelected)?;
+        let shared = Arc::new(InputShared::default());
+        let mut rx_slot = None;
+        let mut make = |channels: usize| {
+            let (tx, rx) = rtrb::RingBuffer::new(192_000 * RING_SECONDS * 2);
+            rx_slot = Some(rx);
+            InputFeed::new(tx, channels, shared.clone())
+        };
+        let opened = match self.host.open(&name, &mut make) {
+            Ok(o) => o,
+            Err(e) => {
+                self.error = Some(e.to_string());
+                return Err(e);
+            }
+        };
+        let rx = rx_slot.ok_or_else(|| CaptureError::Open(name.clone(), "no feed".into()))?;
+        self.error = None;
+        if !self.busy() && self.recorder.rate() != opened.rate {
+            self.recorder = Recorder::new(opened.rate, self.recorder.config());
+            self.meter = PeakMeter::new(opened.rate);
+        }
+        self.input = Some(OpenInput {
+            name: opened.name,
+            rate: opened.rate,
+            channels: opened.channels,
+            rx,
+            shared,
+            seen_dropped: 0,
+            _stream: opened.stream,
+        });
+        self.sync_flags();
+        Ok(())
+    }
+
+    fn sync_flags(&mut self) {
+        let monitor = self.monitoring() && self.input.is_some();
+        let resample = self.source == Source::Resample;
+        if let Some(link) = &mut self.link {
+            if !monitor {
+                link.monitor_rs.reset();
+            }
+            link.shared.set_monitor(monitor);
+            link.shared.set_resample(resample);
+        }
+    }
+}
+
+fn deinterleave(chunk: rtrb::chunks::ReadChunk<'_, f32>, l: &mut Vec<f32>, r: &mut Vec<f32>) {
+    l.clear();
+    r.clear();
+    let (a, b) = chunk.as_slices();
+    for pair in a.as_chunks::<2>().0.iter().chain(b.as_chunks::<2>().0) {
+        l.push(pair[0]);
+        r.push(pair[1]);
+    }
+    chunk.commit_all();
+}
+
+/// Runs `pump` every `PUMP_PERIOD` until dropped.
+pub struct PumpThread {
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+pub fn spawn_pump(capture: Arc<Mutex<Capture>>) -> PumpThread {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let handle = std::thread::spawn(move || {
+        while !flag.load(Ordering::Relaxed) {
+            if let Ok(mut c) = capture.lock() {
+                c.pump();
+            }
+            std::thread::sleep(PUMP_PERIOD);
+        }
+    });
+    PumpThread {
+        stop,
+        handle: Some(handle),
+    }
+}
+
+impl Drop for PumpThread {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}

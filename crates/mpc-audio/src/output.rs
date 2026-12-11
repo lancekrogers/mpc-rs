@@ -6,6 +6,7 @@ use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, Supp
 use mpc_core::{Kit, Mixer};
 
 use crate::engine::{Controller, Engine, MAX_BLOCK, Status, engine_pair};
+use crate::tap::OutputTap;
 
 #[derive(Debug, Clone, Default)]
 pub struct OutputOptions {
@@ -59,6 +60,15 @@ pub struct Output {
 
 /// Opens the default output device and plays the kit through it.
 pub fn start_output(kit: Kit, opts: &OutputOptions) -> Result<(Controller, Output), AudioError> {
+    start_output_tapped(kit, opts, &mut |_| None)
+}
+
+/// `start_output` with a tap made for the stream's rate on each attempt to open it.
+pub fn start_output_tapped(
+    kit: Kit,
+    opts: &OutputOptions,
+    tap: &mut dyn FnMut(u32) -> Option<Box<dyn OutputTap>>,
+) -> Result<(Controller, Output), AudioError> {
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or(AudioError::NoDevice)?;
     let device_name = device
@@ -101,7 +111,10 @@ pub fn start_output(kit: Kit, opts: &OutputOptions) -> Result<(Controller, Outpu
             buffer_size,
             ..base
         };
-        let (controller, engine) = engine_pair(Mixer::new(kit.clone(), config.sample_rate));
+        let (controller, mut engine) = engine_pair(Mixer::new(kit.clone(), config.sample_rate));
+        if let Some(t) = tap(config.sample_rate) {
+            engine.set_tap(t);
+        }
         let status = controller.status().clone();
         match build(&device, &config, format, engine, status) {
             Ok(stream) => {
