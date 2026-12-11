@@ -1,18 +1,25 @@
 //! The engine model driven by panel actions over the null audio backend.
 
 mod chop;
+mod chop_edit;
 mod expressive;
 mod fx;
+mod fx_ui;
 mod menus;
+mod menus_ui;
 mod midi;
+mod pad_params;
 mod pads;
 mod project;
 mod record;
+mod record_ui;
 mod safety;
 mod sample;
 mod screens;
 mod seq;
+mod seq_ui;
 mod song;
+mod song_ui;
 mod term_mpc;
 mod transport;
 
