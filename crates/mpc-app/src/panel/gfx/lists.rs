@@ -90,6 +90,8 @@ pub fn list_layout(m: &Metrics, footer: bool, params: bool) -> ListLayout {
 pub struct ListRows {
     /// The rows' column and the scroll bar beside it: where a touch moves the list.
     pub area: Rect,
+    /// The scroll bar, drawn when the rows do not all fit; arrows at its ends show more.
+    pub bar: Rect,
     pub row_h: f32,
     pub top: usize,
     /// (index in the list, rectangle) for every row shown.
@@ -125,6 +127,7 @@ fn rows_in(l: &ListLayout, s: &ListScreen) -> ListRows {
         .collect();
     ListRows {
         area: Rect::from_min_max(l.rows.min, pos2(l.scrollbar.right(), l.rows.bottom())),
+        bar: l.scrollbar,
         row_h: l.row_h,
         top,
         shown,
@@ -239,18 +242,19 @@ fn scrollbar(c: &Ctx, r: Rect, len: usize, visible: usize, top: usize) {
         };
         c.vline(r.right() - w / 2.0, a, b, w, c.t.dim);
     }
-    let track = r.shrink2(vec2(0.0, corner * 1.5));
-    let s = (r.width() * 0.45).min(corner * 1.2);
-    let x = r.center().x - corner / 4.0;
+    let s = r.width() * 0.9;
+    let cap = (corner * 1.5).max(s + c.m.px * 3.0);
+    let track = r.shrink2(vec2(0.0, cap));
     for (more, y, dir) in [
-        (top > 0, r.top() + corner * 0.75, -1.0),
-        (top + visible < len, r.bottom() - corner * 0.75, 1.0),
+        (top > 0, r.top() + cap * 0.5, -1.0),
+        (top + visible < len, r.bottom() - cap * 0.5, 1.0),
     ] {
         if more {
-            let tip = pos2(x, y + dir * s * 0.5);
-            let base = y - dir * s * 0.5;
+            let x = r.center().x;
+            let tip = pos2(x, y + dir * s * 0.4);
+            let base = y - dir * s * 0.4;
             c.p.add(egui::Shape::convex_polygon(
-                vec![tip, pos2(x + s * 0.6, base), pos2(x - s * 0.6, base)],
+                vec![tip, pos2(x + s * 0.5, base), pos2(x - s * 0.5, base)],
                 c.t.text,
                 egui::Stroke::NONE,
             ));

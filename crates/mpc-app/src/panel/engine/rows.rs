@@ -1,7 +1,8 @@
 //! Every list on the display moves and is used the same way, whatever reaches it: the arrow
 //! keys, the wheel over the display, a tap or a drag on a row. Moving the highlight is the
 //! ENCODER's turn and using the highlighted row is its push, so each screen keeps its own
-//! meaning for both; −/+ keep the guide's meaning (p.17) and do not come through here.
+//! meaning for both; −/+ keep the guide's meaning (p.17) and do not come through here. With
+//! TAP TEMPO held, Left and Right set the tempo as the ENCODER does.
 
 use super::EngineModel;
 use super::screen;
@@ -12,6 +13,20 @@ pub(super) fn act(m: &mut EngineModel, a: RowAction) {
     let Some(kind) = s.rows(m) else {
         return;
     };
+    if m.holds.is_down("taptempo") {
+        let dir = match a {
+            RowAction::Change(d) => d,
+            RowAction::Open => 1,
+            RowAction::Back => -1,
+            _ => 0,
+        };
+        if dir != 0 {
+            m.holds.use_all();
+            let fine = m.shift();
+            m.nudge_bpm(dir, fine);
+            return;
+        }
+    }
     m.holds.use_all();
     match a {
         RowAction::Move(n) => s.turn_encoder(m, n, false),

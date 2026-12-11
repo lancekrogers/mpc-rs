@@ -482,6 +482,20 @@ fn shot(size: [f32; 2], at: usize, name: &str) {
         .count();
     let all = (x1 - x0) * (y1 - y0);
     assert!(lit * 2 > all, "{name}: {lit} of {all} pixels highlighted");
+    let rows = n.rows();
+    let bright = |y0: f32, y1: f32| {
+        let b = rows.bar;
+        (y0 as usize..y1 as usize)
+            .flat_map(|y| (b.left() as usize..b.right() as usize).map(move |x| (x, y)))
+            .filter(|&(x, y)| canvas.rgb(x, y).iter().all(|c| *c > 200))
+            .count()
+    };
+    let cap = rows.bar.width() * 1.2;
+    let above = bright(rows.bar.top(), rows.bar.top() + cap);
+    let below = bright(rows.bar.bottom() - cap, rows.bar.bottom());
+    let more_below = rows.top + rows.shown.len() < SETTINGS_ROWS;
+    assert_eq!(above > 4, rows.top > 0, "{name}: arrow above ({above} px)");
+    assert_eq!(below > 4, more_below, "{name}: arrow below ({below} px)");
     if let Ok(dir) = std::env::var("MPC_PANEL_PNG_DIR") {
         let dir = std::path::Path::new(&dir);
         std::fs::create_dir_all(dir).unwrap();
@@ -570,4 +584,107 @@ fn left_on_a_list_to_pick_from_goes_back() {
     n.key(Key::ArrowLeft);
     assert_eq!(n.m().screen, ScreenId::FxSelect, "FX SELECT is not a menu");
     assert!(n.status().contains("ESC"), "{}", n.status());
+}
+
+#[test]
+fn with_tap_tempo_held_left_and_right_still_set_the_tempo_on_a_list() {
+    let (mut n, _ctl) = settings_nav(LANDSCAPE);
+    let bpm = n.m().session.project.sequence_bpm(0);
+    n.p.model.act(PanelAction::Press {
+        control: "taptempo",
+        contact: Contact::Key(Key::T),
+        shift: false,
+    });
+    n.key(Key::ArrowRight);
+    n.key(Key::ArrowRight);
+    n.key(Key::ArrowLeft);
+    n.p.model.act(PanelAction::Release {
+        control: "taptempo",
+        contact: Contact::Key(Key::T),
+    });
+    assert_eq!(n.m().session.project.sequence_bpm(0), bpm + 1.0);
+    assert_eq!(
+        input_id(&n).as_deref(),
+        Some("in:b"),
+        "the input is untouched"
+    );
+    assert_eq!(settings::selected(n.m()), 0);
+}
+
+#[test]
+fn midi_config_taps_highlight_first_and_drags_scroll() {
+    for size in [LANDSCAPE, PORTRAIT] {
+        let mut n = midi_nav(size);
+        let start = midi_config::rows(n.m());
+        let at = n.row_rect(2).unwrap().center();
+        n.tap_at(at);
+        assert_eq!(midi_config::selected(n.m()), 2, "{size:?}");
+        assert_eq!(
+            midi_config::rows(n.m()),
+            start,
+            "the first tap changes nothing"
+        );
+        let h = n.rows().row_h;
+        n.touch(1, TouchPhase::Start, at);
+        n.touch(1, TouchPhase::Move, at - vec2(0.0, h * 2.1));
+        n.touch(1, TouchPhase::End, at - vec2(0.0, h * 2.1));
+        assert_eq!(
+            midi_config::selected(n.m()),
+            4,
+            "a drag up two rows goes down two"
+        );
+        assert_eq!(midi_config::rows(n.m()), start);
+    }
+}
+
+#[test]
+fn the_mouse_clicks_and_drags_rows_like_a_finger() {
+    let (mut n, _ctl) = settings_nav(LANDSCAPE);
+    let click = |pos: Pos2, pressed: bool| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let at = n.row_rect(3).unwrap().center();
+    let got = n.frame(&[Event::PointerMoved(at), click(at, true), click(at, false)]);
+    assert_eq!(got, vec![PanelAction::Row(RowAction::Tap(3))]);
+    assert_eq!(settings::selected(n.m()), 3);
+    let h = n.rows().row_h;
+    n.frame(&[click(at, true)]);
+    n.frame(&[Event::PointerMoved(at + vec2(0.0, h * 2.2))]);
+    let got = n.frame(&[click(at + vec2(0.0, h * 2.2), false)]);
+    assert!(got.is_empty(), "{got:?}");
+    assert_eq!(
+        settings::selected(n.m()),
+        1,
+        "dragging down goes up the list"
+    );
+}
+
+#[test]
+fn read_only_rows_carry_a_lock() {
+    let (n, _ctl) = settings_nav(LANDSCAPE);
+    let Some(gfx::Screen::List(list)) = n.m().view().gfx else {
+        panic!("Settings is a list");
+    };
+    let locked: Vec<&str> = list
+        .rows
+        .iter()
+        .filter(|r| r.icon == gfx::Icon::Lock)
+        .map(|r| r.label.as_str())
+        .collect();
+    assert_eq!(locked, ["Audio Output", "MIDI In", "MIDI Out"]);
+    let n = midi_nav(LANDSCAPE);
+    let Some(gfx::Screen::List(list)) = n.m().view().gfx else {
+        panic!("MIDI Config is a list");
+    };
+    assert_eq!(list.rows[0].icon, gfx::Icon::Lock);
+    assert_eq!(
+        list.rows
+            .iter()
+            .filter(|r| r.icon == gfx::Icon::Lock)
+            .count(),
+        1
+    );
 }
