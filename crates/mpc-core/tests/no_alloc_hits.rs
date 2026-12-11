@@ -56,8 +56,8 @@ fn hits_with_slices_and_levels_do_not_allocate() {
         sample_names: vec!["n".into()],
         ..Kit::default()
     };
-    for p in 0..16 {
-        kit.pads[p] = PadParams {
+    for (p, pad) in kit.pads.iter_mut().enumerate().take(16) {
+        *pad = PadParams {
             sample: Some(0),
             note_on: p % 2 == 0,
             looping: p % 4 == 0,

@@ -264,8 +264,8 @@ impl PadFx {
     fn changed(&mut self) {
         let mut list = [0usize; PAD_FX_SLOTS];
         let mut n = 0;
-        for i in 0..PAD_FX_SLOTS {
-            if self.pads[i].held || self.pads[i].latched {
+        for (i, p) in self.pads.iter().enumerate().take(PAD_FX_SLOTS) {
+            if p.held || p.latched {
                 list[n] = i;
                 n += 1;
             }

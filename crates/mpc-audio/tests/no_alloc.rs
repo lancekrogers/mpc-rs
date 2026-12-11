@@ -56,8 +56,8 @@ fn kit() -> Kit {
         sample_names: vec!["n".into()],
         ..Kit::default()
     };
-    for p in 0..16 {
-        kit.pads[p] = PadParams {
+    for (p, pad) in kit.pads.iter_mut().enumerate().take(16) {
+        *pad = PadParams {
             sample: Some(0),
             semi: p as f64 - 8.0,
             filter_type: FilterType::ALL[p % 8],
@@ -243,8 +243,8 @@ fn effects_on_the_render_path_do_not_allocate() {
         sample_names: vec!["n".into()],
         ..Kit::default()
     };
-    for p in 0..16 {
-        kit.pads[p] = PadParams {
+    for pad in kit.pads.iter_mut().take(16) {
+        *pad = PadParams {
             sample: Some(0),
             ..PadParams::default()
         };

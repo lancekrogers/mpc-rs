@@ -248,7 +248,7 @@ impl FlexBeat {
             self.select(p, ctx);
         }
         self.base = self.cap.pos;
-        self.idle = (self.pad == 0 && self.wet == 0.0) || (self.mix == 0.0 && self.wet == 0.0);
+        self.idle = self.wet == 0.0 && (self.pad == 0 || self.mix == 0.0);
         self.fpb = frames_per_beat(ctx.bpm, self.sr);
         self.gc = 1.0 - (-1.0 / (0.0015 * self.sr)).exp();
     }

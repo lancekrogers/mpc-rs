@@ -29,7 +29,7 @@ pub fn tanhish(x: f64) -> f64 {
 }
 
 pub fn flush(x: f64) -> f64 {
-    if x > 1e-18 || x < -1e-18 { x } else { 0.0 }
+    if x.abs() > 1e-18 { x } else { 0.0 }
 }
 
 pub fn db_gain(db: f64) -> f64 {

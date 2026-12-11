@@ -16,8 +16,8 @@ fn player(setup: impl FnOnce(&mut Project)) -> Player {
         sample_names: vec!["imp".into()],
         ..Kit::default()
     };
-    for pad in 0..2 {
-        kit.pads[pad] = PadParams {
+    for pad in kit.pads.iter_mut().take(2) {
+        *pad = PadParams {
             sample: Some(0),
             vel_sens: 0.0,
             ..PadParams::default()

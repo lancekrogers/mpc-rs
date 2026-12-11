@@ -189,11 +189,10 @@ impl Mt {
                 time,
             };
             match slot.reported {
-                Some((t, id)) if t == slot.tracking => {
-                    if slot.moved {
-                        out.push(contact(id, Phase::Move));
-                    }
+                Some((t, id)) if t == slot.tracking && slot.moved => {
+                    out.push(contact(id, Phase::Move));
                 }
+                Some((t, _)) if t == slot.tracking => {}
                 Some((_, id)) => {
                     out.push(contact(id, Phase::Up));
                     slot.reported = None;
