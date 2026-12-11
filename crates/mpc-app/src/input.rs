@@ -8,6 +8,7 @@ use crate::layout::{KEY_VELOCITY, key_pad, pad_at, velocity_at};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Touch,
+    Direct,
     Mouse,
     Key,
 }
@@ -16,6 +17,7 @@ impl Source {
     pub fn label(self) -> &'static str {
         match self {
             Source::Touch => "touch",
+            Source::Direct => "direct",
             Source::Mouse => "mouse",
             Source::Key => "key",
         }
@@ -63,6 +65,8 @@ pub struct Probe {
     pub hits: u64,
     pub last: Option<LastPress>,
     pub last_touch: Option<LastPress>,
+    /// Window touches only track and count; the touchscreen read directly plays the pads.
+    pub direct_owns_touch: bool,
 }
 
 impl Probe {
@@ -93,7 +97,9 @@ impl Probe {
                             self.max_simultaneous = self.max_simultaneous.max(self.active.len());
                             let press =
                                 self.press(Source::Touch, Some(id.0), *pos, rects, &mut hits);
-                            if let Some(pad) = press.pad {
+                            if let Some(pad) = press.pad
+                                && !self.direct_owns_touch
+                            {
                                 self.held_touch.insert(id.0, pad);
                             }
                             self.last_touch = Some(press);
@@ -190,7 +196,9 @@ impl Probe {
     ) -> LastPress {
         let pad = pad_at(rects, pos);
         let velocity = pad.map(|p| velocity_at(rects[p], pos));
-        if let (Some(pad), Some(velocity)) = (pad, velocity) {
+        if let (Some(pad), Some(velocity)) = (pad, velocity)
+            && !(source == Source::Touch && self.direct_owns_touch)
+        {
             hits.push(PadHit {
                 pad,
                 velocity,
