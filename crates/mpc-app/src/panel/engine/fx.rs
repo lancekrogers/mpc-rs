@@ -112,7 +112,7 @@ pub fn knob_fx_button(m: &mut EngineModel) {
     });
 }
 
-fn load_knob_fx(m: &mut EngineModel, name: &str) {
+pub(super) fn load_knob_fx(m: &mut EngineModel, name: &str) {
     let k = &m.session.fx.knob_fx;
     let Some(fx) = KnobFx::loaded(m.rate as f64, name, k.on, k.bypass) else {
         m.say(format!("{name}: not an effect"));

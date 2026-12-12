@@ -7,6 +7,7 @@ mod copy_with;
 mod expressive;
 mod fx;
 mod fx_ui;
+mod knob_pick;
 mod latch;
 mod menus;
 mod menus_ui;

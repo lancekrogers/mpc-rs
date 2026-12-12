@@ -295,7 +295,10 @@ impl EngineModel {
                 self.set_screen(ScreenId::Seq);
             }
             "padfx" => self.set_screen(ScreenId::PadFx),
-            "knobfx" => super::fx::knob_fx_button(self),
+            "knobfx" => {
+                super::fx::knob_fx_button(self);
+                super::knob_pick::pressed(self);
+            }
             "chop" => {
                 let to = if self.screen == ScreenId::Chop {
                     ScreenId::Sample
@@ -560,6 +563,7 @@ impl EngineModel {
             }
             "noterepeat" if !h.done && held && self.note_repeat => self.set_note_repeat(false),
             "padbank" if !h.used && !h.done => self.switch_bank(self.bank + 1),
+            "knobfx" => super::knob_pick::released(self),
             "erase" => {
                 let t = self.t();
                 let (now, off) = (self.now, self.rec_offset());
@@ -597,6 +601,11 @@ impl EngineModel {
             self.holds.spend_shift();
         }
         self.holds.use_all();
+        if super::knob_pick::takes(self, id) {
+            let dir = if id == "encoder" { steps } else { -steps };
+            super::knob_pick::step(self, dir);
+            return;
+        }
         match id {
             "k1" | "k2" | "k3" => {
                 let k = usize::from(id.as_bytes()[1] - b'1');

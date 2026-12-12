@@ -11,6 +11,7 @@ mod copy_with;
 mod erase_auto;
 mod fx;
 mod holds;
+mod knob_pick;
 mod latch;
 mod machine_sync;
 mod menu;
@@ -569,6 +570,9 @@ impl PanelModel for EngineModel {
             } => self.turn(control, steps, shift),
             PanelAction::Set { control, value } => self.set(control, value),
             PanelAction::Dead { control, shift } => self.dead(control, shift),
+            PanelAction::Row(super::model::RowAction::Move(n)) if knob_pick::held(self) => {
+                knob_pick::step(self, n)
+            }
             PanelAction::Row(a) => rows::act(self, a),
         }
         self.flush();

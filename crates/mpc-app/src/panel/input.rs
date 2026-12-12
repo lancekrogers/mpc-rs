@@ -622,7 +622,10 @@ impl PanelInput {
             return;
         }
         let Some(p) = layout.hit(pos) else { return };
-        if !matches!(p.kind, Kind::Dial | Kind::Encoder | Kind::Fader) || self.dead(p.id, view) {
+        let steps_knob_fx = p.id == "knobfx";
+        if !(steps_knob_fx || matches!(p.kind, Kind::Dial | Kind::Encoder | Kind::Fader))
+            || self.dead(p.id, view)
+        {
             return;
         }
         let steps = if p.kind == Kind::Encoder && view.rows.is_some() {

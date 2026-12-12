@@ -125,6 +125,7 @@ pub struct UiState {
     /// The sequence ERASE just emptied, offered for undo the same way.
     pub erased_seq: Option<usize>,
     pub latch: super::latch::LatchUi,
+    pub knob_pick: super::knob_pick::KnobPickUi,
     pub menu: super::menu::MenuUi,
     pub big: super::big::BigUi,
     pub preview: super::preview::PreviewUi,

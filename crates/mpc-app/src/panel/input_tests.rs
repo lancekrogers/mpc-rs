@@ -408,6 +408,21 @@ fn the_wheel_scrolls_a_list_like_the_arrows_and_raises_a_value_on_scroll_up() {
     };
     assert_eq!(up(false), turn(1), "scroll up raises a value");
     assert_eq!(up(true), turn(-1), "scroll up moves up a list");
+    let over_knob_fx = plain(
+        &mut PanelInput::default(),
+        &[Event::PointerMoved(at(&l, "knobfx")), wheel_up.clone()],
+        &l,
+        &PanelView::default(),
+    );
+    let step = vec![PanelAction::Turn {
+        control: "knobfx",
+        steps: 1,
+        shift: false,
+    }];
+    assert_eq!(
+        over_knob_fx, step,
+        "the wheel over KNOB FX steps the effect"
+    );
 }
 
 #[test]

@@ -110,6 +110,7 @@ steps are drawn to `apply-an-effect/` and `erase-copy-taps/`.
 | Flex Beat | PLAY first; pads 2-16, pad 1 empty | Same; the coach line says PLAY first while stopped. Pads pick, they are not held, and K1 Loop keeps an effect going, so Flex Beat needs no latch | added | |
 | Knob FX pads | SHIFT + KNOB FX, tap pads (lit = affected), B2 all, B3 bypass | Same; the coach line spells this out | added | |
 | Knob FX on | KNOB FX | Same; with no pads chosen it says so (the guide gives no default; a new project has none) | added | |
+| Change the Knob FX | SHIFT + KNOB FX, turn, push | Same; also, from any screen, hold KNOB FX and turn the encoder (or Up/Down) to step the effect, which is named on the status line and stays on or off as it was; the wheel over KNOB FX steps it without a hold | added | |
 | Tapped ERASE | (hold ERASE and a pad) | A tap of ERASE arms it for one pad; SHIFT + ERASE tapped arms COPY for a source and a destination; the coach line names the cancel | added | |
 
 ## A first-time user's tasks

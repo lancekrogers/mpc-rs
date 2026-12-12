@@ -72,6 +72,10 @@ What works from the panel:
   muted, MAIN VOLUME down, no audio device or a stopped output) says why on
   the status line.
 - Knobs and the fader are absolute, with Pickup, Scaled or Instant takeover.
+- KNOB FX: a tap engages or disengages the loaded effect. Hold it and turn
+  the encoder (or press Up/Down) to step through the effects from any screen;
+  the status line names each, and it stays on or off as it was. With a mouse,
+  the wheel over KNOB FX steps it. SHIFT + KNOB FX opens FX SELECT.
 - Sample Mode, Chop, Step Edit, Time Correct, Sequence, Song, Project, Pad FX,
   Knob FX, Flex Beat, the compressor, Sample Record, Input Config, Resample
   and name entry. Playback matches term-mpc sample for sample (the
