@@ -26,12 +26,12 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 177 | 31 | 37 |
+| done | 179 | 31 | 37 |
 | reachable, untested | 0 | 0 | 0 |
-| engine only | 36 | 2 | 1 |
+| engine only | 35 | 2 | 1 |
 | UI only | 0 | 0 | 0 |
 | approximated | 15 | 16 | 13 |
-| missing | 5 | 4 | 0 |
+| missing | 4 | 4 | 0 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
 
