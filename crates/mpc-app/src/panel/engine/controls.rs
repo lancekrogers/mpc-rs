@@ -181,6 +181,7 @@ impl EngineModel {
     fn start_copy(&mut self) {
         let seq = self.screen == ScreenId::Seq;
         let from = if seq { self.seq_index() } else { self.sel };
+        self.ui.copy_events = false;
         self.copy = Some(Copy {
             seq,
             from,
@@ -193,7 +194,7 @@ impl EngineModel {
             )
         } else {
             format!(
-                "COPY pad {}: tap the target pads, then let go of SHIFT and ERASE",
+                "COPY pad {}: tap the target pads, then let go of SHIFT and ERASE; B2 copies its events too",
                 self.pad_label(from)
             )
         });
@@ -207,6 +208,8 @@ impl EngineModel {
         }
         self.undo_point(if c.seq {
             format!("copy SEQ {}", c.from + 1)
+        } else if self.ui.copy_events {
+            format!("copy pad {} with events", self.pad_label(c.from))
         } else {
             format!("copy pad {}", self.pad_label(c.from))
         });
@@ -221,15 +224,24 @@ impl EngineModel {
             self.kit_from_project();
             n
         };
+        let events = if c.seq {
+            None
+        } else {
+            super::copy_with::copy_events(self, c.from, &c.to)
+        };
         self.session.dirty = true;
         self.say(format!(
-            "copied {} to {n} {}",
+            "copied {} to {n} {}{} (SHIFT + - undoes)",
             if c.seq {
                 format!("SEQ {}", c.from + 1)
             } else {
                 format!("pad {}", self.pad_label(c.from))
             },
-            if c.seq { "sequences" } else { "pads" }
+            if c.seq { "sequences" } else { "pads" },
+            events.map_or(String::new(), |e| format!(
+                " with its {e} events in SEQ {}",
+                self.seq_index() + 1
+            ))
         ));
     }
 
@@ -479,7 +491,7 @@ impl EngineModel {
             }
             return;
         }
-        if super::erase_auto::press(self, b) {
+        if super::erase_auto::press(self, b) || super::copy_with::press(self, b) {
             return;
         }
         if screen::get(self.screen).button(self, b, shift).is_some() {

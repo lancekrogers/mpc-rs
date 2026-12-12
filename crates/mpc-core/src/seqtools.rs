@@ -168,6 +168,26 @@ pub fn copy_pad(project: &mut Project, from: usize, to: &[usize]) -> usize {
     n
 }
 
+/// COPY with events: each target pad's events in `seq` give way to copies of `from`'s, at the
+/// same ticks, velocities, lengths and slices. Returns the events copied per target.
+pub fn copy_pad_events(seq: &mut Sequence, from: u8, to: &[u8]) -> usize {
+    let src: Vec<_> = seq
+        .events
+        .iter()
+        .filter(|e| e.pad == from)
+        .cloned()
+        .collect();
+    for &t in to.iter().filter(|&&t| t != from) {
+        seq.events.retain(|e| e.pad != t);
+        for e in &src {
+            let mut c = e.clone();
+            c.pad = t;
+            seq.insert(c);
+        }
+    }
+    src.len()
+}
+
 /// Steps of length Q in the sequence.
 pub fn step_count(seq: &Sequence, q: Division, time_sig: [u32; 2]) -> u32 {
     len(seq, time_sig).div_ceil(q.ticks()).max(1)

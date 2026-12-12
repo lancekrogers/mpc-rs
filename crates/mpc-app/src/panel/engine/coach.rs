@@ -89,8 +89,15 @@ fn text(m: &EngineModel) -> String {
     if let Some(line) = super::latch::coach(m) {
         return line;
     }
-    if m.copy.is_some() {
-        return format!("COPY {}: tap the pads to copy to, then let go", pad(m.sel));
+    if let Some(c) = &m.copy {
+        if c.seq {
+            return format!("COPY {}: tap the pads to copy to, then let go", pad(m.sel));
+        }
+        return format!(
+            "COPY {}, {}: tap the pads to copy to, then let go",
+            pad(c.from),
+            super::copy_with::hint(m)
+        );
     }
     if m.holds.is_down("erase") {
         return format!("ERASE: {}", erase_what(m));

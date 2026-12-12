@@ -139,10 +139,13 @@ impl History {
 }
 
 /// Chops are not undoable, and neither is where the files are: the library (id to path) stays
-/// as it is now, so an undo never points a pad at a path a move or delete has left.
+/// as it is now, so an undo never points a pad at a path a move or delete has left. A pad
+/// whose sample the step changes (a copy, an erase, a load) gets its chop back with it.
 fn keep_chops(mut restored: Project, current: &Project) -> Project {
     for (pad, now) in restored.pads.iter_mut().zip(&current.pads) {
-        pad.chop = now.chop.clone();
+        if pad.sample == now.sample {
+            pad.chop = now.chop.clone();
+        }
     }
     restored.library = current.library.clone();
     restored

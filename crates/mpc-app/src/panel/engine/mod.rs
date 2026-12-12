@@ -7,6 +7,7 @@ mod browser;
 mod chop;
 mod coach;
 mod controls;
+mod copy_with;
 mod erase_auto;
 mod fx;
 mod holds;

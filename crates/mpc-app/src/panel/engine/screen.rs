@@ -116,6 +116,8 @@ pub struct UiState {
     pub settings: super::settings::SettingsUi,
     /// ERASE + knob asked to erase this pad's automation of this parameter.
     pub erase_auto: Option<(u8, mpc_core::project::AutoParam)>,
+    /// A pad copy takes the source's events in the current sequence too.
+    pub copy_events: bool,
     /// ERASE + a pad while armed asks to erase that pad's events in the sequence.
     pub erase_events: Option<u8>,
     /// The pad whose sample ERASE just removed, offered for undo until the next edit.
@@ -255,6 +257,9 @@ pub fn button_for(m: &EngineModel, b: usize, shift: bool) -> Option<Button> {
     }
     if let Some(asking) = super::erase_auto::button(m, b) {
         return asking;
+    }
+    if let Some(copy) = super::copy_with::button(m, b) {
+        return copy;
     }
     get(m.screen).button(m, b, shift)
 }

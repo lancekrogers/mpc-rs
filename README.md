@@ -51,6 +51,9 @@ What works from the panel:
   taps. A tap of ERASE arms it for one pad (it blinks; ERASE again, Esc,
   another control or 8 seconds cancel it), so a mouse or one finger can
   erase; SHIFT + ERASE tapped arms COPY for a source pad, then a destination.
+  While a pad copy waits, B1 (SAMPLE ONLY, the default) copies the pad, and
+  B2 (+ EVENTS) also copies its events in the current sequence onto the
+  target, so the copy plays the same part.
   A control with nothing to do on the current screen is dimmed and the
   status line says why.
 - Pads: Settings > Touch Velocity picks how a touch or click sets velocity:

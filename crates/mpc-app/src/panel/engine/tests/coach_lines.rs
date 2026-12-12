@@ -196,7 +196,10 @@ fn each_state_has_its_own_message() {
             "shift held",
             "SHIFT held - tap a pad or button for its red name",
         ),
-        ("copying", "COPY A01: tap the pads to copy to, then let go"),
+        (
+            "copying",
+            "COPY A01, sample only (B2 + events): tap the pads to copy to, then let go",
+        ),
         (
             "shift latched",
             "SHIFT latched - next pad or button does its red name",

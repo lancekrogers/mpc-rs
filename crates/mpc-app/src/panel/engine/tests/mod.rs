@@ -3,6 +3,7 @@
 mod chop;
 mod chop_edit;
 mod coach_lines;
+mod copy_with;
 mod expressive;
 mod fx;
 mod fx_ui;

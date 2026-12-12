@@ -48,10 +48,16 @@ pub fn arm_erase(m: &mut EngineModel) {
 /// SHIFT + ERASE was tapped with no pad picked: COPY waits for a source pad.
 pub fn arm_copy(m: &mut EngineModel) {
     arm(m, Armed::Copy(None));
+    m.ui.copy_events = false;
     m.say(format!(
         "COPY armed: tap the {} to copy from; tap ERASE again or Esc to cancel",
         what(m)
     ));
+}
+
+/// A choice was made while armed: the wait starts again.
+pub fn keep(m: &mut EngineModel) {
+    m.ui.latch.at = m.now;
 }
 
 fn what(m: &EngineModel) -> &'static str {
@@ -79,7 +85,10 @@ pub fn tick(m: &mut EngineModel) {
 /// A control other than a pad was pressed. True when the press only cancelled the latch;
 /// SHIFT + ERASE cancels it and goes on to COPY.
 pub fn control(m: &mut EngineModel, id: &str, shifted: bool) -> bool {
-    if m.ui.latch.armed.is_none() || id == "shift" {
+    if m.ui.latch.armed.is_none()
+        || id == "shift"
+        || matches!(id, "b1" | "b2") && super::copy_with::copying_pad(m)
+    {
         return false;
     }
     cancel(m, "");
@@ -144,6 +153,11 @@ pub fn coach(m: &EngineModel) -> Option<String> {
             super::coach::erase_what(m)
         ),
         Armed::Copy(None) => format!("COPY armed - tap the {} to copy from; Esc cancels", what(m)),
+        Armed::Copy(Some(from)) if m.screen != ScreenId::Seq => format!(
+            "COPY {}, {} - tap the pad to copy to; Esc cancels",
+            copy_name(m, from),
+            super::copy_with::hint(m)
+        ),
         Armed::Copy(Some(from)) => format!(
             "COPY {} - tap the {} to copy to; Esc cancels",
             copy_name(m, from),
