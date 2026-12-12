@@ -24,6 +24,7 @@ mod screens;
 mod seq;
 mod seq_ui;
 pub mod sheets;
+mod silent;
 mod song;
 mod song_ui;
 mod term_mpc;

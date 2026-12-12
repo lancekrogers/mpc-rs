@@ -141,16 +141,7 @@ impl EngineModel {
         let name = self.sample_name(source).map(str::to_string);
         self.pad_out(pad, Some(velocity), name.is_some());
         let label = self.pad_label(pad);
-        if self.controller().is_none() {
-            self.say("no audio device: pads make no sound");
-        } else if name.is_none() {
-            self.say(format!(
-                "pad {label} is empty: SAMPLE REC or SAMPLE SELECT puts a sound on it"
-            ));
-        } else if self.pad(source).mute {
-            self.say(format!(
-                "pad {label} is muted (MUTE, then the pad, unmutes it)"
-            ));
+        if super::silent::report(self, source, &label) {
         } else if t.count_in {
             let (beat, of) = self.count_in_beat();
             self.say(format!(

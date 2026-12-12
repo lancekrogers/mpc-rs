@@ -130,6 +130,7 @@ pub struct UiState {
     /// Pressure was chosen but the newest touch played by position: the screen's touch-down
     /// readings have not proven to follow the hit.
     pub touch_fell_back: bool,
+    pub silent: super::silent::SilentUi,
 }
 
 #[allow(unused_variables)]

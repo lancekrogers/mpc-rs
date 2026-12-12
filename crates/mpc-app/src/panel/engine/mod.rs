@@ -30,6 +30,7 @@ mod sample_files;
 mod screen;
 mod seq;
 mod settings;
+mod silent;
 mod song;
 mod stepedit;
 mod takeover;
@@ -589,6 +590,7 @@ impl PanelModel for EngineModel {
         record::tick(self);
         self.sync_engine();
         self.update_meters();
+        silent::watch(self);
         self.update_count_in();
         if let Some(pad) = self.midi.new_hit() {
             self.flash[pad] = now;
