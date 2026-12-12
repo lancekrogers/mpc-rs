@@ -157,6 +157,11 @@ Judged still unclear, left as is:
   K1 START and K2 END labels rather than from the coach.
 - The status after the first PLAY in SEQ REC says "playing SEQ 1" while the big panel says
   RECORDING.
+- A new, empty project still coaches "Tap pads to play" though no pad has a sample; SAMPLE
+  SELECT and SAMPLE REC are found from their buttons or MENU.
+- The PNGs are drawn from a test engine that renders audio only when the walk runs it, so a
+  pad that was sounding at the last render stays lit as sounding in later stills; on the
+  running app the light goes out with the sound.
 
 ## Still different, or not judged
 
