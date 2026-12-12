@@ -207,7 +207,7 @@ fn portrait() -> Design {
     d.controls
         .push(("help", Kind::Button, r(14.0, 7.5, 10.0, 5.0)));
     d.controls
-        .push(("coach", Kind::Button, r(2.0, 133.5, 96.0, 6.5)));
+        .push(("coach", Kind::Button, r(2.0, 133.5, 96.0, 8.5)));
     let dw = (W - 4.0 * 1.5) / 5.0;
     let dials = [
         ("mainvolume", Kind::Dial),
@@ -232,7 +232,7 @@ fn portrait() -> Design {
     for (i, ids) in rows.iter().enumerate() {
         row(&mut d, ids, 2.0, 87.0 + i as f32 * (BTN_H + 1.5), W, 1.5);
     }
-    pads(&mut d, 2.0, 141.0, W, 93.5, 2.0);
+    pads(&mut d, 2.0, 143.0, W, 91.5, 2.0);
     d
 }
 

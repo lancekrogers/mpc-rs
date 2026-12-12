@@ -54,6 +54,9 @@ pub const LED_OFF: Color32 = rgb(40, 52, 42);
 pub const REC: Color32 = rgb(235, 40, 40);
 pub const REC_DIM: Color32 = rgb(110, 24, 24);
 pub const COUNT_IN: Color32 = rgb(255, 170, 30);
+/// Sample Record: violet, so a take is never mistaken for SEQ REC.
+pub const SAMPLE_REC: Color32 = rgb(170, 80, 245);
+pub const SAMPLE_REC_DIM: Color32 = rgb(70, 30, 110);
 pub const PLAYING: Color32 = rgb(60, 220, 90);
 
 /// Five LEDs bottom to top, lit and unlit.

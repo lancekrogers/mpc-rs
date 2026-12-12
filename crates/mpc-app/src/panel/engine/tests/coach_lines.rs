@@ -284,8 +284,9 @@ fn every_message_fits_the_smallest_window_and_the_hardware_layout() {
             let l = crate::panel::layout::Layout::new(screen);
             let r = l.get("coach").expect("the coach line is placed").rect;
             for (what, text) in &all {
-                if crate::panel::draw::coach_font(&painter, r, text).is_none() {
-                    misfits.push(format!("{what} at {w}x{h}: {text}"));
+                match crate::panel::strip::coach_lines(&painter, r, text) {
+                    Some((font, _)) if w > h || font.size >= 11.0 => {}
+                    _ => misfits.push(format!("{what} at {w}x{h}: {text}")),
                 }
             }
         }

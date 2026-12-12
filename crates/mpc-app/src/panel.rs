@@ -15,6 +15,7 @@ mod layout;
 pub mod model;
 mod palette;
 mod sheet;
+mod strip;
 pub mod table;
 
 #[cfg(test)]

@@ -1,8 +1,6 @@
 //! Painting the panel from a layout and a view. Reads nothing else.
 
-use egui::{
-    Align2, Color32, FontFamily, FontId, Painter, Rect, Shape, Stroke, StrokeKind, pos2, vec2,
-};
+use egui::{Align2, Color32, FontFamily, FontId, Painter, Rect, Stroke, StrokeKind, pos2, vec2};
 
 use super::controls::{button, dial, encoder, fader, pad};
 use super::display;
@@ -95,7 +93,7 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
 
     wordmark(painter, layout.wordmark);
     bank(painter, layout.bank, view);
-    transport(painter, layout.transport, view, u);
+    super::strip::transport(painter, layout.transport, view, u);
     let recording = view.transport.state == TransportState::Recording;
     match &view.gfx {
         Some(screen) => super::gfx::draw(painter, layout.display, screen, u, recording),
@@ -118,7 +116,7 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
                     painter.rect_filled(c.rect, u, pal::PAD_DIM);
                 }
             }
-            Kind::Button if c.id == "coach" => coach(painter, c.rect, view),
+            Kind::Button if c.id == "coach" => super::strip::coach(painter, c.rect, view),
             Kind::Button => button(painter, c, light, held, view.shift, u),
             Kind::Dial => dial(painter, c, view, light, held, u),
             Kind::Encoder => encoder(painter, c, view, light, held, u),
@@ -176,158 +174,6 @@ fn bank(painter: &Painter, r: Rect, view: &PanelView) {
         } else {
             pal::LED_OFF
         },
-    );
-}
-
-/// The transport, impossible to misread: a badge whose colour and words change with the state.
-fn transport(painter: &Painter, r: Rect, view: &PanelView, u: f32) {
-    let t = &view.transport;
-    let wide = r.width() > r.height() * 3.0;
-    let badge = if wide {
-        Rect::from_min_max(r.min, pos2(r.min.x + r.width() * 0.58, r.max.y))
-    } else {
-        Rect::from_min_max(r.min, pos2(r.max.x, r.min.y + r.height() * 0.55))
-    };
-    let (fill, text_col, outline, words) = match t.state {
-        TransportState::Stopped => (
-            pal::CHASSIS,
-            pal::PRINT_DIM,
-            pal::CHASSIS_EDGE,
-            "STOPPED".to_string(),
-        ),
-        TransportState::Playing => (
-            pal::PLAYING,
-            Color32::BLACK,
-            pal::PLAYING,
-            "PLAYING".to_string(),
-        ),
-        TransportState::Armed => (
-            pal::REC_DIM,
-            Color32::WHITE,
-            pal::REC,
-            "REC ARMED".to_string(),
-        ),
-        TransportState::CountIn { beat, of } => (
-            pal::COUNT_IN,
-            Color32::BLACK,
-            pal::COUNT_IN,
-            format!("COUNT-IN {beat}/{of}"),
-        ),
-        TransportState::Recording => (pal::REC, Color32::WHITE, pal::REC, "RECORDING".to_string()),
-        TransportState::SampleArmed => (
-            pal::REC_DIM,
-            Color32::WHITE,
-            pal::REC,
-            "SAMPLE ARMED".to_string(),
-        ),
-        TransportState::Sampling { seconds } => (
-            pal::REC,
-            Color32::WHITE,
-            pal::REC,
-            format!("SAMPLING {}:{:02}", seconds / 60, seconds % 60),
-        ),
-    };
-    let waiting = matches!(
-        t.state,
-        TransportState::Armed | TransportState::SampleArmed | TransportState::CountIn { .. }
-    );
-    let (fill, text_col) = if waiting && !view.blink {
-        (pal::CHASSIS, outline)
-    } else {
-        (fill, text_col)
-    };
-    painter.rect(
-        badge,
-        u * 0.8,
-        fill,
-        Stroke::new((u * 0.5).max(2.0), outline),
-        StrokeKind::Inside,
-    );
-    let dot = badge.height() * 0.18;
-    let text_left = badge.left() + dot * 4.0;
-    let rec_dot = matches!(
-        t.state,
-        TransportState::Recording
-            | TransportState::Armed
-            | TransportState::SampleArmed
-            | TransportState::Sampling { .. }
-    );
-    if rec_dot {
-        let c = pos2(badge.left() + dot * 2.2, badge.center().y);
-        if matches!(
-            t.state,
-            TransportState::Recording | TransportState::Sampling { .. }
-        ) {
-            painter.circle_filled(c, dot, Color32::WHITE);
-        } else {
-            painter.circle_stroke(c, dot, Stroke::new(2.0, Color32::WHITE));
-        }
-    } else if t.state == TransportState::Playing {
-        let c = pos2(badge.left() + dot * 2.2, badge.center().y);
-        let tri = vec![
-            c + vec2(-dot * 0.8, -dot),
-            c + vec2(-dot * 0.8, dot),
-            c + vec2(dot, 0.0),
-        ];
-        painter.add(Shape::convex_polygon(tri, Color32::BLACK, Stroke::NONE));
-    }
-    let w = badge.right() - text_left - dot;
-    let font = fit_or_min(
-        painter,
-        &words,
-        FontFamily::Proportional,
-        badge.height() * 0.55,
-        w,
-    );
-    painter.text(
-        pos2(text_left, badge.center().y),
-        Align2::LEFT_CENTER,
-        &words,
-        font.clone(),
-        text_col,
-    );
-    painter.text(
-        pos2(text_left + 0.7, badge.center().y),
-        Align2::LEFT_CENTER,
-        &words,
-        font,
-        text_col,
-    );
-
-    let rest = if wide {
-        Rect::from_min_max(pos2(badge.max.x + u, r.min.y), r.max)
-    } else {
-        Rect::from_min_max(pos2(r.min.x, badge.max.y + u * 0.4), r.max)
-    };
-    let line_h = rest.height() / 2.0;
-    let pos_font = fit_or_min(
-        painter,
-        &t.position,
-        FontFamily::Monospace,
-        line_h * 0.9,
-        rest.width(),
-    );
-    painter.text(
-        rest.left_top(),
-        Align2::LEFT_TOP,
-        &t.position,
-        pos_font,
-        pal::PRINT,
-    );
-    let info = format!("{}   {}", t.sequence, t.bpm);
-    let info_font = fit_or_min(
-        painter,
-        &info,
-        FontFamily::Proportional,
-        line_h * 0.75,
-        rest.width(),
-    );
-    painter.text(
-        pos2(rest.left(), rest.bottom()),
-        Align2::LEFT_BOTTOM,
-        &info,
-        info_font,
-        pal::PRINT_DIM,
     );
 }
 
@@ -399,43 +245,6 @@ fn heading(painter: &Painter, r: Rect, text: &str) {
     painter.line_segment([pos2(r.left(), y), pos2(r.center().x - half, y)], stroke);
     painter.line_segment([pos2(r.center().x + half, y), pos2(r.right(), y)], stroke);
     painter.text(r.center(), Align2::CENTER_CENTER, text, font, pal::PRINT);
-}
-
-/// The next step in plain words, bright on the panel's edge so it is read at a glance.
-/// The coach line's font in `r`, or None when `text` would not fit at a readable size.
-pub(crate) fn coach_font(painter: &Painter, r: Rect, text: &str) -> Option<FontId> {
-    let room = r.width() - r.height() * 1.3;
-    fit(
-        painter,
-        text,
-        FontFamily::Proportional,
-        r.height() * 0.8,
-        room,
-    )
-}
-
-fn coach(painter: &Painter, r: Rect, view: &PanelView) {
-    let Some(text) = &view.coach else {
-        return;
-    };
-    let font = coach_font(painter, r, text).unwrap_or(FontId::proportional(MIN_TEXT));
-    painter.rect_filled(r, r.height() * 0.2, pal::COACH_BG);
-    let (h, c) = (
-        r.height() * 0.25,
-        pos2(r.left() + r.height() * 0.5, r.center().y),
-    );
-    painter.add(egui::Shape::convex_polygon(
-        vec![c + vec2(-h, -h), c + vec2(h, 0.0), c + vec2(-h, h)],
-        pal::COACH,
-        egui::Stroke::NONE,
-    ));
-    painter.with_clip_rect(r).text(
-        pos2(r.left() + r.height(), r.center().y),
-        Align2::LEFT_CENTER,
-        text,
-        font,
-        pal::COACH,
-    );
 }
 
 fn status(painter: &Painter, r: Rect, view: &PanelView) {
