@@ -75,6 +75,8 @@ pub struct CaptureStatus {
     pub streaming: bool,
     /// Frames lost because the disk fell behind, written as silence.
     pub disk_dropped: u64,
+    /// Samples (both channels) waiting for the disk writer.
+    pub disk_backlog: usize,
     /// The source is kept for Recall (`Capture::set_listening`).
     pub listening: bool,
     /// Seconds Recall would give now.
@@ -355,6 +357,7 @@ impl Capture {
             error: self.error.clone(),
             streaming: self.stream.is_some(),
             disk_dropped: self.stream.as_ref().map_or(0, |s| s.dropped()),
+            disk_backlog: self.stream.as_ref().map_or(0, |s| s.backlog()),
             listening: self.listening,
             recall_seconds: self.recall.as_ref().map_or(0.0, |r| r.seconds()),
             channels: self.channels,

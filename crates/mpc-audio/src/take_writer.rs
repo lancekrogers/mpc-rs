@@ -123,6 +123,11 @@ impl Stream {
         self.active
     }
 
+    /// Samples handed over and not yet taken by the writer.
+    pub(crate) fn backlog(&self) -> usize {
+        self.tx.buffer().capacity() - self.tx.slots()
+    }
+
     /// Recorded frames of the take for `pad` at `rate`; starts the file on the first call.
     pub(crate) fn push(&mut self, l: &[f32], r: &[f32], pad: usize, rate: u32) {
         if !self.active {

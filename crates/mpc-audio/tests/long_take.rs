@@ -50,6 +50,14 @@ fn feed(cap: &mut Capture, ctl: &FakeControl, l: &[f32], r: &[f32]) {
     }
 }
 
+/// A real input arrives in real time; this one is fed faster, so it waits for the writer to
+/// be less than a second behind, as a disk keeping up would be.
+fn catch_up(cap: &mut Capture) {
+    while cap.status().disk_backlog > SR as usize * 2 {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 fn written(cap: &mut Capture) -> WrittenTake {
     loop {
         if let Some(w) = cap.take_written() {
@@ -93,6 +101,7 @@ fn a_long_take_goes_to_disk_as_it_records_and_matches_the_in_memory_bytes() {
         );
         let s = cap.status();
         assert_eq!(s.recorded_frames, at + SR as usize);
+        catch_up(&mut cap);
         assert!((s.remaining_seconds() - (1200.0 - (k + 1) as f64)).abs() < 1e-9);
         assert!(cap.writing());
     }
