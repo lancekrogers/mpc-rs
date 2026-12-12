@@ -220,3 +220,34 @@ fn b1_steps_back_and_an_empty_source_is_refused() {
     r.tap("b1");
     assert_ne!(r.m.screen, ScreenId::Resample);
 }
+
+#[test]
+fn undo_of_other_steps_leaves_the_live_knob_fx_routing_alone() {
+    let mut r = setup("resample-one-routing", true);
+    r.m.undo_point("an earlier edit");
+    r.m.send([Command::Fx(FxCommand::KnobFxPad {
+        pad: 3,
+        on: Some(true),
+    })]);
+    r.m.session.fx.store_in(&mut r.m.session.project);
+    assert!(r.m.session.fx.knob_fx.pads[3]);
+    r.shift_tap("minus");
+    assert_eq!(r.status(), "Undo 1/1: an earlier edit");
+    assert!(
+        r.m.session.fx.knob_fx.pads[3],
+        "routed after the snapshot, kept"
+    );
+
+    r.shift_pad(10);
+    r.tap("b2");
+    r.hit(0, 100);
+    r.tap("b3");
+    assert!(!r.m.session.fx.knob_fx.pads[0]);
+    r.shift_tap("minus");
+    assert!(
+        r.m.session.fx.knob_fx.pads[0],
+        "the resample's undo routes it back"
+    );
+    r.shift_tap("minus");
+    assert!(r.m.session.fx.knob_fx.pads[0] && r.m.session.fx.knob_fx.pads[3]);
+}

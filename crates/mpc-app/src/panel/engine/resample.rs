@@ -81,7 +81,10 @@ fn resample_pad(m: &mut EngineModel, src: usize, dest: usize) {
     let knob = &m.session.fx.knob_fx;
     let effect = (knob.on && !knob.bypass && knob.pads[src]).then(|| knob.kind.clone());
     m.session.fx.store_in(&mut m.session.project);
-    m.undo_point(format!("resample pad {from} onto pad {to}"));
+    m.undo_point(format!(
+        "{}{from} onto pad {to}",
+        crate::transport::RESAMPLE_PAD_STEP
+    ));
     let fx = live_fx(m);
     let result = crate::capture::resample_pad(&mut m.session, &mut m.kit, src, dest, &fx);
     m.kit_from_project();

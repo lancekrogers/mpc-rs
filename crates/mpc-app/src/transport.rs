@@ -446,7 +446,9 @@ impl Deck {
                         s.project = r.project;
                         s.dirty = true;
                         out = self.sync(&old, s, kit, rec_offset);
-                        out.extend(knob_fx_routing(&old, s));
+                        if r.name.starts_with(RESAMPLE_PAD_STEP) {
+                            out.extend(knob_fx_routing(&old, s));
+                        }
                         s.message = format!(
                             "{} {}/{}: {}",
                             if c == Control::Undo { "Undo" } else { "Redo" },
@@ -608,6 +610,10 @@ pub fn metronome_name(m: Metronome) -> &'static str {
 #[cfg(test)]
 #[path = "transport_tests.rs"]
 mod tests;
+
+/// How a one-pad resample's undo step is named. Only that step changes a pad's Knob FX routing,
+/// so only its undo and redo carry the routing back; other steps leave the live routing alone.
+pub const RESAMPLE_PAD_STEP: &str = "resample pad ";
 
 /// Pads whose Knob FX routing an undo or redo changed, sent to the engine and the session.
 fn knob_fx_routing(old: &Project, s: &mut Session) -> Vec<Command> {
