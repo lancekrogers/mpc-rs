@@ -104,7 +104,8 @@ pub fn press(m: &mut EngineModel, b: usize) -> bool {
             return true;
         }
         let i = current(m);
-        m.undo_point();
+        let label = m.pad_label(pad as usize);
+        m.undo_point(format!("erase pad {label} events in SEQ {}", i + 1));
         let seq = &mut m.session.project.sequences[i];
         let before = seq.events.len();
         seq.events.retain(|e| e.pad != pad);
@@ -125,7 +126,11 @@ pub fn press(m: &mut EngineModel, b: usize) -> bool {
     }
     let n = count(m, pad, param);
     let i = current(m);
-    m.undo_point();
+    m.undo_point(format!(
+        "erase {} automation in SEQ {}",
+        param.name(),
+        i + 1
+    ));
     m.session.project.sequences[i]
         .automation
         .retain(|a| !(a.pad == pad && a.param == param));

@@ -81,7 +81,7 @@ fn browse(m: &mut EngineModel, dir: i32) {
 }
 
 fn insert(m: &mut EngineModel) {
-    m.undo_point();
+    m.undo_point(format!("song: insert SEQ {}", m.ui.song.pick + 1));
     let (song, cursor) = song_insert(&m.session.project.song, m.ui.song.cursor, m.ui.song.pick);
     m.session.project.song = song;
     m.ui.song.cursor = cursor;
@@ -99,7 +99,7 @@ fn remove(m: &mut EngineModel) {
         m.say("the song is empty");
         return;
     }
-    m.undo_point();
+    m.undo_point(format!("song: remove entry {}", m.ui.song.cursor + 1));
     let (song, cursor) = song_remove(&m.session.project.song, m.ui.song.cursor);
     m.session.project.song = song;
     m.ui.song.cursor = cursor;
@@ -133,7 +133,7 @@ fn to_sequence(m: &mut EngineModel) {
         });
         return;
     };
-    m.undo_point();
+    m.undo_point("song to a sequence");
     m.session.project = project;
     m.sequence_changed(index);
     let bars = m.session.project.sequences[index].bars;

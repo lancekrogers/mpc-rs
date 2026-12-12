@@ -201,8 +201,9 @@ fn load(m: &mut EngineModel, e: &Entry) {
             m.say(format!("{rel}/"));
         }
         Entry::Loaded(i) => {
-            m.undo_point();
             let id = m.kit.sample_names[*i].clone();
+            let label = m.pad_label(pad);
+            m.undo_point(format!("load {id} onto pad {label}"));
             m.session.project.pads[pad].sample = Some(id.clone());
             m.kit.pads[pad].sample = Some(*i);
             m.session.dirty = true;
@@ -239,7 +240,8 @@ fn load_wav(m: &mut EngineModel, pad: usize, path: &Path, rel: &str) {
             return;
         }
     };
-    m.undo_point();
+    let label = m.pad_label(pad);
+    m.undo_point(format!("load {rel} onto pad {label}"));
     let patch = PadPatch {
         defaults: true,
         ..PadPatch::default()
@@ -398,7 +400,7 @@ fn delete(m: &mut EngineModel, rel: String) {
         }
     };
     if !users.is_empty() {
-        m.undo_point();
+        m.undo_point(format!("delete {rel}"));
         for &pad in &users {
             mpc_core::sample_edit::erase_sample(&mut m.session.project, pad);
             m.kit.pads[pad].sample = None;

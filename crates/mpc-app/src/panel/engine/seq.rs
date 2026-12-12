@@ -107,7 +107,7 @@ fn set_length(m: &mut EngineModel, dir: i32, any: bool) {
     };
     match set_bars(seq, want) {
         Some(next) => {
-            m.undo_point();
+            m.undo_point(format!("SEQ {} length", i + 1));
             let b = next.bars;
             m.session.project.sequences[i] = next;
             m.sequence_changed(i);
@@ -453,7 +453,7 @@ fn do_time_correct(m: &mut EngineModel) {
         p.swing,
         p.time_sig,
     );
-    m.undo_point();
+    m.undo_point(format!("time correct SEQ {}", i + 1));
     m.session.project.sequences[i] = next;
     m.sequence_changed(i);
     let which = tc_count(m);

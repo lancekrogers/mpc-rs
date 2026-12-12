@@ -45,7 +45,7 @@ const fn e(
 use ScreenId as S;
 use Via::*;
 
-pub const ENTRIES: [Entry; 29] = [
+pub const ENTRIES: [Entry; 31] = [
     e(
         "Play",
         "Play samples (Sample Mode)",
@@ -124,6 +124,8 @@ pub const ENTRIES: [Entry; 29] = [
         Shift("erase"),
         None,
     ),
+    e("Fix a mistake", "Undo", "SHIFT + -", Shift("minus"), None),
+    e("Fix a mistake", "Redo", "SHIFT + +", Shift("plus"), None),
     e(
         "Edit a sample",
         "Fader target",
@@ -250,11 +252,26 @@ pub struct MenuUi {
     pub at: usize,
 }
 
-/// The rows as shown: what it is, and the device's way to it.
-pub fn rows(_m: &EngineModel) -> Vec<(String, String)> {
+/// The rows as shown: what it is, and the device's way to it. Undo and Redo name the edit
+/// they would act on and its place in the history.
+pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
+    let h = m.deck.history();
     ENTRIES
         .iter()
-        .map(|e| (format!("{}: {}", e.task, e.name), e.combo.to_string()))
+        .map(|e| {
+            let name = match e.via {
+                Via::Shift("minus") => match h.next_undo() {
+                    Some((n, at)) => format!("Undo {at}/{}: {n}", h.len()),
+                    None => "Undo (nothing to undo)".into(),
+                },
+                Via::Shift("plus") => match h.next_redo() {
+                    Some((n, at)) => format!("Redo {at}/{}: {n}", h.len()),
+                    None => "Redo (nothing to redo)".into(),
+                },
+                _ => e.name.to_string(),
+            };
+            (format!("{}: {name}", e.task), e.combo.to_string())
+        })
         .collect()
 }
 

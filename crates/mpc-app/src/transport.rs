@@ -166,6 +166,15 @@ pub fn position(t: &Transport, p: &Project) -> String {
     )
 }
 
+/// A pad as the panel names it: bank letter and number, "A03".
+pub fn pad_label(pad: usize) -> String {
+    format!(
+        "{}{:02}",
+        (b'A' + (pad / mpc_core::PADS) as u8) as char,
+        pad % mpc_core::PADS + 1
+    )
+}
+
 /// Undo history, ERASE state and the serial of the last recorded edit applied.
 #[derive(Debug)]
 pub struct Deck {
@@ -252,9 +261,13 @@ impl Deck {
         self.erase
     }
 
-    /// An undo snapshot before an edit the app makes itself.
-    pub fn push_undo(&mut self, p: &Project) {
-        self.history.push(p);
+    /// An undo snapshot before an edit the app makes itself, named for the edit.
+    pub fn push_undo(&mut self, p: &Project, name: impl Into<String>) {
+        self.history.push(p, name);
+    }
+
+    pub fn history(&self) -> &History {
+        &self.history
     }
 
     /// The engine's new copy of a sequence the app edited, with fresh room.
@@ -268,6 +281,30 @@ impl Deck {
             index: index as u8,
             data: Box::new(SeqData::from_sequence(&s.project.sequences[index])),
             seen: self.seen,
+        }
+    }
+
+    /// Undo or redo with nothing left that way, and what the other way would do.
+    fn nothing_to(&self, undo: bool) -> String {
+        let h = &self.history;
+        let (word, other) = if undo {
+            (
+                "undo",
+                h.next_redo().map(|(n, _)| format!("redo brings back {n}")),
+            )
+        } else {
+            (
+                "redo",
+                h.next_undo().map(|(n, _)| format!("undo takes back {n}")),
+            )
+        };
+        match other {
+            Some(o) => format!(
+                "nothing to {word} ({}/{}); {o}",
+                h.next_undo().map_or(0, |u| u.1),
+                h.len()
+            ),
+            None => format!("nothing to {word}"),
         }
     }
 
@@ -379,7 +416,8 @@ impl Deck {
                     };
                     out.extend(self.refresh(s, true));
                 } else {
-                    self.history.push(&s.project);
+                    self.history
+                        .push(&s.project, format!("recording into SEQ {}", seq + 1));
                     self.take_notes = 0;
                     out.push(Command::Record(Some(true)));
                     s.message = if t.playing {
@@ -390,7 +428,8 @@ impl Deck {
                 }
             }
             Control::Recall => {
-                self.history.push(&s.project);
+                self.history
+                    .push(&s.project, format!("recall into SEQ {}", seq + 1));
                 out.push(Command::Recall);
                 s.message = "recall: last loop's hits added".into();
             }
@@ -402,18 +441,19 @@ impl Deck {
                     self.history.redo(&s.project)
                 };
                 match restored {
-                    Some(p) => {
-                        s.project = p;
+                    Some(r) => {
+                        s.project = r.project;
                         s.dirty = true;
                         out = self.sync(&old, s, kit, rec_offset);
-                        s.message = if c == Control::Undo { "undo" } else { "redo" }.into();
-                    }
-                    None => {
                         s.message = format!(
-                            "nothing to {}",
-                            if c == Control::Undo { "undo" } else { "redo" }
+                            "{} {}/{}: {}",
+                            if c == Control::Undo { "Undo" } else { "Redo" },
+                            r.at,
+                            r.of,
+                            r.name
                         );
                     }
+                    None => s.message = self.nothing_to(c == Control::Undo),
                 }
             }
             Control::SeqPrev | Control::SeqNext => {
@@ -511,7 +551,10 @@ impl Deck {
                         on: true,
                     }]
                 } else if t.armed {
-                    self.history.push(&s.project);
+                    self.history.push(
+                        &s.project,
+                        format!("erase pad {} events in SEQ {}", pad_label(pad), seq + 1),
+                    );
                     let cur = &s.project.sequences[seq];
                     s.project.sequences[seq] = erase_pad(cur, pad as u8);
                     s.dirty = true;

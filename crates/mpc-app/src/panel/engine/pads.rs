@@ -176,7 +176,7 @@ impl EngineModel {
             }
             ScreenId::Seq if !t.recording && !t.armed && !t.count_in => {
                 let index = abs;
-                self.undo_point();
+                self.undo_point(format!("erase SEQ {}", index + 1));
                 let seq = erase_sequence(&self.session.project.sequences[index]);
                 self.session.project.sequences[index] = seq;
                 self.sequence_changed(index);
@@ -193,7 +193,11 @@ impl EngineModel {
         if t.playing {
             let _ = velocity;
             if !t.recording {
-                self.undo_point();
+                let label = self.pad_label(abs);
+                self.undo_point(format!(
+                    "erase pad {label} events in SEQ {}",
+                    t.sequence + 1
+                ));
             }
             let cmds = self.deck.erase_hit(abs, &t, &mut self.session);
             self.send(cmds);
@@ -203,7 +207,8 @@ impl EngineModel {
             self.say(format!("pad {} is already empty", self.pad_label(abs)));
             return Role::Nothing;
         }
-        self.undo_point();
+        let label = self.pad_label(abs);
+        self.undo_point(format!("erase pad {label}"));
         erase_sample(&mut self.session.project, abs);
         self.kit.pads[abs].sample = None;
         self.session.dirty = true;
@@ -319,7 +324,7 @@ impl EngineModel {
             self.say(format!("{name}: SEQ {} can't change", i + 1));
             return;
         };
-        self.undo_point();
+        self.undo_point(format!("{} SEQ {}", name.to_lowercase(), i + 1));
         let bars = next.bars;
         self.session.project.sequences[i] = next;
         self.sequence_changed(i);

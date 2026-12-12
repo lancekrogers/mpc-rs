@@ -463,7 +463,8 @@ pub fn recall(m: &mut EngineModel) {
         m.say("RECALL: no free pad from this bank on");
         return;
     };
-    m.undo_point();
+    let label = m.pad_label(pad);
+    m.undo_point(format!("recall onto pad {label}"));
     let note = crate::capture::store(&mut m.session, &mut m.kit, pad, &take, "recall");
     m.flush();
     match note {
@@ -717,7 +718,8 @@ impl Screen for ResampleScreen {
     fn pad(&self, m: &mut EngineModel, local: usize, _v: u8) -> PadUse {
         let pad = m.bank * PADS + local;
         let index = super::seq::current(m);
-        m.undo_point();
+        let label = m.pad_label(pad);
+        m.undo_point(format!("resample SEQ {} onto pad {label}", index + 1));
         let result = crate::capture::resample(&mut m.session, &mut m.kit, index, pad);
         m.flush();
         match result {

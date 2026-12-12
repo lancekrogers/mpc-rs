@@ -78,6 +78,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | | Mute or erase the original events, record the new pad in | Same, by hand | match | |
 | | MENU > Resample pads: pick pads, effect, destination, optionally swap their events for the new pad | Runs the same presses; a test proves the sound and state equal the hand-made result; pads that play in other banks are muted too (PAD BANK to each and back) | added | 7949547, e0ded75 |
 | Erase, copy, undo | ERASE + pad erases a sample at once; SHIFT + − undoes | Same, and the coach line offers "tap here to undo" until the next edit | added | 7949547 |
+| | Undo and redo say what they did | Each notice names the edit and its place in the history ("Undo 2/7: erase pad A03"); with nothing left one way it names what the other way would bring back; MENU > Fix a mistake lists Undo and Redo with the edit each would act on | added | |
 | | SHIFT + ERASE copies | Same; the pop-up reads COPY, ERASE reads ERASE and names what a tap removes | added | 7949547 |
 | | Sequencer erase asks with Cancel / Do It | Same | fixed | 7949547 |
 | ERASE by taps | Hold ERASE and press a pad | Same, and also a tap of ERASE arms it for the next pad (it blinks; the coach line says what a tap erases; ERASE again, Esc, another control or 8 s cancels). SHIFT + ERASE tapped arms COPY: a source pad, then a destination. Erasing a sequence shows the same "tap here to undo" notice as a sample; erase while playing is undoable too. MENU lists both | added | |

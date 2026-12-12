@@ -174,7 +174,8 @@ pub fn script(
 /// The chosen pads' events give way to one event of `dest` over the whole sequence.
 fn replace_events(m: &mut EngineModel, keep: &BTreeSet<usize>, dest: usize) {
     let seq = super::seq::current(m);
-    m.undo_point();
+    let label = m.pad_label(dest);
+    m.undo_point(format!("SEQ {} events onto pad {label}", seq + 1));
     let p = &mut m.session.project;
     let len = ticks_per_bar(p.time_sig) * p.sequences[seq].bars.max(1);
     let events = &mut p.sequences[seq].events;

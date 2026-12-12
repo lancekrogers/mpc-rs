@@ -113,6 +113,7 @@ impl EngineModel {
                     self.say(format!("RECORDING SEQ {}", t.sequence + 1))
                 }
             }
+            Control::Undo | Control::Redo => super::undo::nothing_note(self, c == Control::Undo),
             Control::Stop if t.recording || t.count_in => {
                 let n = self.deck.take_notes;
                 self.say(format!(
@@ -204,7 +205,11 @@ impl EngineModel {
             self.say("copy cancelled: no pads were picked");
             return;
         }
-        self.undo_point();
+        self.undo_point(if c.seq {
+            format!("copy SEQ {}", c.from + 1)
+        } else {
+            format!("copy pad {}", self.pad_label(c.from))
+        });
         let n = if c.seq {
             let n = mpc_core::seqtools::copy_sequence(&mut self.session.project, c.from, &c.to);
             for &t in &c.to {

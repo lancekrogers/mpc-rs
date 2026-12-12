@@ -244,7 +244,8 @@ pub fn put_sample(
     patch: &PadPatch,
 ) -> Result<String, String> {
     let writable = m.session.writable_dir();
-    m.undo_point();
+    let label = m.pad_label(pad);
+    m.undo_point(format!("{name} onto pad {label}"));
     let id = match writable {
         Some(dir) => {
             let path = write_sample(&dir.join("samples"), name, &sample)

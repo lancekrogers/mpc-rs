@@ -36,6 +36,7 @@ mod silent;
 mod song;
 mod stepedit;
 mod takeover;
+mod undo;
 mod view;
 
 #[cfg(test)]
@@ -65,7 +66,7 @@ use mpc_audio::{Command, Controller, Transport};
 use mpc_core::fx::FxCommand;
 use mpc_core::project::SEQUENCE_COUNT;
 use mpc_core::timing::Division;
-use mpc_core::{Kit, PAD_COUNT, PADS, PadParams};
+use mpc_core::{Kit, PAD_COUNT, PadParams};
 
 use super::model::{Contact, PanelAction, PanelModel, PanelView};
 use crate::app::Audio;
@@ -317,11 +318,7 @@ impl EngineModel {
     }
 
     fn pad_label(&self, pad: usize) -> String {
-        format!(
-            "{}{:02}",
-            (b'A' + (pad / PADS) as u8) as char,
-            pad % PADS + 1
-        )
+        crate::transport::pad_label(pad)
     }
 
     fn seq_index(&self) -> usize {
@@ -356,11 +353,12 @@ impl EngineModel {
         self.set_screen(to);
     }
 
-    fn undo_point(&mut self) {
+    /// An undo step before an edit, named as the undo and redo notices say it.
+    fn undo_point(&mut self, name: impl Into<String>) {
         self.ui.erased = None;
         self.ui.erased_seq = None;
         let p = self.session.project.clone();
-        self.deck.push_undo(&p);
+        self.deck.push_undo(&p, name);
     }
 
     /// The engine's copy of a sequence after the app changed it.

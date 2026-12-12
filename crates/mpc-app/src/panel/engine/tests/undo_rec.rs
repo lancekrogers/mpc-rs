@@ -69,3 +69,51 @@ fn undo_while_recording_removes_every_pass_since_recording_began_and_keeps_recor
     r.tap("stop");
     r.healthy();
 }
+
+#[test]
+fn undo_and_redo_name_the_edit_and_its_place_and_menu_lists_them() {
+    use crate::panel::engine::menu;
+    let mut r = Rig::bundled();
+    r.tap("erase");
+    r.hit(2, 100);
+    r.tap("erase");
+    r.hit(3, 100);
+    r.shift_tap("minus");
+    assert_eq!(r.status(), "Undo 2/2: erase pad A04");
+    assert!(r.m.kit.pads[3].sample.is_some());
+    r.shift_tap("minus");
+    assert_eq!(r.status(), "Undo 1/2: erase pad A03");
+    r.shift_tap("minus");
+    assert_eq!(
+        r.status(),
+        "nothing to undo - SHIFT + + redoes 1/2: erase pad A03"
+    );
+    r.shift_tap("plus");
+    assert_eq!(r.status(), "Redo 1/2: erase pad A03");
+    assert!(r.m.kit.pads[2].sample.is_none());
+
+    let rows = menu::rows(&r.m);
+    let row = |what: &str| {
+        rows.iter()
+            .find(|(l, _)| l.starts_with(&format!("Fix a mistake: {what}")))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row("Undo").0, "Fix a mistake: Undo 1/2: erase pad A03");
+    assert_eq!(row("Undo").1, "SHIFT + -");
+    assert_eq!(row("Redo").0, "Fix a mistake: Redo 2/2: erase pad A04");
+    let i = menu::ENTRIES.iter().position(|e| e.name == "Redo").unwrap();
+    r.tap("help");
+    menu::run(&mut r.m, i);
+    assert_eq!(r.status(), "Redo 2/2: erase pad A04");
+    assert!(r.m.kit.pads[3].sample.is_none());
+    r.shift_tap("plus");
+    assert_eq!(
+        r.status(),
+        "nothing to redo - SHIFT + - undoes 2/2: erase pad A04"
+    );
+
+    let mut fresh = Rig::bundled();
+    fresh.shift_tap("minus");
+    assert_eq!(fresh.status(), "nothing to undo: no edits yet");
+}

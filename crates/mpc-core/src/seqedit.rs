@@ -48,15 +48,25 @@ pub fn erase_pad(seq: &Sequence, pad: u8) -> Sequence {
     out
 }
 
-/// Undo and redo of whole projects, 64 steps. Chop settings are not undone (they keep their
-/// current state), as in term-mpc.
+/// Undo and redo of whole projects, 64 steps, each named for the edit that followed it. Chop
+/// settings are not undone (they keep their current state), as in term-mpc.
 #[derive(Debug, Default)]
 pub struct History {
-    undo: Vec<Project>,
-    redo: Vec<Project>,
+    undo: Vec<(Project, String)>,
+    redo: Vec<(Project, String)>,
 }
 
 const LIMIT: usize = 64;
+
+/// A project brought back by undo or redo: the edit's name and its place among the
+/// `of` edits held, counted from the oldest (1-based).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Restored {
+    pub project: Project,
+    pub name: String,
+    pub at: usize,
+    pub of: usize,
+}
 
 impl History {
     pub fn can_undo(&self) -> bool {
@@ -67,26 +77,59 @@ impl History {
         !self.redo.is_empty()
     }
 
-    /// Call before an undoable edit, with the project as it is before the edit.
-    pub fn push(&mut self, project: &Project) {
-        self.undo.push(project.clone());
+    /// Call before an undoable edit, with the project as it is before the edit and the edit's
+    /// name.
+    pub fn push(&mut self, project: &Project, name: impl Into<String>) {
+        self.undo.push((project.clone(), name.into()));
         if self.undo.len() > LIMIT {
             self.undo.remove(0);
         }
         self.redo.clear();
     }
 
-    /// The project to show after undo, or None when there is nothing to undo.
-    pub fn undo(&mut self, current: &Project) -> Option<Project> {
-        let prev = self.undo.pop()?;
-        self.redo.push(current.clone());
-        Some(keep_chops(prev, current))
+    /// The edit an undo would take back, and its number.
+    pub fn next_undo(&self) -> Option<(&str, usize)> {
+        self.undo.last().map(|(_, n)| (n.as_str(), self.undo.len()))
     }
 
-    pub fn redo(&mut self, current: &Project) -> Option<Project> {
-        let next = self.redo.pop()?;
-        self.undo.push(current.clone());
-        Some(keep_chops(next, current))
+    /// The edit a redo would bring back, and its number.
+    pub fn next_redo(&self) -> Option<(&str, usize)> {
+        self.redo
+            .last()
+            .map(|(_, n)| (n.as_str(), self.undo.len() + 1))
+    }
+
+    /// Edits held, undone ones included.
+    pub fn len(&self) -> usize {
+        self.undo.len() + self.redo.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The project to show after undo, or None when there is nothing to undo.
+    pub fn undo(&mut self, current: &Project) -> Option<Restored> {
+        let (prev, name) = self.undo.pop()?;
+        let at = self.undo.len() + 1;
+        self.redo.push((current.clone(), name.clone()));
+        Some(Restored {
+            project: keep_chops(prev, current),
+            name,
+            at,
+            of: self.len(),
+        })
+    }
+
+    pub fn redo(&mut self, current: &Project) -> Option<Restored> {
+        let (next, name) = self.redo.pop()?;
+        self.undo.push((current.clone(), name.clone()));
+        Some(Restored {
+            project: keep_chops(next, current),
+            name,
+            at: self.undo.len(),
+            of: self.len(),
+        })
     }
 
     pub fn clear(&mut self) {
@@ -114,19 +157,47 @@ mod tests {
     fn undo_and_redo_walk_the_snapshots_and_keep_chops() {
         let mut h = History::default();
         let mut p = Project::new("a");
-        h.push(&p);
+        h.push(&p, "add a note");
         p.sequences[0].insert(NoteEvent::new(0, 1, 100, 240));
         p.pads[0].chop.on = true;
         let back = h.undo(&p).unwrap();
+        assert_eq!((back.name.as_str(), back.at, back.of), ("add a note", 1, 1));
+        let back = back.project;
         assert!(back.sequences[0].events.is_empty());
         assert!(back.pads[0].chop.on, "chop is not undone");
         assert!(h.undo(&back).is_none());
         let again = h.redo(&back).unwrap();
-        assert_eq!(again.sequences[0].events.len(), 1);
+        assert_eq!((again.at, again.of), (1, 1));
+        assert_eq!(again.project.sequences[0].events.len(), 1);
         for _ in 0..70 {
-            h.push(&p);
+            h.push(&p, "x");
         }
         assert_eq!(h.undo.len(), LIMIT);
         assert!(!h.can_redo());
+    }
+
+    #[test]
+    fn each_step_keeps_its_name_and_number_and_a_new_edit_drops_the_redos() {
+        let mut h = History::default();
+        let p = Project::new("a");
+        for name in ["one", "two", "three"] {
+            h.push(&p, name);
+        }
+        assert_eq!(h.next_undo(), Some(("three", 3)));
+        let r = h.undo(&p).unwrap();
+        assert_eq!((r.name.as_str(), r.at, r.of), ("three", 3, 3));
+        let r = h.undo(&p).unwrap();
+        assert_eq!((r.name.as_str(), r.at, r.of), ("two", 2, 3));
+        assert_eq!(h.next_redo(), Some(("two", 2)));
+        let r = h.redo(&p).unwrap();
+        assert_eq!((r.name.as_str(), r.at, r.of), ("two", 2, 3));
+        h.push(&p, "four");
+        assert!(!h.can_redo());
+        assert_eq!((h.next_undo(), h.len()), (Some(("four", 3)), 3));
+        for i in 0..70 {
+            h.push(&p, format!("e{i}"));
+        }
+        assert_eq!(h.next_undo(), Some(("e69", LIMIT)));
+        assert_eq!(h.undo(&p).unwrap().of, LIMIT);
     }
 }

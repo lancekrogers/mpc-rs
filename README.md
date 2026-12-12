@@ -162,6 +162,9 @@ B1 or Esc closes it.
    SAMPLE, PLAY, then tap ERASE (or hold it) and hold that pad for a loop.
    To erase a pad's sample, STOP, tap ERASE, then tap the pad; in SEQ the
    pad's sequence is erased. The coach line offers "tap here to undo".
+   Each undo and redo names what it did and where it is in the history,
+   for example `Undo 2/7: erase pad A03`; MENU > Fix a mistake shows the
+   next undo and redo.
 8. Record a sound of your own: SAMPLE REC, tap a pad, make the sound, tap the
    pad again (or STOP). SAMPLE REC flashes while it waits for sound over the
    threshold (K3) and stays lit while it records.

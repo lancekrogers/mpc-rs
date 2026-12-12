@@ -50,7 +50,7 @@ fn edit(
     if next == m.session.project.sequences[i] {
         return;
     }
-    m.undo_point();
+    m.undo_point(format!("step edit in SEQ {}", i + 1));
     m.session.project.sequences[i] = next;
     m.sequence_changed(i);
 }
