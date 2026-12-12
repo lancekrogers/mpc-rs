@@ -586,7 +586,11 @@ fn step_edit_knobs_and_b1_work_as_in_sequence_mode() {
     assert_eq!(r.m.session.project.bpm, bpm + 4.0);
     r.release("b1");
     assert!(!r.m.ui.seq.bpm_window);
-    assert_eq!(r.view().dials["encoder"].label, "step", "back to steps");
+    assert_eq!(
+        r.view().dials["encoder"].label,
+        "step  -/+ K2 Q",
+        "back to steps; -/+ nudge the knob last turned"
+    );
     r.run(0.02);
     assert!(
         r.view().transport.bpm.starts_with("124.0"),

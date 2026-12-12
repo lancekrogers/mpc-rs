@@ -223,14 +223,49 @@ fn dials(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, DialLook> {
     } else {
         screen::get(m.screen).encoder(m)
     };
+    let mp = minus_plus(m).filter(|_| encoder != Some("BPM"));
+    let label = match (encoder, mp) {
+        (Some(e), Some(mp)) => format!("{e}  -/+ {mp}"),
+        (Some(e), None) => e.to_string(),
+        (None, Some(mp)) => format!("-/+ {mp}"),
+        (None, None) => String::new(),
+    };
     d.insert(
         "encoder",
         DialLook {
-            label: encoder.unwrap_or("").into(),
+            label,
             ..DialLook::default()
         },
     );
     d
+}
+
+/// What -/+ change here, in words.
+pub fn minus_plus(m: &EngineModel) -> Option<String> {
+    if m.note_repeat {
+        return Some("rates".into());
+    }
+    let word = match m.screen {
+        ScreenId::Seq if m.ui.seq.bpm_window => Some("BPM"),
+        ScreenId::Seq => Some("sequence"),
+        ScreenId::Name => Some("cursor"),
+        ScreenId::Settings if m.ui.settings.picking.is_none() => Some("value"),
+        ScreenId::MidiConfig => Some("value"),
+        s if screen::get(s).rows(m).is_some() => Some("move"),
+        _ => None,
+    };
+    if let Some(w) = word {
+        return Some(w.into());
+    }
+    let (k, shift) = if m.screen == ScreenId::Sample {
+        m.ui.sample.sel
+    } else {
+        (m.ui.menus.knob_sel, false)
+    };
+    if let Some(knob) = screen::knob_for(m, k, shift) {
+        return Some(format!("K{} {}", k + 1, knob.label));
+    }
+    None
 }
 
 fn meters(m: &EngineModel) -> Meters {
