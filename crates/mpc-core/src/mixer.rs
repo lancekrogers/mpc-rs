@@ -533,7 +533,7 @@ impl Mixer {
         }
     }
 
-    pub(crate) fn main_volume(&self) -> f64 {
+    pub fn main_volume(&self) -> f64 {
         self.main_volume
     }
 

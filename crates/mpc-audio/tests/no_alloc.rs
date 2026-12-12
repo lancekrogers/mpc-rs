@@ -519,3 +519,44 @@ fn sending_time_code_does_not_allocate() {
     assert!(quarters > 300, "{quarters}");
     assert_eq!(feed.shared.dropped(), 0);
 }
+
+#[test]
+fn previews_start_replace_stop_and_run_out_without_allocating() {
+    use mpc_audio::PreviewClip;
+    let player = Player::from_kit(kit(), 48_000);
+    let (mut ctl, mut null) = NullBackend::new(player, 2);
+    let mut out = vec![0.0f32; 512 * 2];
+    let tone: Vec<f32> = (0..3000).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+    let clips: Vec<Box<PreviewClip>> = (0..4)
+        .map(|k| {
+            Box::new(PreviewClip::new(
+                &tone,
+                &tone,
+                44_100,
+                48_000,
+                1500 + k * 700,
+            ))
+        })
+        .collect();
+    null.pull_into(&mut out);
+    let mut clips = clips.into_iter();
+    let n = counted(|| {
+        for round in 0..4 {
+            ctl.send(Command::Preview(clips.next()));
+            null.pull_into(&mut out);
+            if round == 2 {
+                ctl.send(Command::Preview(None));
+            }
+            ctl.send(Command::MainVolume(0.5));
+            for _ in 0..8 {
+                null.pull_into(&mut out);
+            }
+        }
+        ctl.send(Command::StopAll);
+        null.pull_into(&mut out);
+    });
+    assert_eq!(n, 0, "allocations or frees around the preview voice");
+    assert_eq!(ctl.status().leaked(), 0, "every clip came back");
+    assert!(!ctl.status().previewing());
+    ctl.collect_trash();
+}

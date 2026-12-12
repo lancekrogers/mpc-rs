@@ -10,6 +10,7 @@ use mpc_core::seq::{Recorded, SeqConfig, SeqData};
 use mpc_core::timing::Division;
 use mpc_core::{BLOCK, KitChange, Player, WarpSet};
 
+use crate::preview::{Clip, Preview};
 use crate::sender::Sender;
 use crate::sync::ClockOut;
 use crate::tap::OutputTap;
@@ -102,6 +103,8 @@ pub enum Command {
         param: AutoParam,
         value: f64,
     },
+    /// A sample heard while browsing, at the output rate; None stops it.
+    Preview(Option<Box<Clip>>),
 }
 
 impl Command {
@@ -126,6 +129,7 @@ pub enum Trash {
     Song(Vec<usize>),
     Kit(Box<KitChange>),
     KnobFx(Box<KnobFx>),
+    Preview(Box<Clip>),
 }
 
 /// Transport as last rendered.
@@ -172,6 +176,7 @@ pub struct Status {
     playheads: Playheads,
     /// The compressor's gain reduction, dB as f32 bits.
     reduction: AtomicU32,
+    previewing: AtomicBool,
 }
 
 #[derive(Debug)]
@@ -263,6 +268,11 @@ impl Status {
         f32::from_bits(self.reduction.load(Ordering::Relaxed)) as f64
     }
 
+    /// A browsed sample is being heard, as last rendered.
+    pub fn previewing(&self) -> bool {
+        self.previewing.load(Ordering::Relaxed)
+    }
+
     /// Pads with a voice sounding, as last rendered.
     pub fn sounding(&self, pad: usize) -> bool {
         let word = self.sounding[(pad / 64).min(1)].load(Ordering::Relaxed);
@@ -344,6 +354,9 @@ pub struct Engine {
     played: usize,
     tap: Option<Box<dyn OutputTap>>,
     clock: Option<ClockOut>,
+    preview: Preview,
+    /// MAIN VOLUME, which the preview follows as the mixer does (squared).
+    main: f64,
 }
 
 pub fn engine_pair(player: Player) -> (Controller, Engine) {
@@ -352,6 +365,7 @@ pub fn engine_pair(player: Player) -> (Controller, Engine) {
     let (ev_tx, ev_rx) = rtrb::RingBuffer::new(EVENT_CAPACITY);
     let (trash_tx, trash_rx) = rtrb::RingBuffer::new(TRASH_CAPACITY);
     let status = Arc::new(Status::default());
+    let main = player.mixer().main_volume();
     let controller = Controller {
         tx,
         events: ev_rx,
@@ -371,6 +385,8 @@ pub fn engine_pair(player: Player) -> (Controller, Engine) {
         played: BLOCK,
         tap: None,
         clock: None,
+        preview: Preview::default(),
+        main,
     };
     engine.publish();
     (controller, engine)
@@ -428,7 +444,12 @@ impl Engine {
                 slice,
             } => p.hit_slice(pad as usize, velocity, slice),
             Command::Release { pad } => p.release(pad as usize),
-            Command::StopAll => p.stop_all(),
+            Command::StopAll => {
+                p.stop_all();
+                if let Some(old) = self.preview.set(None) {
+                    self.discard(Trash::Preview(old));
+                }
+            }
             Command::Play { cont } => p.play(None, cont, false),
             Command::Stop => p.stop(),
             Command::Record(on) => p.record(on),
@@ -479,9 +500,17 @@ impl Engine {
                 let old = p.set_song(song);
                 self.discard(Trash::Song(old));
             }
-            Command::MainVolume(v) => p.mixer_mut().set_main_volume(v),
+            Command::MainVolume(v) => {
+                p.mixer_mut().set_main_volume(v);
+                self.main = p.mixer().main_volume();
+            }
             Command::KitVolume(db) => p.mixer_mut().set_kit_volume_db(db),
             Command::Automate { pad, param, value } => p.automate(pad as usize, param, value),
+            Command::Preview(clip) => {
+                if let Some(old) = self.preview.set(clip) {
+                    self.discard(Trash::Preview(old));
+                }
+            }
         }
     }
 
@@ -503,6 +532,11 @@ impl Engine {
         }
         if let Some(tap) = &mut self.tap {
             tap.process(&mut self.l[..], &mut self.r[..]);
+        }
+        let gain = (self.main * self.main) as f32;
+        self.preview.mix(&mut self.l[..], &mut self.r[..], gain);
+        while let Some(done) = self.preview.finished() {
+            self.discard(Trash::Preview(done));
         }
         let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         let (pl, pr) = (peak(&self.l[..]), peak(&self.r[..]));
@@ -597,6 +631,7 @@ impl Engine {
             .fx()
             .map_or(0.0, |f| f.compressor().reduction_db());
         s.reduction.store((gr as f32).to_bits(), r);
+        s.previewing.store(self.preview.playing(), r);
     }
 
     pub fn end_callback(&mut self, frames: usize) {

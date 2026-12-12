@@ -11,6 +11,7 @@ mod midi_tee;
 mod null;
 mod output;
 mod pad_notes;
+mod preview;
 mod sender;
 mod sync;
 mod take_writer;
@@ -37,6 +38,7 @@ pub use output::{
     AudioError, Output, OutputInfo, OutputOptions, start_output, start_output_prepared,
     start_output_tapped, write_converted,
 };
+pub use preview::Clip as PreviewClip;
 pub use sender::Sender;
 pub use sync::{CLOCK_RING, ClockFeed, ClockMsg, ClockOut, ClockShared, clock_pair};
 pub use take_writer::{STREAM_RING_SECONDS, WrittenTake};
