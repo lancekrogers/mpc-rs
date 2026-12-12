@@ -33,6 +33,18 @@ pub struct ResamplePadsUi {
     pub replace: bool,
 }
 
+pub fn coach(m: &EngineModel) -> &'static str {
+    match m.ui.resample_pads.step {
+        Step::Pads => "Resample pads 1/3: tap the pads to keep (the rest are muted), then B3 NEXT",
+        Step::Effect => {
+            "Resample pads 2/3: turn the encoder for a Knob FX, or none, then B3 NEXT; B1 goes back"
+        }
+        Step::Dest => {
+            "Resample pads 3/3: tap the pad to record onto; B2 also swaps their events for it"
+        }
+    }
+}
+
 pub fn fx_label(m: &EngineModel) -> String {
     fx_name(m.ui.resample_pads.fx).to_string()
 }
@@ -174,9 +186,9 @@ fn perform(m: &mut EngineModel, dest_local: usize) {
     if ui.replace && m.pad(dest).sample.is_some() {
         replace_events(m, &ui.pads, dest);
     }
-    let said = m.session.message.clone();
+    let pad = m.pad_label(dest);
     m.say(format!(
-        "{said}  - resampled {} pad(s) with {}{}",
+        "RESAMPLE PADS: {} pad(s) with {} onto {pad}{}",
         ui.pads.len(),
         fx_name(ui.fx),
         if ui.replace {
@@ -284,7 +296,11 @@ impl Screen for ResamplePadsScreen {
         let chosen = m.ui.resample_pads.pads.contains(&abs);
         Some(PadLook {
             name: m.sample_name(abs).unwrap_or("").to_string(),
-            color: if chosen { Tone::Green } else { Tone::Faint },
+            color: match (chosen, m.ui.resample_pads.step) {
+                (true, _) => Tone::Green,
+                (false, Step::Dest) => Tone::Red,
+                _ => Tone::Faint,
+            },
             lit: chosen || m.ui.resample_pads.step == Step::Dest,
             flash: 0.0,
             selected: chosen,

@@ -36,10 +36,7 @@ fn text(m: &EngineModel) -> String {
     let t = m.t();
     let seq = super::seq::current(m) + 1;
     if let Some(p) = m.ui.erased {
-        return format!(
-            "Pad {} erased - tap here or SHIFT + \u{2212} to undo",
-            pad(m, p)
-        );
+        return format!("Pad {} erased - tap here or SHIFT + - to undo", pad(m, p));
     }
     if let Some(p) = m.ui.erase_events {
         return format!(
@@ -98,6 +95,10 @@ fn text(m: &EngineModel) -> String {
         };
         return format!("SEQ REC armed - press PLAY to start recording{count}");
     }
+    if m.holds.shift_latch {
+        return "SHIFT latched - the next pad or button does its red name; tap SHIFT to release"
+            .into();
+    }
     if m.shift() {
         return "SHIFT held - tap a pad to open the page named under it, or a button for its red name".into();
     }
@@ -151,9 +152,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
         ScreenId::Menu => {
             "Menu: tap a row twice (or turn and push) to go there; the buttons beside it do the same on the device".into()
         }
-        ScreenId::ResamplePads => {
-            "Resample pads: follow the steps on the display; B1 goes back a step".into()
-        }
+        ScreenId::ResamplePads => super::resample_pads::coach(m).into(),
         ScreenId::Name => {
             "Name: turn the encoder for a letter, push for the next; B3 Do It, B1 Cancel".into()
         }

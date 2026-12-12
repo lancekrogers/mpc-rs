@@ -400,10 +400,19 @@ fn coach(painter: &Painter, r: Rect, view: &PanelView) {
     };
     let font = FontId::proportional((r.height() * 0.8).max(MIN_TEXT));
     painter.rect_filled(r, r.height() * 0.2, pal::COACH_BG);
+    let (h, c) = (
+        r.height() * 0.25,
+        pos2(r.left() + r.height() * 0.5, r.center().y),
+    );
+    painter.add(egui::Shape::convex_polygon(
+        vec![c + vec2(-h, -h), c + vec2(h, 0.0), c + vec2(-h, h)],
+        pal::COACH,
+        egui::Stroke::NONE,
+    ));
     painter.with_clip_rect(r).text(
-        pos2(r.left() + r.height() * 0.4, r.center().y),
+        pos2(r.left() + r.height(), r.center().y),
         Align2::LEFT_CENTER,
-        format!("\u{25B6} {text}"),
+        text,
         font,
         pal::COACH,
     );

@@ -59,8 +59,8 @@ fn popup(m: &EngineModel) -> Option<Popup> {
     }
     if let Some(pad) = m.ui.erase_events {
         return box_(
-            "Erase Events",
-            format!("Erase all events for Pad {}?", m.pad_label(pad as usize)),
+            "Erase all events for",
+            format!("Pad {}?", m.pad_label(pad as usize)),
             Icon::None,
             Ink::Red,
         );

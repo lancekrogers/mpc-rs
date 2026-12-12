@@ -132,8 +132,10 @@ fn the_coach_line_follows_sequence_recording_from_armed_to_recording() {
 #[test]
 fn shift_held_or_latched_is_said_and_the_coach_can_be_turned_off() {
     let mut r = Rig::bundled();
-    r.tap("shift");
+    r.press("shift");
     assert!(coach::line(&r.m).unwrap().starts_with("SHIFT held"));
+    r.release("shift");
+    assert!(coach::line(&r.m).unwrap().starts_with("SHIFT latched"));
     r.tap("shift");
     r.m.ui.coach_off = true;
     assert_eq!(coach::line(&r.m), None);
@@ -226,7 +228,7 @@ fn erase_and_a_pad_while_armed_asks_before_erasing_its_events() {
     );
     assert_eq!(r.m.ui.erase_events, Some(0), "{}", r.status());
     assert!(
-        r.text().contains("Erase all events for Pad A01"),
+        r.text().contains("Erase all events for") && r.text().contains("Pad A01?"),
         "{}",
         r.status()
     );
