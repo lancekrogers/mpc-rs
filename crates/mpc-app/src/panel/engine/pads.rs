@@ -99,7 +99,13 @@ impl EngineModel {
         let samples = matches!(self.screen, ScreenId::Sample | ScreenId::Chop)
             || self.screen == ScreenId::Seq && super::seq::pads_play(self);
         if self.mute_mode && samples {
-            self.edit_pad(abs, |p| p.mute = !p.mute);
+            let shown =
+                self.kit.pads[abs].mute || self.controller().is_some_and(|c| c.status().muted(abs));
+            if shown != self.kit.pads[abs].mute {
+                self.kit.pads[abs].mute = shown;
+                self.flush();
+            }
+            self.edit_pad(abs, |p| p.mute = !shown);
             let muted = self.pad(abs).mute;
             let t = self.t();
             self.say(format!(

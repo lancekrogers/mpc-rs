@@ -112,6 +112,15 @@ fn erase_and_mute_erases_the_recorded_mutes_and_undo_brings_them_back() {
         crate::panel::engine::coach::line(&r.m).unwrap(),
         "Erase the recorded mutes? B3 Do It, B1 Cancel"
     );
+    match r.view().gfx {
+        Some(crate::panel::gfx::Screen::Popup { popup, .. }) => {
+            assert_eq!(
+                (popup.title.as_str(), popup.value.as_str()),
+                ("Erase Mutes", "SEQ 01?")
+            );
+        }
+        other => panic!("the display asks: {other:?}"),
+    }
     r.tap("b3");
     assert!(mutes(&r).is_empty());
     let after = beats(&mut r);
@@ -130,6 +139,25 @@ fn erase_and_mute_erases_the_recorded_mutes_and_undo_brings_them_back() {
     );
     r.tap("b1");
     assert_eq!(mutes(&r).len(), 2);
+}
+
+#[test]
+fn a_tap_on_a_pad_a_replayed_mute_holds_unmutes_it() {
+    let mut r = four_on_the_floor();
+    record_a_mute(&mut r);
+    r.tap("stop");
+    r.run(0.05);
+    r.tap("sample");
+    r.tap("mute");
+    r.tap("play");
+    r.run(0.8);
+    assert!(r.view().pads[0].muted, "the replayed mute holds A01");
+    assert!(!r.m.kit.pads[0].mute, "the app's own flag is off");
+    r.hit(0, 100);
+    assert!(r.status().starts_with("pad A01 unmuted"), "{}", r.status());
+    r.run(0.05);
+    assert!(!r.view().pads[0].muted, "{}", r.status());
+    r.healthy();
 }
 
 #[test]

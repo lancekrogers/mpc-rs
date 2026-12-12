@@ -57,6 +57,14 @@ fn popup(m: &EngineModel) -> Option<Popup> {
             Ink::Accent,
         );
     }
+    if let Some((_, mpc_core::project::AutoParam::Mute)) = m.ui.erase_auto {
+        return box_(
+            "Erase Mutes",
+            format!("SEQ {:02}?", super::seq::current(m) + 1),
+            Icon::None,
+            Ink::Red,
+        );
+    }
     if let Some(pad) = m.ui.erase_events {
         return box_(
             "Erase Events",
