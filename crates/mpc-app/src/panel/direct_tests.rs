@@ -509,7 +509,10 @@ fn a_restored_fit_that_disagrees_with_two_taps_is_dropped_and_forgotten() {
         "one stray tap is not enough"
     );
     r.tap(2, b);
-    assert_eq!(r.badge(), "touch: calibrating 2/4");
+    assert_eq!(
+        r.badge(),
+        "touch: recalibrating 2/4, the saved fit did not match"
+    );
     let kept = r.model.setting(saved::KEY);
     assert!(saved::find(kept.as_ref(), &Rig::geometry()).is_none());
     assert!(
@@ -667,4 +670,99 @@ fn a_direct_finger_on_the_display_taps_or_drags_the_list_while_pads_play() {
         })
         .sum();
     assert_eq!(moves, 2, "dragging up two rows goes down two");
+}
+
+/// Two fingers at once on two pads: the window sees them on the pads; the device's taps, by a
+/// wrong saved fit, land outside the window. Chords never pair for calibration, so only the
+/// misses can tell.
+fn chord_missing(r: &mut Rig, ids: [u64; 2], pads: [usize; 2]) {
+    let (a, b) = (r.pad(pads[0]), r.pad(pads[1]));
+    let down = r.dev(&[(ids[0], Phase::Down, a), (ids[1], Phase::Down, b)]);
+    r.step(
+        vec![down],
+        vec![
+            win(ids[0], TouchPhase::Start, a),
+            win(ids[1], TouchPhase::Start, b),
+        ],
+    );
+    let up = r.dev(&[(ids[0], Phase::Up, a), (ids[1], Phase::Up, b)]);
+    r.step(
+        vec![up],
+        vec![
+            win(ids[0], TouchPhase::End, a),
+            win(ids[1], TouchPhase::End, b),
+        ],
+    );
+}
+
+#[test]
+fn device_touches_that_keep_missing_while_the_window_lands_on_pads_drop_the_saved_fit() {
+    let wrong = Affine {
+        row_x: [f64::from(W), 0.0, 3000.0],
+        row_y: [0.0, f64::from(H), 0.0],
+    };
+    let mut model = Settings::default();
+    model.set_setting(
+        saved::KEY,
+        Some(saved::put(None, &Rig::geometry(), &wrong, 0.2)),
+    );
+    let mut r = Rig::new(model);
+    assert_eq!(r.badge(), "touch: direct (saved)");
+    chord_missing(&mut r, [1, 2], [5, 6]);
+    assert_eq!(
+        r.badge(),
+        "touch: direct (saved)",
+        "two misses are not enough"
+    );
+    assert!(
+        downs(&r.take()).is_empty(),
+        "nothing played: the device owns"
+    );
+    chord_missing(&mut r, [3, 4], [9, 10]);
+    assert_eq!(
+        r.badge(),
+        "touch: recalibrating 0/4, touches missed the pads"
+    );
+    let kept = r.model.setting(saved::KEY);
+    assert!(
+        saved::find(kept.as_ref(), &Rig::geometry()).is_none(),
+        "forgotten"
+    );
+    r.step(vec![], vec![]);
+    assert!(!r.direct.touch.owns());
+    let at = r.pad(7);
+    r.tap(9, at);
+    assert_eq!(
+        downs(&r.take()),
+        vec![(7, Contact::Touch(9))],
+        "the window plays"
+    );
+}
+
+#[test]
+fn taps_off_the_controls_with_a_good_fit_keep_it() {
+    let mut r = Rig::new(Settings::default());
+    r.calibrate();
+    let blank = pos2(2.0, 2.0);
+    assert!(r.layout.target(blank).is_none(), "a corner with no control");
+    for i in 0..5 {
+        r.tap(30 + i, blank);
+    }
+    assert_eq!(r.badge(), "touch: direct");
+}
+
+#[test]
+fn a_fit_kept_at_one_window_position_is_not_restored_at_another() {
+    let mut r = Rig::new(Settings::default());
+    r.view.origin = Some(pos2(40.0, 30.0));
+    r.step(vec![], vec![]);
+    r.calibrate();
+    let mut r = Rig::new(r.model);
+    r.view.origin = Some(pos2(40.0, 30.0));
+    r.step(vec![], vec![]);
+    assert_eq!(r.badge(), "touch: direct (saved)");
+    let mut r = Rig::new(r.model);
+    r.view.origin = Some(pos2(400.0, 30.0));
+    r.step(vec![], vec![]);
+    assert_eq!(r.badge(), "touch: calibrating 0/4", "same size, moved");
 }

@@ -45,6 +45,8 @@ pub struct Calibrator {
     pub rejected: bool,
     /// Why the last fit was dropped, for the readout.
     pub dropped: Option<&'static str>,
+    /// A fit that was playing was found wrong and dropped: why, until a new one is learned.
+    pub recalibrating: Option<&'static str>,
     pub paired: u64,
     pub skipped: u64,
 }
@@ -163,6 +165,13 @@ impl Calibrator {
         (best <= TOL && second > 3.0 * TOL).then_some(sorted[0])
     }
 
+    /// The fit in use is wrong: forget it, here and in the settings, and learn afresh.
+    pub fn drop_fit(&mut self, why: &'static str) {
+        self.rejected = true;
+        self.invalidate(why);
+        self.recalibrating = Some(why);
+    }
+
     pub fn add(&mut self, pair: Pair) {
         self.paired += 1;
         if let Some(f) = &self.fitted
@@ -172,8 +181,7 @@ impl Calibrator {
             if self.suspects.len() >= MOVED_AFTER {
                 let fresh = std::mem::take(&mut self.suspects);
                 if self.restored {
-                    self.rejected = true;
-                    self.invalidate("the saved calibration did not match");
+                    self.drop_fit("the saved fit did not match");
                 } else {
                     self.invalidate("touches stopped matching (window moved?)");
                 }
@@ -217,6 +225,9 @@ impl Calibrator {
         });
         if had && self.fitted.is_none() {
             self.dropped = Some("touches stopped matching");
+        }
+        if self.fitted.is_some() {
+            self.recalibrating = None;
         }
     }
 }
@@ -428,7 +439,8 @@ mod tests {
         assert!(c.fitted().is_none());
         assert!(c.rejected && !c.restored());
         assert_eq!(c.pair_count(), 2, "the disagreeing taps start the new fit");
-        assert_eq!(c.dropped, Some("the saved calibration did not match"));
+        assert_eq!(c.dropped, Some("the saved fit did not match"));
+        assert_eq!(c.recalibrating, c.dropped);
     }
 
     #[test]

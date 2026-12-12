@@ -95,6 +95,9 @@ pub struct PanelInput {
     /// Pixels per point of the display drawn last, which places the list's rows.
     ppp: f32,
     sheet: sheet_input::SheetScroll,
+    /// The direct fingers that went down in the last `direct` call, and whether each landed on
+    /// something.
+    pub direct_downs: Vec<(u64, bool)>,
 }
 
 impl Default for PanelInput {
@@ -115,6 +118,7 @@ impl Default for PanelInput {
             counted: BTreeSet::new(),
             ppp: 1.0,
             sheet: Default::default(),
+            direct_downs: Vec::new(),
         }
     }
 }
@@ -321,6 +325,7 @@ impl PanelInput {
     /// This frame's fingers from the touchscreen read directly, before `handle`; their
     /// actions come out of `handle` first.
     pub fn direct(&mut self, hands: &[Hand], layout: &Layout, view: &PanelView) {
+        self.direct_downs.clear();
         for hand in hands {
             match *hand {
                 Hand::Down {
@@ -334,6 +339,7 @@ impl PanelInput {
                         self.release(old, contact, true);
                     }
                     let g = self.start(pos, contact, (force, area), layout, view);
+                    self.direct_downs.push((id, g != Grab::Nothing));
                     self.direct.insert(id, g);
                 }
                 Hand::Move {

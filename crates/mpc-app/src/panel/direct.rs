@@ -1,12 +1,14 @@
 //! The touchscreen read directly, feeding the panel: every control, not only the pads. Keeps
-//! each good calibration in the app settings and starts from it in the same geometry.
+//! each good calibration in the app settings and starts from it in the same geometry, and
+//! drops it when the device's touches keep missing every control while the window's own
+//! touches land on pads.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use egui::Event;
+use egui::{Event, TouchPhase};
 
 use super::input::PanelInput;
-use super::layout::Layout;
+use super::layout::{Layout, Target};
 use super::model::{PanelModel, PanelView};
 use crate::touch::saved::{self, Geometry};
 use crate::touch::{Options, Touch, View};
@@ -18,6 +20,45 @@ pub struct DirectTouch {
     looked: Option<Geometry>,
     /// The geometry whose current fit is already in the settings.
     kept: Option<Geometry>,
+    misses: Misses,
+}
+
+/// Consecutive device touches that landed on nothing while a window touch landed on a pad.
+pub const MISSES: usize = 3;
+/// How far apart a device miss and a window touch on a pad may be to be the same finger.
+const TWIN: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Default)]
+struct Misses {
+    device: Vec<Instant>,
+    window: Vec<Instant>,
+    confirmed: usize,
+}
+
+impl Misses {
+    fn hit(&mut self) {
+        self.device.clear();
+        self.confirmed = 0;
+    }
+
+    /// Pairs misses with window touches on pads; true when enough in a row say the fit is off.
+    fn settle(&mut self, now: Instant) -> bool {
+        let near = |a: Instant, b: Instant| a.max(b) - a.min(b) <= TWIN;
+        let mut i = 0;
+        while i < self.device.len() {
+            let d = self.device[i];
+            if let Some(w) = self.window.iter().position(|&w| near(w, d)) {
+                self.window.remove(w);
+                self.device.remove(i);
+                self.confirmed += 1;
+            } else {
+                i += 1;
+            }
+        }
+        self.device.retain(|&d| now.duration_since(d) <= TWIN);
+        self.window.retain(|&w| now.duration_since(w) <= TWIN);
+        self.confirmed >= MISSES
+    }
 }
 
 impl DirectTouch {
@@ -30,6 +71,7 @@ impl DirectTouch {
             touch,
             looked: None,
             kept: None,
+            misses: Misses::default(),
         }
     }
 
@@ -46,19 +88,61 @@ impl DirectTouch {
         panel: &PanelView,
         model: &mut M,
     ) {
+        let outside = self.touch.outside_ignored;
         let hands = self
             .touch
             .poll(ctx, view, now, events, input.window_touches());
         input.set_direct_owns(self.touch.owns());
         input.direct(&hands, layout, panel);
+        self.guard(now, outside, events, input, layout);
         self.keep(view, fullscreen, model);
+    }
+
+    fn guard(
+        &mut self,
+        now: Instant,
+        outside: u64,
+        events: &[Event],
+        input: &PanelInput,
+        layout: &Layout,
+    ) {
+        if !self.touch.owns() || self.touch.calib.fitted().is_none() {
+            self.misses = Misses::default();
+            return;
+        }
+        let m = &mut self.misses;
+        for _ in outside..self.touch.outside_ignored {
+            m.device.push(now);
+        }
+        for &(_, landed) in &input.direct_downs {
+            if landed {
+                m.hit();
+            } else {
+                m.device.push(now);
+            }
+        }
+        for e in events {
+            if let Event::Touch {
+                phase: TouchPhase::Start,
+                pos,
+                ..
+            } = e
+                && matches!(layout.target(*pos), Some((Target::Pad(_), _)))
+            {
+                m.window.push(now);
+            }
+        }
+        if m.settle(now) {
+            self.misses = Misses::default();
+            self.touch.calib.drop_fit("touches missed the pads");
+        }
     }
 
     fn keep<M: PanelModel>(&mut self, view: View, fullscreen: bool, model: &mut M) {
         let Some(info) = self.touch.device() else {
             return;
         };
-        let g = Geometry::new(&info.name, view.size, view.ppp, fullscreen);
+        let g = Geometry::new(&info.name, view.size, view.ppp, fullscreen).at(view.origin);
         let calib = &mut self.touch.calib;
         if self.looked.as_ref() != Some(&g) {
             self.looked = Some(g.clone());

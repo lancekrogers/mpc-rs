@@ -467,7 +467,13 @@ impl Touch {
                 None if self.calib.pair_count() >= NEEDED => {
                     "touch: calibrating, spread the taps out".into()
                 }
-                None => format!("touch: calibrating {}/{NEEDED}", self.calib.pair_count()),
+                None => match self.calib.recalibrating {
+                    Some(why) => format!(
+                        "touch: recalibrating {}/{NEEDED}, {why}",
+                        self.calib.pair_count()
+                    ),
+                    None => format!("touch: calibrating {}/{NEEDED}", self.calib.pair_count()),
+                },
             }),
             _ => self.note.map(str::to_string),
         }

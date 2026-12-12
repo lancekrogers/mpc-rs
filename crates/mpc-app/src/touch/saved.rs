@@ -19,6 +19,8 @@ pub struct Geometry {
     /// Pixels per point, in hundredths.
     pub ppp: u32,
     pub fullscreen: bool,
+    /// Window position on screen in points, where the platform reports it.
+    pub origin: Option<[i32; 2]>,
 }
 
 impl Geometry {
@@ -31,6 +33,22 @@ impl Geometry {
             ],
             ppp: (ppp * 100.0).round().max(0.0) as u32,
             fullscreen,
+            origin: None,
+        }
+    }
+
+    pub fn at(mut self, origin: Option<egui::Pos2>) -> Geometry {
+        self.origin = origin.map(|p| [p.x.round() as i32, p.y.round() as i32]);
+        self
+    }
+
+    /// A fit kept with a window position is only for that position; one kept without (the
+    /// platform did not say) is for any.
+    fn same_place(&self, v: &Value) -> bool {
+        let kept = v["x"].as_i64().zip(v["y"].as_i64());
+        match (self.origin, kept) {
+            (Some([x, y]), Some((kx, ky))) => i64::from(x) == kx && i64::from(y) == ky,
+            _ => true,
         }
     }
 
@@ -42,6 +60,7 @@ impl Geometry {
                 .as_f64()
                 .is_some_and(|p| (p * 100.0).round() as u32 == self.ppp)
             && v["fullscreen"].as_bool() == Some(self.fullscreen)
+            && self.same_place(v)
     }
 }
 
@@ -87,7 +106,7 @@ pub fn put(setting: Option<Value>, g: &Geometry, map: &Affine, rms: f64) -> Valu
         .collect();
     let [a, b, c] = map.row_x;
     let [d, e, f] = map.row_y;
-    items.push(json!({
+    let mut entry = json!({
         "device": g.device,
         "width": g.size[0],
         "height": g.size[1],
@@ -95,7 +114,12 @@ pub fn put(setting: Option<Value>, g: &Geometry, map: &Affine, rms: f64) -> Valu
         "fullscreen": g.fullscreen,
         "map": [a, b, c, d, e, f],
         "rms": (rms * 1000.0).round() / 1000.0,
-    }));
+    });
+    if let Some([x, y]) = g.origin {
+        entry["x"] = x.into();
+        entry["y"] = y.into();
+    }
+    items.push(entry);
     let drop = items.len().saturating_sub(KEEP);
     items.drain(..drop);
     with_list(setting, items)
@@ -154,6 +178,22 @@ mod tests {
         assert_eq!(s["later"], 1);
         let text = s.to_string();
         assert!(!text.contains("/dev/"), "{text}");
+    }
+
+    #[test]
+    fn a_fit_kept_at_one_window_position_is_not_used_at_another() {
+        let here = g(1280.0).at(Some(egui::pos2(10.0, 20.0)));
+        let s = put(None, &here, &map(-20.0), 0.4);
+        assert!(find(Some(&s), &here).is_some());
+        let moved = g(1280.0).at(Some(egui::pos2(300.0, 20.0)));
+        assert!(find(Some(&s), &moved).is_none(), "same size, moved");
+        assert!(
+            find(Some(&s), &g(1280.0)).is_some(),
+            "a platform that cannot say where the window is"
+        );
+        let s = put(Some(s), &moved, &map(5.0), 0.2);
+        assert_eq!(find(Some(&s), &moved).unwrap().0, map(5.0));
+        assert_eq!(find(Some(&s), &here).unwrap().0, map(-20.0));
     }
 
     #[test]
