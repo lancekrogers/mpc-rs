@@ -29,6 +29,16 @@ pub struct ProjectUi {
     pub others: Vec<PathBuf>,
 }
 
+pub(super) fn coach(m: &EngineModel) -> String {
+    if m.ui.project.confirm_new {
+        return "Start a new project? B3 Do It, B1 Cancel (this one is saved first)".into();
+    }
+    let lit = items(m)
+        .get(m.ui.project.at)
+        .map_or_else(String::new, |&it| item_text(m, it));
+    format!("Push or B3 does {lit}; turn or tap a row for another; SAMPLE leaves")
+}
+
 /// The menu's rows as shown.
 pub(super) fn rows(m: &EngineModel) -> Vec<String> {
     items(m).into_iter().map(|it| item_text(m, it)).collect()

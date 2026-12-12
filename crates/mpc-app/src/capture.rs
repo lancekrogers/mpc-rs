@@ -293,7 +293,7 @@ pub fn store(
             place_on_kit(kit, pad, stored.sample, &stored.id);
             session.dirty = true;
             Ok(format!(
-                "recorded → pad {name} · {note} · {} (saved with the project on SAVE)",
+                "recorded -> pad {name} · {note} · {} (saved with the project on SAVE)",
                 stored.library_path
             ))
         }
@@ -301,7 +301,7 @@ pub fn store(
             let (_, sample) = take_wav(take);
             place_on_kit(kit, pad, sample, &format!("{prefix}-{name}"));
             Ok(format!(
-                "recorded → pad {name} · {note} · not written (no project folder it may write)"
+                "recorded -> pad {name} · {note} · not written (no project folder it may write)"
             ))
         }
     }
@@ -320,7 +320,7 @@ fn adopt_written(session: &mut Session, kit: &mut Kit, w: &WrittenTake) -> Strin
             place_on_kit(kit, w.pad, stored.sample, &stored.id);
             session.dirty = true;
             format!(
-                "recorded → pad {name} · {seconds:.2}s · {}",
+                "recorded -> pad {name} · {seconds:.2}s · {}",
                 stored.library_path
             )
         }
@@ -363,7 +363,7 @@ pub fn resample(
     place_on_kit(kit, pad, r.sample, &r.id);
     session.dirty = true;
     Ok(format!(
-        "RESAMPLE: SEQ {} → pad {} · {seconds:.2}s · {}",
+        "RESAMPLE: SEQ {} -> pad {} · {seconds:.2}s · {}",
         index + 1,
         pad_name(pad),
         r.library_path

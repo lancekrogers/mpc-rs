@@ -134,7 +134,8 @@ pub fn press(m: &mut EngineModel, b: usize) -> bool {
         let n = before - seq.events.len();
         m.sequence_changed(i);
         m.say(format!(
-            "{n} events of pad {} erased (SHIFT + - undoes)",
+            "{n} event{} of pad {} erased (SHIFT + - undoes)",
+            if n == 1 { "" } else { "s" },
             m.pad_label(pad as usize)
         ));
         return true;

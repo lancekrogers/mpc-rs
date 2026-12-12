@@ -22,7 +22,7 @@ pub fn erase_target(m: &EngineModel) -> &'static str {
 pub fn erase_what(m: &EngineModel) -> &'static str {
     match (erase_target(m), m.t().playing) {
         ("Slice", _) => "tap a pad to remove its slice",
-        ("Sequence", _) => "tap a pad to erase that sequence",
+        ("Sequence", _) => "tap a pad to erase that sequence (for one pad's notes, SEQ REC first)",
         ("Events", true) if m.screen != ScreenId::StepEdit => {
             "hold pads to erase notes as the playhead passes"
         }
@@ -204,6 +204,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
         ScreenId::Menu => "Tap an entry to go there; CLOSE, MENU or Esc closes".into(),
         ScreenId::ResamplePads => super::resample_pads::coach(m).into(),
         ScreenId::Name => "Turn for a letter, push for the next; B3 Do It, B1 Cancel".into(),
+        ScreenId::Project => super::project::coach(m),
         s if s.is_menu() => format!("{}: SAMPLE or Esc leaves; MENU lists all", name(s)),
         s => format!("{}: SAMPLE goes back; MENU lists every page", name(s)),
     }

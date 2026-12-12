@@ -134,6 +134,30 @@ Presses counted by the walk (a tap is one press, SHIFT + something two):
 | Export | 3 | EXPORT, AUDIO, Do It | — |
 | Save | 5 | SHIFT + PAD 16, Save | not needed: it saves itself |
 
+## A new user's beat, from a recorded sound to reopening it
+
+Walked on one project (test `a_new_user_makes_a_beat_from_a_recorded_sound_and_opens_it_again`;
+with `MPC_WORKFLOW_PNG_DIR` it draws `new-user/NN-*.png`), asking at each step whether the
+next press is plain from the screen:
+
+| Task | Route | Changed after the walk |
+| --- | --- | --- |
+| Record a sample | SAMPLE REC, tap a pad, make the sound, SAMPLE REC | the status line's arrow did not draw in the panel font; it reads "->" now |
+| Trim it | K1 START, K2 END on the take's TRIM page | — |
+| A two-bar sequence in layers | SEQ, K1 to 2 bars, SEQ REC, PLAY, pads, STOP; again for the second layer | — |
+| Fix a mistake | SEQ REC (armed), ERASE, the pad, B3; SHIFT + − undoes, SHIFT + + redoes | ERASE on the Sequence page with SEQ REC off erases a whole sequence; its prompt now says SEQ REC comes first for one pad's notes; "1 event" is no longer "1 events" |
+| Add an effect and resample it in | SHIFT + KNOB FX, encoder, push, the pad; SAMPLE, KNOB FX; SHIFT + PAD 11, B2, the pad, B3 | with no empty pad in the bank nothing was green and the coach still said "tap an empty (green) pad"; it now names PAD BANK, a second tap on a pad, or B3 |
+| Save and reopen | SHIFT + PAD 16, SAVE; NEW PROJECT, B3; SHIFT + PAD 16, LOAD my-beat | the Project page's coach said only how to leave; it now names what a push or B3 does on the lit row, and the New Project confirmation has its own line |
+
+Judged still unclear, left as is:
+
+- A new project reads "(changed)" before anything is done, because it has never been
+  saved.
+- After a take, the coach line goes back to "Tap pads to play"; trimming is found from the
+  K1 START and K2 END labels rather than from the coach.
+- The status after the first PLAY in SEQ REC says "playing SEQ 1" while the big panel says
+  RECORDING.
+
 ## Still different, or not judged
 
 - Chopping while recording is not built (PARITY row R11).

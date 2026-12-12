@@ -36,11 +36,19 @@ pub fn coach(m: &EngineModel) -> String {
             format!("Tap the pad to put SEQ {seq} on; B2 resamples one pad; B1 cancels")
         }
         Step::Source => "Tap the pad to resample with its effects; B1 goes back".into(),
+        Step::Dest(src) if !bank_has_room(m) => format!(
+            "No empty pad in this bank: PAD BANK for another, tap a pad twice to replace it, or B3 replaces {}",
+            m.pad_label(src)
+        ),
         Step::Dest(src) => format!(
             "Tap an empty (green) pad for {}, or B3 to replace it; B1 goes back",
             m.pad_label(src)
         ),
     }
+}
+
+fn bank_has_room(m: &EngineModel) -> bool {
+    (0..PADS).any(|i| m.kit.pads[m.bank * PADS + i].sample.is_none())
 }
 
 /// The display's rows for the page.

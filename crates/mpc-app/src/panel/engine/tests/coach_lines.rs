@@ -211,7 +211,7 @@ fn each_state_has_its_own_message() {
         ("erase held in chop", "ERASE: tap a pad to remove its slice"),
         (
             "erase held in sequence mode",
-            "ERASE: tap a pad to erase that sequence",
+            "ERASE: tap a pad to erase that sequence (for one pad's notes, SEQ REC first)",
         ),
         (
             "erase held while playing",
