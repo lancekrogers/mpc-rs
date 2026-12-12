@@ -46,6 +46,31 @@ fn k2_seq_records_exactly_one_pass_of_the_sequence_and_is_kept_in_the_project() 
 }
 
 #[test]
+fn a_48_khz_input_at_an_odd_tempo_still_takes_one_pass_to_the_frame() {
+    let (sampling, ctl) = fake(48_000, 1);
+    let mut r = Rig::project(&scratch("rec-length-48k"), false);
+    r.m.session.project.sequences[0].bpm = 97.0;
+    r.m.session.project.sequences[0].bars = 2;
+    r.m.sequence_changed(0);
+    r.m = r.m.with_sampling(sampling);
+    r.tap("samplerecord");
+    wait(&mut r, |r| {
+        r.m.sampling.as_ref().unwrap().status().open.is_some()
+    });
+    r.turn("k2", 1);
+    let want = mpc_core::export::sequence_frames_exact(&r.m.session.project, 0, 44_100);
+    let before = r.m.kit.pads[5].sample;
+    r.hit(5, 100);
+    feed(&ctl, 48_000 * 6, 0.4);
+    wait(&mut r, |r| r.m.kit.pads[5].sample != before);
+    let got = r.m.kit.samples[r.m.kit.pads[5].sample.unwrap()].l.len() as f64;
+    assert!(
+        (got - want).abs() <= 1.0,
+        "{got} frames for one pass of {want:.1} at 44.1 kHz"
+    );
+}
+
+#[test]
 fn playing_a_seq_take_waits_for_the_end_of_the_loop() {
     let (mut r, ctl) = studio("rec-length-wait");
     r.turn("k2", 1);

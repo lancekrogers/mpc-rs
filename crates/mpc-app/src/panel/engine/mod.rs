@@ -408,6 +408,7 @@ impl EngineModel {
         self.sel = 0;
         self.bank = 0;
         self.copy = None;
+        rec_length::cancel(self);
         self.flush();
         takeover::reset(self);
         self.recover_takes();
