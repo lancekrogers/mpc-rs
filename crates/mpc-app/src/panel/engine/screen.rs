@@ -107,6 +107,7 @@ pub struct UiState {
     pub song: super::song::SongUi,
     pub project: super::project::ProjectUi,
     pub record: super::record::RecordUi,
+    pub rec_length: super::rec_length::RecLengthUi,
     pub menus: super::menus::MenuUi,
     pub browser: super::browser::BrowserUi,
     pub name: super::name::NameUi,

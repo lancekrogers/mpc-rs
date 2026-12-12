@@ -144,6 +144,7 @@ pub fn tick(m: &mut EngineModel) {
     if m.sampling.is_none() {
         return;
     }
+    super::rec_length::tick(m);
     follow_listening(m);
     let is_open = m
         .sampling
@@ -344,7 +345,7 @@ fn settings_knob(m: &EngineModel, k: usize) -> Option<Knob> {
                 0.0
             },
         ),
-        1 => Knob::new("LENGTH", "FREE", 0.0),
+        1 => super::rec_length::knob(m),
         _ => Knob::new(
             "THRESHOLD",
             threshold_text(r.threshold_db),
@@ -363,7 +364,7 @@ fn turn_setting(m: &mut EngineModel, k: usize, dir: i32) {
             let at = (m.ui.record.guide as i32 + dir).clamp(0, n - 1) as usize;
             choose_source(m, at);
         }
-        1 => m.say("Rec Length Seq is not in this app yet: takes run free until stopped"),
+        1 => super::rec_length::turn(m, dir),
         _ => {
             let db = (m.ui.record.threshold_db + dir as f64).clamp(THRESHOLD_MIN_DB, 0.0);
             m.ui.record.threshold_db = db;
@@ -500,6 +501,10 @@ pub fn attach(m: &mut EngineModel) {
 
 /// STOP while a take runs: it stops and is stored on its pad.
 pub fn stop_take(m: &mut EngineModel) {
+    if super::rec_length::cancel(m) {
+        m.say("take cancelled before it started");
+        return;
+    }
     if !busy(m) {
         return;
     }
@@ -608,6 +613,10 @@ impl Screen for RecordScreen {
             return PadUse::Used;
         }
         let pad = m.bank * PADS + local;
+        if super::rec_length::cancel(m) {
+            m.say("take cancelled before it started");
+            return PadUse::Used;
+        }
         if busy(m) {
             if m.ui.record.target == Some(pad) {
                 stop_take(m);
@@ -617,39 +626,22 @@ impl Screen for RecordScreen {
             return PadUse::Used;
         }
         m.ui.record.target = Some(pad);
-        let armed = m.ui.record.threshold_db > THRESHOLD_MIN_DB;
-        let result = m.sampling.as_mut().map(|s| {
-            s.set_target_pad(pad);
-            if armed { s.arm() } else { s.start() }
-        });
-        match result {
-            Some(Ok(())) => {
-                m.ui.record.notice = None;
-                apply_monitor(m);
-                m.say(format!(
-                    "{} {}: tap it again or STOP to stop",
-                    if armed { "armed for" } else { "recording to" },
-                    m.pad_label(pad)
-                ));
-            }
-            Some(Err(e)) => {
-                let label = super::settings::input_label(m);
-                m.ui.record.notice = Some(format!("No take: {label} could not start ({e})."));
-                m.say(format!("not recording: {e}"));
-            }
-            None => {}
+        if !super::rec_length::before_take(m, pad) {
+            begin(m, pad);
         }
         PadUse::Used
     }
 
     fn pad_look(&self, m: &EngineModel, local: usize) -> Option<PadLook> {
         let pad = m.bank * PADS + local;
-        let target = m.ui.record.target == Some(pad) && busy(m);
+        let waiting = super::rec_length::waiting(m) == Some(pad);
+        let target = waiting || m.ui.record.target == Some(pad) && busy(m);
         Some(PadLook {
             name: m.sample_name(pad).unwrap_or("").to_string(),
             color: if target { Tone::Red } else { Tone::Blue },
             lit: target || m.kit.pads[pad].sample.is_some(),
             flash: match (target, state(m)) {
+                (true, _) if waiting && !super::view::blink_phase(m.now) => 0.0,
                 (true, RecState::Armed) if !super::view::blink_phase(m.now) => 0.0,
                 (true, _) => 0.9,
                 _ => 0.0,
@@ -659,6 +651,32 @@ impl Screen for RecordScreen {
             tags: String::new(),
             level: None,
         })
+    }
+}
+
+/// The take onto `pad` starts: at once, or armed for the threshold.
+pub fn begin(m: &mut EngineModel, pad: usize) {
+    let armed = m.ui.record.threshold_db > THRESHOLD_MIN_DB;
+    let result = m.sampling.as_mut().map(|s| {
+        s.set_target_pad(pad);
+        if armed { s.arm() } else { s.start() }
+    });
+    match result {
+        Some(Ok(())) => {
+            m.ui.record.notice = None;
+            apply_monitor(m);
+            m.say(format!(
+                "{} {}: tap it again or STOP to stop",
+                if armed { "armed for" } else { "recording to" },
+                m.pad_label(pad)
+            ));
+        }
+        Some(Err(e)) => {
+            let label = super::settings::input_label(m);
+            m.ui.record.notice = Some(format!("No take: {label} could not start ({e})."));
+            m.say(format!("not recording: {e}"));
+        }
+        None => {}
     }
 }
 

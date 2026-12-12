@@ -26,6 +26,7 @@ mod paint_lists;
 mod params;
 mod preview;
 mod project;
+mod rec_length;
 mod record;
 mod resample;
 mod resample_pads;

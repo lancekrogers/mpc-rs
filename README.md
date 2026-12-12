@@ -379,7 +379,10 @@ Thru and Pad MIDI Out; what is sent is set in MIDI Config (SHIFT+PAD 8). The
 settings and the ports are kept for the next launch; `--midi off` forgets the
 input port.
 
-**Sampling.** `--input <name|default|index>` chooses the input to sample
+**Sampling.** K2 on Sample Record (and Input Config) sets Rec Length: FREE
+records until you stop it, SEQ records exactly one pass of the current
+sequence and, while the sequence plays, waits for the end of the loop to
+start. `--input <name|default|index>` chooses the input to sample
 from; `--input list` prints them; without it the input chosen last time (on
 the Settings page or with `--input`) is used, else the system default. The
 device is opened only when sampling starts; a saved one that is missing is

@@ -50,7 +50,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | Step | Guide | App | Status | Fix |
 | --- | --- | --- | --- | --- |
 | Source | K1 | Same | match | |
-| Rec Length | K2 Free / Seq | Free only, capped; Seq is not built | differs | |
+| Rec Length | K2 Free / Seq | Same: SEQ makes a take exactly one pass of the current sequence; while it plays, the take waits (pad flashing, coach line "Waiting for the loop's end") and starts on the first frame after the loop wraps; stopped, it starts at the tap and the sequence stays stopped | fixed | |
 | Threshold | K3; the waveform icon lights over it | Same | match | |
 | Input Config | SHIFT + SAMPLE | Same | match | |
 | Start | Tap the pad | Same; with no input chosen the first launch now uses the default input | fixed | 24d68bb |
@@ -135,11 +135,10 @@ Presses counted by the walk (a tap is one press, SHIFT + something two):
 
 ## Still different, or not judged
 
-- Chopping while recording and Rec Length Seq are not built (PARITY rows R11, R2, R12).
-  The guide's text is not at hand to settle Rec Length Seq's details (when a take starts
-  if the sequence is stopped, whether it starts the sequence); term-mpc's version (one
-  pass of the current sequence, waiting for the loop's end while playing) is the only
-  spec, and it reaches into the take path.
+- Chopping while recording is not built (PARITY row R11).
+- Rec Length SEQ starts a playing take on the first UI frame after the loop wraps, so
+  up to one frame late (R12). The guide does not say whether a stopped take starts the
+  sequence; it does not.
 - Rows on the display itself stay about 20 points tall, as the device draws them; MENU
   and, on a touchscreen, the long lists open as large sheets instead (44 points or more,
   measured on the laid-out rects at 1280x800 and 400x860), and Settings > Big Lists turns

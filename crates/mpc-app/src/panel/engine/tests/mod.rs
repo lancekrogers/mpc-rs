@@ -19,6 +19,7 @@ mod pads;
 pub(super) mod persist;
 mod preview;
 mod project;
+mod rec_length;
 mod record;
 mod record_ui;
 mod resample_one;

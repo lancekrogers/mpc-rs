@@ -102,6 +102,12 @@ fn text(m: &EngineModel) -> String {
     if m.holds.is_down("erase") {
         return format!("ERASE: {}", erase_what(m));
     }
+    if let Some(p) = super::rec_length::waiting(m) {
+        return format!(
+            "Waiting for the loop's end to record {} - tap it or STOP to cancel",
+            pad(p)
+        );
+    }
     match record::state(m) {
         RecState::Recording => {
             let s = record::take_seconds(m);
