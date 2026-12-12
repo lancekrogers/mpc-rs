@@ -223,10 +223,10 @@ fn transport(painter: &Painter, r: Rect, view: &PanelView, u: f32) {
         t.state,
         TransportState::Armed | TransportState::SampleArmed | TransportState::CountIn { .. }
     );
-    let fill = if waiting && !view.blink {
-        pal::CHASSIS
+    let (fill, text_col) = if waiting && !view.blink {
+        (pal::CHASSIS, outline)
     } else {
-        fill
+        (fill, text_col)
     };
     painter.rect(
         badge,
@@ -394,11 +394,23 @@ fn heading(painter: &Painter, r: Rect, text: &str) {
 }
 
 /// The next step in plain words, bright on the panel's edge so it is read at a glance.
+/// The coach line's font in `r`, or None when `text` would not fit at a readable size.
+pub(crate) fn coach_font(painter: &Painter, r: Rect, text: &str) -> Option<FontId> {
+    let room = r.width() - r.height() * 1.3;
+    fit(
+        painter,
+        text,
+        FontFamily::Proportional,
+        r.height() * 0.8,
+        room,
+    )
+}
+
 fn coach(painter: &Painter, r: Rect, view: &PanelView) {
     let Some(text) = &view.coach else {
         return;
     };
-    let font = FontId::proportional((r.height() * 0.8).max(MIN_TEXT));
+    let font = coach_font(painter, r, text).unwrap_or(FontId::proportional(MIN_TEXT));
     painter.rect_filled(r, r.height() * 0.2, pal::COACH_BG);
     let (h, c) = (
         r.height() * 0.25,

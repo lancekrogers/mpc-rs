@@ -114,7 +114,7 @@ fn the_coach_line_follows_sequence_recording_from_armed_to_recording() {
     let says = |r: &Rig| coach::line(&r.m).unwrap();
     assert!(says(&r).contains("Tap pads to play"), "{}", says(&r));
     r.tap("seq");
-    assert!(says(&r).contains("SEQ RECORD then PLAY"), "{}", says(&r));
+    assert!(says(&r).contains("PLAY plays; pads pick"), "{}", says(&r));
     r.tap("seqrecord");
     r.run(0.02);
     assert!(says(&r).contains("armed - press PLAY"), "{}", says(&r));
@@ -228,7 +228,7 @@ fn erase_and_a_pad_while_armed_asks_before_erasing_its_events() {
     );
     assert_eq!(r.m.ui.erase_events, Some(0), "{}", r.status());
     assert!(
-        r.text().contains("Erase all events for") && r.text().contains("Pad A01?"),
+        r.text().contains("Erase Events") && r.text().contains("Pad A01?"),
         "{}",
         r.status()
     );
@@ -260,7 +260,11 @@ fn sample_record_blinks_while_waiting_and_stays_lit_while_recording() {
         Light::Blink,
         "waiting for sound"
     );
-    assert!(coach::line(&r.m).unwrap().contains("waiting for sound"));
+    assert!(
+        coach::line(&r.m)
+            .unwrap()
+            .starts_with("Armed: recording starts above -30 dB")
+    );
     assert!(
         r.view().pads[12].flash > 0.0,
         "the pad blinks while waiting"
@@ -270,7 +274,7 @@ fn sample_record_blinks_while_waiting_and_stays_lit_while_recording() {
     assert_eq!(r.view().light("samplerecord"), Light::Lit, "recording");
     let line = coach::line(&r.m).unwrap();
     assert!(
-        line.starts_with("Recording take") && line.contains("A13"),
+        line.starts_with("Recording 0:") && line.contains("A13"),
         "{line}"
     );
 }

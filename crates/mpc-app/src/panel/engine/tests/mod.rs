@@ -2,6 +2,7 @@
 
 mod chop;
 mod chop_edit;
+mod coach_lines;
 mod expressive;
 mod fx;
 mod fx_ui;

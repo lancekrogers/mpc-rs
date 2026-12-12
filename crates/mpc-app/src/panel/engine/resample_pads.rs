@@ -35,13 +35,9 @@ pub struct ResamplePadsUi {
 
 pub fn coach(m: &EngineModel) -> &'static str {
     match m.ui.resample_pads.step {
-        Step::Pads => "Resample pads 1/3: tap the pads to keep (the rest are muted), then B3 NEXT",
-        Step::Effect => {
-            "Resample pads 2/3: turn the encoder for a Knob FX, or none, then B3 NEXT; B1 goes back"
-        }
-        Step::Dest => {
-            "Resample pads 3/3: tap the pad to record onto; B2 also swaps their events for it"
-        }
+        Step::Pads => "1/3: tap the pads to keep (others muted), B3 NEXT",
+        Step::Effect => "2/3: turn the encoder for an effect, B3 NEXT",
+        Step::Dest => "3/3: tap the pad to record onto; B2 swaps their events",
     }
 }
 

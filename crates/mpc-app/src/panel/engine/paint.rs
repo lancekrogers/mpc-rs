@@ -59,7 +59,7 @@ fn popup(m: &EngineModel) -> Option<Popup> {
     }
     if let Some(pad) = m.ui.erase_events {
         return box_(
-            "Erase all events for",
+            "Erase Events",
             format!("Pad {}?", m.pad_label(pad as usize)),
             Icon::None,
             Ink::Red,
@@ -67,16 +67,16 @@ fn popup(m: &EngineModel) -> Option<Popup> {
     }
     if m.copy.is_some() {
         return box_(
-            "COPY",
-            format!("{} to the pads you tap", m.pad_label(m.sel)),
+            "COPY to the pads you tap",
+            m.pad_label(m.sel),
             Icon::None,
             Ink::Amber,
         );
     }
     if m.holds.is_down("erase") {
         return box_(
-            "ERASE",
-            super::coach::erase_what(m).into(),
+            "ERASE: tap a pad",
+            super::coach::erase_target(m).into(),
             Icon::None,
             Ink::Red,
         );
