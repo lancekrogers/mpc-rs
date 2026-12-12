@@ -26,6 +26,7 @@ use super::table::{Group, pad_binding};
 use crate::expressive::{DIRECT_DEVICE, PadExpression, key_key, mouse_key, touch_key};
 use crate::layout::KEY_VELOCITY;
 use crate::touch::Hand;
+use crate::touch::log::Landed;
 use mpc_core::expression::ContactKey;
 
 /// Points of drag that turn a knob through its whole 270 degrees.
@@ -95,9 +96,8 @@ pub struct PanelInput {
     /// Pixels per point of the display drawn last, which places the list's rows.
     ppp: f32,
     sheet: sheet_input::SheetScroll,
-    /// The direct fingers that went down in the last `direct` call, and whether each landed on
-    /// something.
-    pub direct_downs: Vec<(u64, bool)>,
+    /// The direct fingers that went down in the last `direct` call, and what each landed on.
+    pub direct_downs: Vec<(u64, Landed)>,
 }
 
 impl Default for PanelInput {
@@ -339,7 +339,8 @@ impl PanelInput {
                         self.release(old, contact, true);
                     }
                     let g = self.start(pos, contact, (force, area), layout, view);
-                    self.direct_downs.push((id, g != Grab::Nothing));
+                    let landed = self.landed(g);
+                    self.direct_downs.push((id, landed));
                     self.direct.insert(id, g);
                 }
                 Hand::Move {
@@ -378,6 +379,29 @@ impl PanelInput {
                 }
             }
         }
+    }
+
+    fn landed(&self, g: Grab) -> Landed {
+        let hit = match g {
+            Grab::Nothing => return Landed::default(),
+            Grab::Pad(p) => format!("pad{}", p + 1),
+            Grab::Button(id) => id.to_string(),
+            Grab::Drag(d) => d.id.to_string(),
+            Grab::Rows(_) => "list".into(),
+            Grab::Sheet(_) => "sheet".into(),
+        };
+        let velocity = match (g, self.expr.engine.last) {
+            (Grab::Pad(_), Some(r)) => Some((
+                r.velocity,
+                if r.fallback {
+                    "position-fallback"
+                } else {
+                    r.source.label()
+                },
+            )),
+            _ => None,
+        };
+        Landed { hit, velocity }
     }
 
     fn key_of(&self, contact: Contact) -> ContactKey {

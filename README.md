@@ -50,9 +50,16 @@ What works from the panel:
   MUTE, NOTE REPEAT, SAMPLE SELECT, ERASE and TAP TEMPO work as holds and as
   taps. A control with nothing to do on the current screen is dimmed and the
   status line says why.
-- Pads: velocity from where the finger lands (top is loudest) or from touch
-  force or contact size where the screen reports them; pressure while held
-  drives Pad FX. Each finger plays its own pad.
+- Pads: Settings > Touch Velocity picks how a touch or click sets velocity:
+  FULL (the default: every touch at the pad's full level), POSITION (higher
+  on the pad is louder) or PRESSURE (touch force or contact size, once the
+  screen has shown its touch-down readings really follow the hit; until then,
+  and on screens where they never do, by position, and the row says so). A
+  touch never plays below an audible floor; FULL LEVEL still lifts every hit,
+  and keys and MIDI keep their own velocity. Pressure while held drives Pad
+  FX. Each finger plays its own pad. A hit that cannot sound (no sample,
+  muted, MAIN VOLUME down, no audio device or a stopped output) says why on
+  the status line.
 - Knobs and the fader are absolute, with Pickup, Scaled or Instant takeover.
 - Sample Mode, Chop, Step Edit, Time Correct, Sequence, Song, Project, Pad FX,
   Knob FX, Flex Beat, the compressor, Sample Record, Input Config, Resample
@@ -256,6 +263,7 @@ Get Info window.
 | `--fullscreen` | start fullscreen |
 | `--touch auto\|direct\|window` | how touches are read (below); applies to the panel and the grid |
 | `--touch-device /dev/input/eventN` | which touchscreen, if there are several |
+| `--touch-log FILE` | append a line per touchscreen contact down and up (below); off by default |
 | `--input NAME\|default\|N`, `--input list` | the input to sample from |
 | `--midi PORT`, `--midi-out PORT`, `--midi list` | MIDI in and out (below) |
 | `--buffer FRAMES` | requested audio buffer (default 256) |
@@ -276,8 +284,10 @@ in a line. The status line of the panel says where it is:
 - `touch: direct`: the touchscreen plays every control, as many fingers as
   it reports, with contact size for velocity and pressure.
 - `touch: direct (saved)`: a calibration kept from an earlier run in the
-  same window size, scale and fullscreen state; it plays at once, and two
-  taps that disagree with it drop it.
+  same window size, scale, fullscreen state and (where the platform says)
+  window position; it plays at once. Two taps that disagree with it, or
+  three touches in a row that land on no control while the window's own
+  touches land on pads, drop it: `touch: recalibrating 0/4, ...` says why.
 - `touch: window only` or `touch: direct lost`: the touchscreen cannot be
   read (`--touch direct`) or went away.
 - No `touch:` note on Linux: the touchscreen could not be read and the window
@@ -287,6 +297,21 @@ Calibrations are kept in the settings file (see Your files), by the
 touchscreen's name and the window geometry; a resize learns again. Touches outside the
 window, or while another window has focus, play nothing. The probe
 (`just probe`) shows the same state in its `PATH` and `CALIB` rows.
+
+**Touch log.** `--touch-log FILE` appends one line per touchscreen contact
+down and up, for diagnosing a touch problem from a file:
+
+    12.304 down id=7 pressure=10 major=2 x=212.0 y=610.5 hit=pad1 vel=127 src=full
+    12.391 up id=7 pressure=0 major=0 x=212.0 y=610.5
+
+`pressure` and `major` are the device's raw values in the down's own frame
+(`-` when it had not reported them yet), `x y` the window position in
+points, `hit` the control it landed on, `vel` and `src` the velocity and
+where it came from (`full`, `position`, `force`, `area`, or
+`position-fallback` when PRESSURE was asked for). A down the device path did
+not play says `ignored=` and why (`window-plays`, `uncalibrated`,
+`outside-window`, `unfocused`). No audio and no device name or path is
+written.
 
 `--project DIR` opens `DIR/project.json`, the same file term-mpc keeps in
 its projects folder. SAVE (or `ctrl+s`) writes it back in place, all at

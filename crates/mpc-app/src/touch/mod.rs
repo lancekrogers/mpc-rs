@@ -11,6 +11,7 @@ pub mod calib;
 pub mod fit;
 #[cfg(target_os = "linux")]
 mod linux;
+pub mod log;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod mt;
 pub mod saved;
@@ -58,6 +59,8 @@ impl Mode {
 pub struct Options {
     pub mode: Mode,
     pub device: Option<PathBuf>,
+    /// Appends a line per touchscreen contact down and up (`--touch-log`).
+    pub log: Option<PathBuf>,
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -159,6 +162,8 @@ pub struct Touch {
     pub max_direct: usize,
     pub unfocused_ignored: u64,
     pub outside_ignored: u64,
+    /// This poll's contact downs and ups, for the touch log.
+    pub seen: Vec<log::Seen>,
 }
 
 impl Touch {
@@ -178,6 +183,7 @@ impl Touch {
             max_direct: 0,
             unfocused_ignored: 0,
             outside_ignored: 0,
+            seen: Vec::new(),
         }
     }
 
@@ -256,6 +262,7 @@ impl Touch {
         window_active: usize,
     ) -> Vec<Hand> {
         let mut out = Vec::new();
+        self.seen.clear();
         if !self.started {
             self.start(ctx);
         }
@@ -322,26 +329,43 @@ impl Touch {
         window_active: usize,
         out: &mut Vec<Hand>,
     ) {
+        let mapped = self.calib.fitted().map(|f| {
+            let [x, y] = f.map.apply(c.pos);
+            pos2(x as f32, y as f32)
+        });
+        let mut note = log::Seen {
+            id: c.id,
+            down: c.phase == Phase::Down,
+            raw: c.raw,
+            pos: mapped,
+            ignored: None,
+        };
         match c.phase {
             Phase::Down => {
                 self.settle_owner(window_active);
                 self.down.insert(c.id, c.pos);
                 self.max_direct = self.max_direct.max(self.down.len());
                 self.calib.device_down(seen, c.pos);
-                if !self.direct_owns {
-                    return;
-                }
-                if !view.focused {
+                let ignored = if !self.direct_owns {
+                    Some("window-plays")
+                } else if !view.focused {
                     self.unfocused_ignored += 1;
-                    return;
-                }
-                let Some(f) = self.calib.fitted() else { return };
-                let [x, y] = f.map.apply(c.pos);
-                let pos = pos2(x as f32, y as f32);
-                if !Rect::from_min_size(Pos2::ZERO, view.size).contains(pos) {
+                    Some("unfocused")
+                } else if mapped.is_none() {
+                    Some("uncalibrated")
+                } else if mapped
+                    .is_some_and(|p| !Rect::from_min_size(Pos2::ZERO, view.size).contains(p))
+                {
                     self.outside_ignored += 1;
+                    Some("outside-window")
+                } else {
+                    None
+                };
+                note.ignored = ignored;
+                self.seen.push(note);
+                let (None, Some(pos)) = (ignored, mapped) else {
                     return;
-                }
+                };
                 self.accepted.insert(c.id);
                 out.push(Hand::Down {
                     id: c.id,
@@ -367,6 +391,7 @@ impl Touch {
                 }
             }
             Phase::Up => {
+                self.seen.push(note);
                 self.down.remove(&c.id);
                 if self.accepted.remove(&c.id) {
                     out.push(Hand::Up { id: c.id });

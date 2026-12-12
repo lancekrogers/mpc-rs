@@ -109,7 +109,7 @@ impl PadApp {
             lit_until: [0.0; PADS],
             touch: Touch::new(touch::Options {
                 mode: touch::Mode::Window,
-                device: None,
+                ..Default::default()
             }),
             midi: crate::midi::Midi::Off(""),
             #[cfg(test)]

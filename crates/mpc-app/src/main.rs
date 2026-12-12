@@ -28,6 +28,7 @@ const USAGE: &str =
     "usage: mpc-rs [--project <dir> | --kit <dir> | --no-project] [--read-only] [--simple | --probe]
               [--buffer <frames>]
               [--fullscreen] [--touch window|direct|auto] [--touch-device <path>]
+              [--touch-log <file>]
               [--input <name|default|index> | --input list]
        mpc-rs --panel-demo [--fullscreen]
 
@@ -48,6 +49,8 @@ const USAGE: &str =
                      itself (Linux, needs the input group); auto (default): direct when possible.
                      Applies to the panel and the grid
   --touch-device <p> the touchscreen to read, e.g. /dev/input/event9 (default: found by itself)
+  --touch-log <file> append a line per touchscreen contact down and up (raw pressure and size,
+                     window position, what it hit, velocity and its source); off by default
   --input <device>   input to sample from: a name from --input list, default, or an index;
                      it is opened only when sampling starts, and a missing one is never replaced
   --input list       list the input devices and exit";
@@ -96,6 +99,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--fullscreen" => out.fullscreen = true,
             "--touch" => {
                 out.touch.mode = touch::Mode::parse(&it.next().ok_or("--touch needs a mode")?)?
+            }
+            "--touch-log" => {
+                out.touch.log = Some(it.next().ok_or("--touch-log needs a file")?.into())
             }
             "--touch-device" => {
                 out.touch.device = Some(it.next().ok_or("--touch-device needs a path")?.into())
@@ -333,6 +339,12 @@ mod tests {
                 .contains("window, direct or auto")
         );
         assert!(parse("--touch").is_err() && parse("--touch-device").is_err());
+        assert!(parse("--touch-log").is_err());
+        assert_eq!(
+            parse("--touch-log /tmp/t.log").unwrap().touch.log,
+            Some("/tmp/t.log".into())
+        );
+        assert_eq!(parse("").unwrap().touch.log, None, "off by default");
         assert!(parse("--input").is_err());
         assert_eq!(
             parse("--input list").unwrap().input.as_deref(),

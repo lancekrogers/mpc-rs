@@ -10,6 +10,7 @@ use egui::{Event, TouchPhase};
 use super::input::PanelInput;
 use super::layout::{Layout, Target};
 use super::model::{PanelModel, PanelView};
+use crate::touch::log::TouchLog;
 use crate::touch::saved::{self, Geometry};
 use crate::touch::{Options, Touch, View};
 
@@ -21,6 +22,7 @@ pub struct DirectTouch {
     /// The geometry whose current fit is already in the settings.
     kept: Option<Geometry>,
     misses: Misses,
+    log: Option<TouchLog>,
 }
 
 /// Consecutive device touches that landed on nothing while a window touch landed on a pad.
@@ -63,7 +65,12 @@ impl Misses {
 
 impl DirectTouch {
     pub fn new(options: Options) -> Self {
-        Self::with(Touch::new(options))
+        let log = options.log.clone();
+        let direct = Self::with(Touch::new(options));
+        match log {
+            Some(path) => direct.logging(&path),
+            None => direct,
+        }
     }
 
     pub fn with(touch: Touch) -> Self {
@@ -72,7 +79,13 @@ impl DirectTouch {
             looked: None,
             kept: None,
             misses: Misses::default(),
+            log: None,
         }
+    }
+
+    pub fn logging(mut self, path: &std::path::Path) -> Self {
+        self.log = Some(TouchLog::open(path));
+        self
     }
 
     /// Once a frame, before `PanelInput::handle` with the same events.
@@ -95,7 +108,23 @@ impl DirectTouch {
         input.set_direct_owns(self.touch.owns());
         input.direct(&hands, layout, panel);
         self.guard(now, outside, events, input, layout);
+        self.write_log(now, input);
         self.keep(view, fullscreen, model);
+    }
+
+    fn write_log(&mut self, now: Instant, input: &PanelInput) {
+        let Some(log) = self.log.as_mut() else {
+            return;
+        };
+        let t = log.seconds(now);
+        for s in &self.touch.seen {
+            let landed = input
+                .direct_downs
+                .iter()
+                .find(|(id, _)| *id == s.id)
+                .map(|(_, l)| l);
+            log.write(&crate::touch::log::line(t, s, landed));
+        }
     }
 
     fn guard(
@@ -114,8 +143,8 @@ impl DirectTouch {
         for _ in outside..self.touch.outside_ignored {
             m.device.push(now);
         }
-        for &(_, landed) in &input.direct_downs {
-            if landed {
+        for (_, landed) in &input.direct_downs {
+            if !landed.hit.is_empty() {
                 m.hit();
             } else {
                 m.device.push(now);

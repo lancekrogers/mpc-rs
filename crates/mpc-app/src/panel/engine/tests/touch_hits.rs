@@ -338,3 +338,39 @@ fn touch_velocity_is_chosen_in_settings_and_kept_for_the_next_launch() {
     assert_eq!(file["touchVelocity"], "pressure");
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn the_touch_log_has_a_line_per_down_and_up_with_raw_values_and_the_outcome() {
+    let dir = super::scratch("touch-log");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("touch.log");
+    let mut t = TouchRig::new();
+    let direct = std::mem::replace(
+        &mut t.direct,
+        DirectTouch::with(Touch::with_source(channel().1)),
+    );
+    t.direct = direct.logging(&path);
+    let at = t.device_point(t.pad(0));
+    t.feed(&tap_events(1, at, 0, Order::SameFrame));
+    t.feed(&tap_events(2, at, 1, Order::NextFrame));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 5, "{text}");
+    assert!(lines[0].starts_with('#'));
+    let down = lines[1];
+    for want in [
+        " down id=",
+        "pressure=10 major=2",
+        "hit=pad1 vel=127 src=full",
+    ] {
+        assert!(down.contains(want), "{want}: {down}");
+    }
+    assert!(lines[2].contains(" up ") && lines[2].contains("pressure=0 major=0"));
+    assert!(
+        lines[3].contains("pressure=- major=-") && lines[3].contains("vel=127"),
+        "the next frame's pressure is not known at the down: {}",
+        lines[3]
+    );
+    assert!(!text.contains("/dev/") && !text.contains(DEVICE), "{text}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
