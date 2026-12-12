@@ -221,7 +221,10 @@ fn each_state_has_its_own_message() {
             "sample select",
             "Turn or tap a row; push or tap again loads it on A01",
         ),
-        ("resample", "Tap the pad to put SEQ 1 on; B1 cancels"),
+        (
+            "resample",
+            "Tap the pad to put SEQ 1 on; B2 resamples one pad; B1 cancels",
+        ),
         (
             "menu",
             "Tap an entry to go there; CLOSE, MENU or Esc closes",

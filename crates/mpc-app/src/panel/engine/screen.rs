@@ -130,6 +130,7 @@ pub struct UiState {
     pub big: super::big::BigUi,
     pub preview: super::preview::PreviewUi,
     pub resample_pads: super::resample_pads::ResamplePadsUi,
+    pub resample: super::resample::ResampleUi,
     /// The coach line is turned off in Settings.
     pub coach_off: bool,
     pub touch_velocity: mpc_core::expression::TouchVelocity,
@@ -212,7 +213,7 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::Song => &super::song::SONG,
         ScreenId::Project => &super::project::PROJECT,
         ScreenId::Record => &super::record::RECORD,
-        ScreenId::Resample => &super::record::RESAMPLE,
+        ScreenId::Resample => &super::resample::RESAMPLE,
         ScreenId::Fader => &super::menus::FADER,
         ScreenId::MidiConfig => &super::midi_config::MIDI_CONFIG,
         ScreenId::InputConfig => &super::record::INPUT_CONFIG,

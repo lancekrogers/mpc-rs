@@ -177,17 +177,7 @@ pub(super) fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
             (rows, Some(m.ui.fx.at), None, true)
         }
         ScreenId::Resample => (
-            plain(
-                Icon::Input,
-                vec![
-                    format!("Seq {:02} onto a tapped pad", super::seq::current(m) + 1),
-                    if m.session.writable_dir().is_some() {
-                        "written to samples/".into()
-                    } else {
-                        "needs a project folder".into()
-                    },
-                ],
-            ),
+            plain(Icon::Input, super::resample::rows(m)),
             None,
             None,
             false,

@@ -1,0 +1,142 @@
+//! RESAMPLE > B2 PAD: one pad with its effects and tail onto another pad, compared with the
+//! same pad played alone through the same effects in a live engine.
+
+use mpc_audio::Command;
+use mpc_core::fx::FxCommand;
+
+use super::{Rig, scratch};
+use crate::panel::engine::screen::ScreenId;
+
+fn setup(name: &str, knob_fx: bool) -> Rig {
+    let mut r = Rig::project(&scratch(name), true);
+    mpc_core::sample_edit::erase_sample(&mut r.m.session.project, 15);
+    r.m.kit.pads[15].sample = None;
+    r.m.session.project.main_volume = 1.0;
+    r.m.send([Command::MainVolume(1.0)]);
+    if knob_fx {
+        r.m.send([
+            Command::Fx(FxCommand::KnobFxPad {
+                pad: 0,
+                on: Some(true),
+            }),
+            Command::Fx(FxCommand::KnobFxOn(true)),
+        ]);
+    }
+    r.run(1024.0 / super::RATE as f64);
+    r
+}
+
+fn empty_pad(r: &Rig) -> usize {
+    (1..16)
+        .find(|&p| r.m.kit.pads[p].sample.is_none())
+        .expect("an empty pad in bank A")
+}
+
+/// What pad 0 sounds like played alone, as the live engine plays it.
+fn live(name: &str, knob_fx: bool, frames: usize) -> Vec<f32> {
+    let mut r = setup(name, knob_fx);
+    r.hit(0, 127);
+    let out = r.run(frames as f64 / super::RATE as f64 + 0.05);
+    out[..frames * 2].to_vec()
+}
+
+fn resampled(r: &Rig, pad: usize) -> (Vec<f32>, Vec<f32>) {
+    let s = &r.m.kit.samples[r.m.kit.pads[pad].sample.unwrap()];
+    (s.l.clone(), s.r.clone())
+}
+
+fn matches_live(name: &str, knob_fx: bool) -> usize {
+    let mut r = setup(name, knob_fx);
+    let dest = empty_pad(&r);
+    r.shift_pad(10);
+    assert_eq!(r.m.screen, ScreenId::Resample);
+    assert_eq!(r.tab(1), "PAD");
+    r.tap("b2");
+    r.hit(0, 100);
+    assert_eq!(r.tab(2), "REPLACE A01");
+    r.hit(dest, 100);
+    assert_ne!(r.m.screen, ScreenId::Resample, "{}", r.status());
+    assert!(
+        r.status().starts_with("RESAMPLE PAD A01 -> "),
+        "{}",
+        r.status()
+    );
+    let (l, rr) = resampled(&r, dest);
+    let want = live(&format!("{name}-live"), knob_fx, l.len());
+    let worst = (0..l.len())
+        .map(|i| {
+            (l[i] - want[2 * i])
+                .abs()
+                .max((rr[i] - want[2 * i + 1]).abs())
+        })
+        .fold(0f32, f32::max);
+    let first = (0..l.len()).find(|&i| (l[i] - want[2 * i]).abs() > 1e-6);
+    assert!(
+        worst < 1e-6,
+        "largest difference {worst}, first at {first:?}: onset {:?} {:?} vs {:?} / live peak {}",
+        want.iter().position(|v| *v != 0.0),
+        &l[..8],
+        &want[..16],
+        want.iter().fold(0f32, |a, b| a.max(b.abs()))
+    );
+    assert!(
+        want[2 * l.len()..].iter().all(|v| v.abs() < 2e-5),
+        "the live hit is silent after the resample ends"
+    );
+    let p = &r.m.session.project.pads[dest].params;
+    assert_eq!(p.volume_db, 0.0, "a new pad's settings");
+    l.len()
+}
+
+#[test]
+fn one_pad_resampled_dry_matches_it_played_alone() {
+    matches_live("resample-one-dry", false);
+}
+
+#[test]
+fn one_pad_resampled_through_the_knob_fx_matches_it_played_alone_with_the_tail() {
+    let dry = matches_live("resample-one-dry2", false);
+    let wet = matches_live("resample-one-wet", true);
+    assert!(wet > dry, "the effect's tail is kept: {wet} > {dry} frames");
+}
+
+#[test]
+fn replacing_the_original_takes_it_off_the_knob_fx_and_undo_puts_it_back() {
+    let mut r = setup("resample-one-replace", true);
+    let before = r.m.session.project.pads[0].clone();
+    r.shift_pad(10);
+    r.tap("b2");
+    r.hit(0, 100);
+    r.tap("b3");
+    assert!(
+        r.status().contains("replaced the original"),
+        "{}",
+        r.status()
+    );
+    assert!(
+        r.status().contains("no longer feeds the Knob FX"),
+        "{}",
+        r.status()
+    );
+    assert!(!r.m.session.fx.knob_fx.pads[0]);
+    assert_ne!(r.m.session.project.pads[0].sample, before.sample);
+    r.shift_tap("minus");
+    assert_eq!(r.status(), "Undo 1/1: resample pad A01 onto pad A01");
+    assert_eq!(r.m.session.project.pads[0], before);
+}
+
+#[test]
+fn b1_steps_back_and_an_empty_source_is_refused() {
+    let mut r = setup("resample-one-back", false);
+    let empty = empty_pad(&r);
+    r.shift_pad(10);
+    r.tap("b2");
+    r.hit(empty, 100);
+    assert!(r.status().contains("is empty"), "{}", r.status());
+    r.hit(0, 100);
+    r.tap("b1");
+    r.tap("b1");
+    assert_eq!(r.tab(0), "CANCEL", "back at the sequence resample");
+    r.tap("b1");
+    assert_ne!(r.m.screen, ScreenId::Resample);
+}

@@ -183,7 +183,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
             "Turn or tap a row; push or tap again loads it on {}",
             pad(m.sel)
         ),
-        ScreenId::Resample => format!("Tap the pad to put SEQ {seq} on; B1 cancels"),
+        ScreenId::Resample => super::resample::coach(m),
         ScreenId::PadFx => super::pad_fx::coach(m),
         ScreenId::FlexBeat if !t.playing => {
             "PLAY first - Flex Beat acts on the playing sequence".into()

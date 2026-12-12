@@ -21,6 +21,7 @@ mod preview;
 mod project;
 mod record;
 mod record_ui;
+mod resample_one;
 mod resample_pads;
 mod safety;
 mod sample;

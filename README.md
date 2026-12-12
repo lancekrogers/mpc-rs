@@ -45,6 +45,10 @@ real machine, and nothing has been checked by ear.
 
 What works from the panel:
 
+- RESAMPLE (SHIFT + PAD 11) puts one pass of the sequence on a tapped pad.
+  B2 PAD there resamples one pad instead: tap it, then an empty (green) pad,
+  or B3 to replace the original. The take is one hit of the pad with its
+  effects (the Knob FX if it feeds it, latched Pad FX) and their tail.
 - 16 pads in banks A-H, K1-K3, the fader, the ENCODER, B1-B3, -/+, the
   transport and the mode buttons, over a graphical display. SHIFT, PAD BANK,
   MUTE, NOTE REPEAT, SAMPLE SELECT, ERASE and TAP TEMPO work as holds and as

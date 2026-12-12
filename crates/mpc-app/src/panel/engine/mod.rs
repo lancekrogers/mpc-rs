@@ -27,6 +27,7 @@ mod params;
 mod preview;
 mod project;
 mod record;
+mod resample;
 mod resample_pads;
 mod rows;
 mod sample;

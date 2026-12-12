@@ -697,39 +697,3 @@ impl Screen for InputScreen {
         }
     }
 }
-
-pub struct ResampleScreen;
-pub static RESAMPLE: ResampleScreen = ResampleScreen;
-
-impl Screen for ResampleScreen {
-    fn title(&self, m: &EngineModel) -> String {
-        format!("RESAMPLE  SEQ {:02}", super::seq::current(m) + 1)
-    }
-
-    fn button(&self, _m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
-        (b == 0).then(|| Button::new("CANCEL", false))
-    }
-
-    fn press(&self, m: &mut EngineModel, _b: usize, _shift: bool) {
-        m.close_menu();
-        m.say("resample cancelled");
-    }
-
-    fn pad(&self, m: &mut EngineModel, local: usize, _v: u8) -> PadUse {
-        let pad = m.bank * PADS + local;
-        let index = super::seq::current(m);
-        let label = m.pad_label(pad);
-        m.undo_point(format!("resample SEQ {} onto pad {label}", index + 1));
-        let result = crate::capture::resample(&mut m.session, &mut m.kit, index, pad);
-        m.flush();
-        match result {
-            Ok(note) => {
-                m.sel = pad;
-                m.close_menu();
-                m.say(note);
-            }
-            Err(e) => m.say(e),
-        }
-        PadUse::Used
-    }
-}

@@ -64,6 +64,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | --- | --- | --- | --- | --- |
 | Resample | SHIFT + PAD 11, tap the destination pad | Same | match | |
 | With Knob FX | The engaged Knob FX is in the resample | The offline render used the Knob FX saved in the project, not the one engaged; now the live settings are used | fixed | 7949547 |
+| Resample one pad | (mute every other pad, then resample the sequence) | RESAMPLE, B2 PAD, tap the pad, tap an empty (green) pad or B3 REPLACE: one hit of the pad with its Knob FX and tail, no muting; the result equals the pad played alone through the same effects (test). The new pad stops feeding the Knob FX; SHIFT + − undoes | added | |
 | Save sample | SHIFT + SAMPLE SELECT, name it, B3 Do It; B1 Cancel | Wrote at once under the sample's name; now the name page comes first | fixed | 58c4bfe |
 | Save project | SHIFT + PAD 16, Save Project | Same, and it saves itself after every change | match | |
 

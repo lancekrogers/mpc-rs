@@ -370,6 +370,32 @@ pub fn resample(
     ))
 }
 
+/// Resample one pad: a hit of `src` with its effects and tail onto `dest` (see
+/// `mpc_core::bounce`). `fx` are the engine's live effect commands the project does not keep,
+/// such as latched Pad FX. Returns the take's length in seconds.
+pub fn resample_pad(
+    session: &mut Session,
+    kit: &mut Kit,
+    src: usize,
+    dest: usize,
+    fx: &[mpc_core::fx::FxCommand],
+) -> Result<f64, String> {
+    let dir = session
+        .writable_dir()
+        .ok_or("RESAMPLE needs a project folder it may write")?;
+    session.fx.store_in(&mut session.project);
+    let r = mpc_core::bounce::bounce_to_pad(kit.clone(), &mut session.project, &dir, src, dest, fx)
+        .map_err(|e| format!("RESAMPLE failed: {e}"))?;
+    let seconds = r.sample.frames() as f64 / r.sample.rate as f64;
+    place_on_kit(kit, dest, r.sample, &r.id);
+    kit.pads[dest] = mpc_core::PadParams {
+        sample: kit.pads[dest].sample,
+        ..Default::default()
+    };
+    session.dirty = true;
+    Ok(seconds)
+}
+
 fn describe(take: &Take) -> String {
     let mut s = format!("{:.2}s", take.seconds());
     if take.dropped_frames > 0 {
