@@ -82,6 +82,7 @@ impl EngineModel {
             .control(c, true, now, &t, &mut self.session, &self.kit, off);
         if matches!(c, Control::Undo | Control::Redo) {
             self.ui.erased = None;
+            self.ui.erased_seq = None;
             self.kit_from_project();
             let song = self.session.project.song.clone();
             self.send([Command::Song(song)]);
@@ -197,7 +198,7 @@ impl EngineModel {
         });
     }
 
-    fn finish_copy(&mut self) {
+    pub(super) fn finish_copy(&mut self) {
         let Some(c) = self.copy.take() else { return };
         if c.to.is_empty() {
             self.say("copy cancelled: no pads were picked");
@@ -243,6 +244,9 @@ impl EngineModel {
         }
         let shifted = shift || self.shift();
         self.holds.press(id, self.now);
+        if super::latch::control(self, id, shifted) {
+            return;
+        }
         let has_shift = by_id(id).and_then(|b| b.shift_action).is_some();
         if shifted && (has_shift || matches!(id, "b1" | "b2" | "b3" | "encoder")) {
             self.holds.spend_shift();
@@ -552,7 +556,15 @@ impl EngineModel {
                     off,
                 );
                 self.send(cmds);
-                self.copy_release();
+                let tap = !h.used && !h.done && !held;
+                match &self.copy {
+                    Some(c) if tap && c.to.is_empty() => {
+                        self.copy = None;
+                        super::latch::arm_copy(self);
+                    }
+                    None if tap => super::latch::arm_erase(self),
+                    _ => self.copy_release(),
+                }
             }
             "b1" | "b2" | "b3" => {
                 let b = usize::from(id.as_bytes()[1] - b'1');

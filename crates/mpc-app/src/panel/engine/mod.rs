@@ -10,6 +10,7 @@ mod controls;
 mod erase_auto;
 mod fx;
 mod holds;
+mod latch;
 mod machine_sync;
 mod menu;
 mod menus;
@@ -353,6 +354,7 @@ impl EngineModel {
 
     fn undo_point(&mut self) {
         self.ui.erased = None;
+        self.ui.erased_seq = None;
         let p = self.session.project.clone();
         self.deck.push_undo(&p);
     }
@@ -601,6 +603,7 @@ impl PanelModel for EngineModel {
             machine_sync::sync(self);
         }
         midi_in::tick(self);
+        latch::tick(self);
         takeover::follow(self);
         preview::follow(self);
         let t = self.t();

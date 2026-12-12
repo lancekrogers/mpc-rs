@@ -19,7 +19,7 @@ pub fn erase_target(m: &EngineModel) -> &'static str {
     }
 }
 
-fn erase_what(m: &EngineModel) -> &'static str {
+pub fn erase_what(m: &EngineModel) -> &'static str {
     match (erase_target(m), m.t().playing) {
         ("Slice", _) => "tap a pad to remove its slice",
         ("Sequence", _) => "tap a pad to erase that sequence",
@@ -74,6 +74,9 @@ fn text(m: &EngineModel) -> String {
     if let Some(p) = m.ui.erased {
         return format!("Pad {} erased - tap here (or SHIFT + -) to undo", pad(p));
     }
+    if let Some(s) = m.ui.erased_seq {
+        return format!("SEQ {} erased - tap here (or SHIFT + -) to undo", s + 1);
+    }
     if let Some(p) = m.ui.erase_events {
         return format!(
             "Erase pad {}'s events? B3 Do It, B1 Cancel",
@@ -82,6 +85,9 @@ fn text(m: &EngineModel) -> String {
     }
     if m.ui.erase_auto.is_some() {
         return "Erase this automation? B3 Do It, B1 Cancel".into();
+    }
+    if let Some(line) = super::latch::coach(m) {
+        return line;
     }
     if m.copy.is_some() {
         return format!("COPY {}: tap the pads to copy to, then let go", pad(m.sel));
@@ -184,7 +190,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
 pub fn tap(m: &mut EngineModel) {
     if super::big::offered(m) && m.ui.big.hidden {
         super::big::pads(m, false);
-    } else if m.ui.erased.is_some() {
+    } else if m.ui.erased.is_some() || m.ui.erased_seq.is_some() {
         m.transport(crate::transport::Control::Undo);
         m.say("erase undone");
     }

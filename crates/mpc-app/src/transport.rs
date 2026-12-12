@@ -486,6 +486,14 @@ impl Deck {
         out
     }
 
+    /// ERASE and a pad, whether ERASE is held or was tapped: as a hit while ERASE is held.
+    pub fn erase_hit(&mut self, pad: usize, t: &Transport, s: &mut Session) -> Vec<Command> {
+        let held = std::mem::replace(&mut self.erase, true);
+        let out = self.pad(PadAction::Hit { pad, velocity: 0 }, t, s);
+        self.erase = held;
+        out
+    }
+
     /// A pad hit or release; while ERASE is held it erases instead of playing.
     pub fn pad(&mut self, a: PadAction, t: &Transport, s: &mut Session) -> Vec<Command> {
         match a {

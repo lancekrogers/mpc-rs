@@ -120,6 +120,9 @@ pub struct UiState {
     pub erase_events: Option<u8>,
     /// The pad whose sample ERASE just removed, offered for undo until the next edit.
     pub erased: Option<usize>,
+    /// The sequence ERASE just emptied, offered for undo the same way.
+    pub erased_seq: Option<usize>,
+    pub latch: super::latch::LatchUi,
     pub menu: super::menu::MenuUi,
     pub big: super::big::BigUi,
     pub preview: super::preview::PreviewUi,

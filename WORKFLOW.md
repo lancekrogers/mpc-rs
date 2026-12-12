@@ -80,6 +80,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | Erase, copy, undo | ERASE + pad erases a sample at once; SHIFT + − undoes | Same, and the coach line offers "tap here to undo" until the next edit | added | 7949547 |
 | | SHIFT + ERASE copies | Same; the pop-up reads COPY, ERASE reads ERASE and names what a tap removes | added | 7949547 |
 | | Sequencer erase asks with Cancel / Do It | Same | fixed | 7949547 |
+| ERASE by taps | Hold ERASE and press a pad | Same, and also a tap of ERASE arms it for the next pad (it blinks; the coach line says what a tap erases; ERASE again, Esc, another control or 8 s cancels). SHIFT + ERASE tapped arms COPY: a source pad, then a destination. Erasing a sequence shows the same "tap here to undo" notice as a sample; erase while playing is undoable too. MENU lists both | added | |
 
 What could be compared on the recording: Sample Mode pads lit blue with the selected pad
 outlined yellow (match); muted pads red and the others yellow (match); the FX list; the
@@ -102,7 +103,8 @@ Presses counted by the walk (a tap is one press, SHIFT + something two):
 | Pad volume, pitch | 2 + 2 | B1 page, K1; B2 page, K1 | the pages hide behind B1-B3 tabs |
 | Put an effect on a pad | 7 | SHIFT + KNOB FX, encoder, push, tap the pad, SAMPLE, KNOB FX | PAD FX sounds right but is a performance effect; MENU lists "Choose the Knob FX and its pads" |
 | Record a two-bar beat | 11 | SEQ, K1, SEQ REC, PLAY, pads, STOP | armed and recording look different now |
-| Fix a wrong note | 5 | SAMPLE, PLAY, hold ERASE and the pad for a loop, STOP | undo takes the whole take; the coach names the ERASE hold |
+| Fix a wrong note | 5 | SAMPLE, PLAY, tap ERASE (or hold it), hold the pad for a loop, STOP | the coach names the ERASE tap and hold; SHIFT + − brings the notes back |
+| Erase a sample | 2 | tap ERASE, tap the pad | the coach line offers undo |
 | Make a second sequence | 7 | pad, SEQ REC, PLAY, pads, STOP | — |
 | Chain them in a song | 6 | MENU, Song (one tap), pad, INSERT, pad, INSERT | SHIFT + PAD 12 is hard to guess; MENU shows it beside the entry; with Big Lists the song list covers pads 5-16 (PADS shows them) |
 | Export | 3 | EXPORT, AUDIO, Do It | — |

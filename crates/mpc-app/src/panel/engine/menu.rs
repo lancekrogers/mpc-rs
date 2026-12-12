@@ -45,7 +45,7 @@ const fn e(
 use ScreenId as S;
 use Via::*;
 
-pub const ENTRIES: [Entry; 27] = [
+pub const ENTRIES: [Entry; 29] = [
     e(
         "Play",
         "Play samples (Sample Mode)",
@@ -108,6 +108,20 @@ pub const ENTRIES: [Entry; 27] = [
         "Save this sample",
         "SHIFT + SAMPLE SELECT",
         Shift("sampleselect"),
+        None,
+    ),
+    e(
+        "Edit a sample",
+        "Erase: then tap a pad",
+        "ERASE (tap or hold)",
+        Press("erase"),
+        None,
+    ),
+    e(
+        "Edit a sample",
+        "Copy: then a pad, then where to",
+        "SHIFT + ERASE",
+        Shift("erase"),
         None,
     ),
     e(

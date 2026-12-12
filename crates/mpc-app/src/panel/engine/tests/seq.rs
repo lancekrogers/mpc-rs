@@ -1,7 +1,7 @@
 use super::Rig;
 use crate::panel::engine::screen::ScreenId;
 
-fn record_pads(r: &mut Rig, pads: &[(usize, f64)]) {
+pub(super) fn record_pads(r: &mut Rig, pads: &[(usize, f64)]) {
     r.tap("seqrecord");
     r.tap("play");
     let mut at = 0.0;

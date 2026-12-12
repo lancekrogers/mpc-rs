@@ -158,6 +158,9 @@ fn lights(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, Light> {
             l.insert(id, Light::Lit);
         }
     }
+    if super::latch::armed(m).is_some() {
+        l.insert("erase", Light::Blink);
+    }
     if t.count_in || (t.armed && !t.recording) {
         l.insert("seqrecord", Light::Blink);
     }

@@ -48,7 +48,10 @@ What works from the panel:
 - 16 pads in banks A-H, K1-K3, the fader, the ENCODER, B1-B3, -/+, the
   transport and the mode buttons, over a graphical display. SHIFT, PAD BANK,
   MUTE, NOTE REPEAT, SAMPLE SELECT, ERASE and TAP TEMPO work as holds and as
-  taps. A control with nothing to do on the current screen is dimmed and the
+  taps. A tap of ERASE arms it for one pad (it blinks; ERASE again, Esc,
+  another control or 8 seconds cancel it), so a mouse or one finger can
+  erase; SHIFT + ERASE tapped arms COPY for a source pad, then a destination.
+  A control with nothing to do on the current screen is dimmed and the
   status line says why.
 - Pads: Settings > Touch Velocity picks how a touch or click sets velocity:
   FULL (the default: every touch at the pad's full level), POSITION (higher
@@ -151,7 +154,9 @@ B1 or Esc closes it.
    (overdub).
 6. Press SEQ REC to stop recording and keep playing, or STOP to stop both.
 7. A wrong note: SHIFT + − undoes the take. To remove one pad's notes, press
-   SAMPLE, PLAY, then hold ERASE and hold that pad for a loop.
+   SAMPLE, PLAY, then tap ERASE (or hold it) and hold that pad for a loop.
+   To erase a pad's sample, STOP, tap ERASE, then tap the pad; in SEQ the
+   pad's sequence is erased. The coach line offers "tap here to undo".
 8. Record a sound of your own: SAMPLE REC, tap a pad, make the sound, tap the
    pad again (or STOP). SAMPLE REC flashes while it waits for sound over the
    threshold (K3) and stays lit while it records.

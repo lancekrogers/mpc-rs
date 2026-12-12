@@ -64,6 +64,9 @@ impl EngineModel {
     }
 
     fn pad_press(&mut self, local: usize, abs: usize, velocity: u8) -> Role {
+        if let Some(role) = super::latch::pad(self, local, abs, velocity) {
+            return role;
+        }
         if let Some(copy) = self.copy.as_mut() {
             match copy.to.iter().position(|&t| t == abs) {
                 Some(i) => {
@@ -160,7 +163,7 @@ impl EngineModel {
         Role::Play
     }
 
-    fn erase_pad(&mut self, local: usize, abs: usize, velocity: u8) -> Role {
+    pub(super) fn erase_pad(&mut self, local: usize, abs: usize, velocity: u8) -> Role {
         let t = self.t();
         match self.screen {
             ScreenId::Chop => {
@@ -177,7 +180,8 @@ impl EngineModel {
                 let seq = erase_sequence(&self.session.project.sequences[index]);
                 self.session.project.sequences[index] = seq;
                 self.sequence_changed(index);
-                self.say(format!("SEQ {} erased", index + 1));
+                self.ui.erased_seq = Some(index);
+                self.say(format!("SEQ {} erased (SHIFT + - undoes)", index + 1));
                 return Role::Nothing;
             }
             _ => {}
@@ -187,9 +191,11 @@ impl EngineModel {
             return Role::Nothing;
         }
         if t.playing {
-            let cmds = self
-                .deck
-                .pad(PadAction::Hit { pad: abs, velocity }, &t, &mut self.session);
+            let _ = velocity;
+            if !t.recording {
+                self.undo_point();
+            }
+            let cmds = self.deck.erase_hit(abs, &t, &mut self.session);
             self.send(cmds);
             return Role::Play;
         }
