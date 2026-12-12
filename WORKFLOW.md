@@ -16,7 +16,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | --- | --- | --- | --- | --- |
 | Start | First power-on opens a demo project with sequences | A plain launch makes `Basic Kit` (four sequences) and reopens the last project after that | fixed | 24d68bb |
 | Play sounds | Tap pads; PLAY plays sequence 1 | Same; PLAY is audible on a first launch | match | |
-| Explore samples | SAMPLE SELECT, turn the encoder, push loads onto the pad; highlighted samples preview | Same, but nothing previews while a row is highlighted | differs | |
+| Explore samples | SAMPLE SELECT, turn the encoder, push loads onto the pad; highlighted samples preview | Same; the highlighted sample previews through its own voice, B3 turns it off; on a touchscreen the list also opens big over the pads with LOAD on the highlighted row | fixed | 220fb2e, 205c58c |
 | Play sequences | SEQ, PLAY; tap PAD 2 while playing: it blinks until sequence 1 ends, then lights | Same; the queued pad blinks and the coach says when it starts | match | |
 | Pick an empty sequence | Tap a dim pad (PAD 9) | Same | match | |
 | Tempo | Hold B1, turn the encoder | Same | match | |
@@ -43,7 +43,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | ERASE + pad while armed | Erases all that pad's recorded events | Asks first: "Erase Events / Pad A02?" with CANCEL over B1 and DO IT over B3, as on the reference recording; undoable | fixed | 7949547 |
 | ERASE + held pad while playing | Removes the pad's notes as the playhead passes | Same | match | |
 | Undo | SHIFT + − undoes the take | Same | match | |
-| SHIFT + UNDO while recording | Removes everything since recording began | Not built | differs | |
+| SHIFT + UNDO while recording | Removes everything since recording began | UNDO (SHIFT + −) while recording removes every pass since recording began and recording goes on (test `undo_while_recording_removes_every_pass_since_recording_began_and_keeps_recording`); the panel has no separate SHIFT + UNDO press | match | |
 
 ## Sample Record (pp.37-38)
 
@@ -76,7 +76,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | | SHIFT + KNOB FX, pick an emulator, tap the pads that feed it (lit) | Same | match | |
 | | KNOB FX on, SHIFT + PAD 11, destination pad | Same | match | |
 | | Mute or erase the original events, record the new pad in | Same, by hand | match | |
-| | MENU > Resample pads: pick pads, effect, destination, optionally swap their events for the new pad | Runs the same presses; a test proves the sound and state equal the hand-made result | added | 7949547 |
+| | MENU > Resample pads: pick pads, effect, destination, optionally swap their events for the new pad | Runs the same presses; a test proves the sound and state equal the hand-made result; pads that play in other banks are muted too (PAD BANK to each and back) | added | 7949547, e0ded75 |
 | Erase, copy, undo | ERASE + pad erases a sample at once; SHIFT + − undoes | Same, and the coach line offers "tap here to undo" until the next edit | added | 7949547 |
 | | SHIFT + ERASE copies | Same; the pop-up reads COPY, ERASE reads ERASE and names what a tap removes | added | 7949547 |
 | | Sequencer erase asks with Cancel / Do It | Same | fixed | 7949547 |
@@ -85,8 +85,9 @@ What could be compared on the recording: Sample Mode pads lit blue with the sele
 outlined yellow (match); muted pads red and the others yellow (match); the FX list; the
 Sequence display's tempo, name, time signature, bars and position (match); the Erase
 Events pop-up with Cancel over B1 and "Do it!" over B3 (match in place; the app prints
-DO IT); mode buttons lit white (match). What differs: the hardware dims the pads to grey
-while a pop-up asks, the app leaves them lit. What could not be judged: exact colours and
+DO IT); mode buttons lit white (match); the pads dim while a pop-up asks (fixed: Erase
+Events, erase automation, New Project and an export dim them; ERASE, COPY, Tempo and Note
+Repeat pop-ups leave them lit, as the pads are what they act on). What could not be judged: exact colours and
 brightness, flash rates (the app uses a quarter second), the red SHIFT lights, and how the
 emulator effects sound.
 
@@ -96,27 +97,29 @@ Presses counted by the walk (a tap is one press, SHIFT + something two):
 
 | Task | Presses | Route | Where someone could get lost |
 | --- | --- | --- | --- |
-| Load a different sample on a pad | 4 | pad, SAMPLE SELECT, encoder, push | rows are small for fingers; the coach says "tap again loads it" |
+| Load a different sample on a pad | 4 | pad, SAMPLE SELECT, tap the row, LOAD | on a touchscreen the list opens big over the pads (rows 44 points or taller) and the highlighted sample previews |
 | Trim it | 2 | K1, K2 on the TRIM page | — |
 | Pad volume, pitch | 2 + 2 | B1 page, K1; B2 page, K1 | the pages hide behind B1-B3 tabs |
 | Put an effect on a pad | 7 | SHIFT + KNOB FX, encoder, push, tap the pad, SAMPLE, KNOB FX | PAD FX sounds right but is a performance effect; MENU lists "Choose the Knob FX and its pads" |
 | Record a two-bar beat | 11 | SEQ, K1, SEQ REC, PLAY, pads, STOP | armed and recording look different now |
 | Fix a wrong note | 5 | SAMPLE, PLAY, hold ERASE and the pad for a loop, STOP | undo takes the whole take; the coach names the ERASE hold |
 | Make a second sequence | 7 | pad, SEQ REC, PLAY, pads, STOP | — |
-| Chain them in a song | 9 | MENU > Song (or SHIFT + PAD 12), pad, INSERT, pad, INSERT | SHIFT + PAD 12 is hard to guess; MENU shows it |
+| Chain them in a song | 6 | MENU, Song (one tap), pad, INSERT, pad, INSERT | SHIFT + PAD 12 is hard to guess; MENU shows it beside the entry; with Big Lists the song list covers pads 5-16 (PADS shows them) |
 | Export | 3 | EXPORT, AUDIO, Do It | — |
 | Save | 5 | SHIFT + PAD 16, Save | not needed: it saves itself |
 
 ## Still different, or not judged
 
-- Sample preview while browsing, chopping while recording, Rec Length Seq and SHIFT +
-  UNDO during recording are not built (PARITY rows J15, R11, R2, S64).
-- Pads stay lit under a pop-up.
-- Rows on the display are about 20 points tall in a 1280x800 window, under the 9 mm a
-  finger wants; the arrow keys, encoder, −/+ and a second tap work on every list.
-- The guided resample mutes only the current bank's pads; events on other banks still
-  sound in it.
-- On a portrait window the coach line uses a smaller font; each message is tested to fit
-  1280x800, 800x1280 and 400x860.
+- Chopping while recording and Rec Length Seq are not built (PARITY rows R11, R2, R12).
+  The guide's text is not at hand to settle Rec Length Seq's details (when a take starts
+  if the sequence is stopped, whether it starts the sequence); term-mpc's version (one
+  pass of the current sequence, waiting for the loop's end while playing) is the only
+  spec, and it reaches into the take path.
+- Rows on the display itself stay about 20 points tall, as the device draws them; MENU
+  and, on a touchscreen, the long lists open as large sheets instead (44 points or more,
+  measured on the laid-out rects at 1280x800 and 400x860), and Settings > Big Lists turns
+  the lists back to the display alone.
+- On a portrait window the coach line wraps onto two lines rather than shrinking below
+  11 points; each message is tested at 1280x800, 800x1280 and 400x860.
 - How the lights look on a real touchscreen, and whether the flash rate reads as
   "armed", needs a person in front of the screen.

@@ -101,8 +101,8 @@ format; try a copy first) and becomes the one the next plain launch opens.
 The settings file keeps what belongs to this computer rather than a project:
 the input to sample from (by id, with its label), its channels, REC GAIN,
 Monitor, the threshold, touch calibrations, the takeover modes, MIDI Config,
-the MIDI ports last given with `--midi` and `--midi-out`, the coach line and
-the last project. The input, channels, REC GAIN, calibrations, takeover modes
+the MIDI ports last given with `--midi` and `--midi-out`, the coach line, Big
+Lists and Sample Preview once they are set, and the last project. The input, channels, REC GAIN, calibrations, takeover modes
 and MIDI Config are also written into the project, where term-mpc reads them,
 so a project still carries them. When both have a value, the settings file
 wins; a value only the project has is taken over into the settings file. A
@@ -130,7 +130,8 @@ folder can be deleted; a folder with files in it cannot.
 A plain launch opens the last project; the very first one makes `Basic Kit`,
 which has four sequences to play. The blue line under the pads (the coach
 line) always says the next step, and MENU (top right, or `?`) lists every page
-with the buttons that reach it.
+with the buttons that reach it: one tap on an entry goes there, CLOSE, MENU,
+B1 or Esc closes it.
 
 1. Tap pads to hear them. PLAY plays sequence 1; STOP stops.
 2. Press SEQ. Lit pads hold sequences; tap a dim one (PAD 9) for an empty one.
@@ -165,6 +166,26 @@ Fader menu show rows. They all move the same way:
 | wheel or two-finger scroll over the display | highlight up on scroll up | highlight up on scroll up |
 | tap a row | highlight it; tap it again to use it | highlight it; tap it again to open or choose it |
 | drag on the display | the list follows the finger | the list follows the finger |
+
+### Big lists
+
+On a touchscreen the long lists (SAMPLE SELECT, Project, Settings, MIDI Config,
+FX SELECT, Song) also open big over the pads, rows at least 44 points tall,
+while the display keeps the device's own page. A tap highlights a row; the
+highlighted row carries its button: LOAD or OPEN in SAMPLE SELECT, GO in
+Project, CHOOSE in FX SELECT, INSERT in Song, − and + on a setting. The keys,
+the encoder and −/+ move both lists. Pads under the list do not play, and the
+coach line says so. On a wide window the list covers pads 5-16 and pads 1-4
+still play; on a tall one it covers all sixteen. PADS moves the list off the
+pads until the page is left; a tap on the coach line brings it back. Settings
+> Big Lists turns it on or off; until it is set it follows the screen: on once
+a touch is seen, off with only a mouse.
+
+SAMPLE SELECT plays the highlighted sample, as the device does: a preview of
+up to 30 seconds through its own voice at MAIN VOLUME, never recorded into a
+sequence and never in an export or a resample. Moving the highlight, loading,
+or leaving the page stops it; B3 (PREVIEW) or Settings > Sample Preview turns
+it off.
 
 Using a row is the ENCODER push: on Settings it opens the input list, turns
 TEST on or off, or steps the value round. A finger resting on the display does

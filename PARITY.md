@@ -26,12 +26,12 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 172 | 31 | 37 |
+| done | 174 | 31 | 37 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 0 | 0 | 0 |
-| approximated | 17 | 16 | 13 |
-| missing | 6 | 4 | 0 |
+| approximated | 16 | 16 | 13 |
+| missing | 5 | 4 | 0 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
 
@@ -299,7 +299,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S61 | p.19 | SHIFT+COPY copies the current sequence to tapped sequence pads | **done** | panel `engine::controls`; mpc-core `seqtools::copy_sequence` (main) | test `half_double_erase_copy_and_time_correct_edit_the_sequence` | the copy completes when SHIFT and ERASE are let go |
 | S62 | p.17 | UNDO (SHIFT + −) | **done** | panel; mpc-app `transport`, `seqedit::History` (main) | tests `undo_and_redo_walk_the_snapshots_and_keep_chops`, `play_continue_and_undo_redo_of_a_take` | takes, Recall, sequence edits, erases and copies are undoable |
 | S63 | p.17 | REDO (SHIFT + +) | **done** | as S62 | test `play_continue_and_undo_redo_of_a_take` | — |
-| S64 | p.41 | SHIFT+UNDO removes everything recorded since recording began | **approximated** | as S62 | test `a_second_take_overdubs_and_undo_removes_only_it` | UNDO after a take removes the whole take; no SHIFT+UNDO during recording |
+| S64 | p.41 | SHIFT+UNDO removes everything recorded since recording began | **done** | as S62 | tests `a_second_take_overdubs_and_undo_removes_only_it`, `undo_while_recording_removes_every_pass_since_recording_began_and_keeps_recording` | UNDO (SHIFT + −) while recording removes every pass since recording began, the engine stops playing them and recording goes on; UNDO is itself a SHIFT function here, so there is no separate SHIFT + UNDO press |
 | S65 | p.39-40 | Sequence display: sequence name and tempo, time signature, metronome state, count-in 1234 icon red when on, grey when off | **done** | panel Sequence screen, `engine::paint` (main) | tests `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing`, `the_sequence_display_shows_tempo_time_signature_metronome_and_count_in` | drawn from the project and the engine (name, tempo, time signature, metronome, count-in, playhead) |
 | S66 | p.41 | SEQ RECORD flashes while armed | **done** | panel `engine::view`; mpc-app `transport` (main) | tests `the_banner_tells_armed_count_in_and_recording_apart`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | SEQ RECORD flashes while armed and during the count-in, and is steady while recording; SAMPLE RECORD flashes while a take waits for the threshold and is steady while it records |
 | S67 | p.41 | SAMPLE while armed returns to Sample Mode and keeps recording armed | **done** | — | none | SAMPLE goes to Sample Mode and leaves recording armed |
@@ -377,12 +377,12 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | J7 | p.63 | New Project behind B3 confirm / B1 cancel (an encoder push does not confirm) | **approximated** | panel `engine::project`; mpc-app `session` (main) | test `project_menu_saves_as_starts_new_and_loads_another` | B3 confirms, a push does not, B1 cancels; the new project is an empty folder beside the open one, so it needs `--project` |
 | J8 | p.62 | Projects saved as folders beside their samples | **done** | mpc-app `session`, mpc-core `project` (main) | tests `a_new_folder_is_written_on_save_and_reopens_the_same`, `save_is_atomic_and_leaves_no_temp_file` | — |
 | J9 | — | (term-mpc) older project files are imported as the current project | **done** | mpc-core `project::migrate` (main) | test `every_fixture_reads_as_term_mpc_reads_it` (`fixtures/projects/v1-state`, `v2-state`) | no guide page; old term-mpc files are migrated on open |
-| J10 | p.36 | SAMPLE SELECT opens the browser with folders | **done** | panel `engine::browser`, `engine::sample_files` (main) | tests `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes`, `sample_select_puts_a_project_sample_on_the_pad` | the project's `samples/` as a tree, folders first, then the kit's samples in that folder and files not yet loaded; SHIFT+B3 opens a file menu (new folder, rename, move, delete to `samples/.trash`, restore; tests `move_and_rename_keep_the_pad_on_the_same_audio_after_reopening`, `delete_moves_to_the_trash_clears_the_pads_and_restore_and_undo_bring_it_back`); no preview (J15) |
+| J10 | p.36 | SAMPLE SELECT opens the browser with folders | **done** | panel `engine::browser`, `engine::sample_files` (main) | tests `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes`, `sample_select_puts_a_project_sample_on_the_pad` | the project's `samples/` as a tree, folders first, then the kit's samples in that folder and files not yet loaded; SHIFT+B3 opens a file menu (new folder, rename, move, delete to `samples/.trash`, restore; tests `move_and_rename_keep_the_pad_on_the_same_audio_after_reopening`, `delete_moves_to_the_trash_clears_the_pads_and_restore_and_undo_bring_it_back`); preview (J15) |
 | J11 | p.36 | ENCODER browses; push opens a folder / loads a file | **done** | panel `engine::browser` (main) | test `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes` | a push opens a folder or loads the file onto the selected pad; files outside `samples/` (the bundled kit) are listed at the top |
 | J12 | p.36 | -/+ browse the list | **done** | panel `engine::browser` (main) | tests `minus_and_plus_browse_the_sample_list`, `sample_select_moves_down_on_down_and_up_on_up` | − moves down the list, + up |
 | J13 | p.36 | B1 Back | **done** | panel `engine::browser` (main) | tests `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes`, `sample_select_puts_a_project_sample_on_the_pad` | B1 goes up a folder, and closes at `samples/` |
 | J14 | p.36 | B2 switches between internal storage and the card | **missing** | — | none | SAMPLE SELECT lists one project's samples; there is no storage switch |
-| J15 | p.36 | B3 auto-preview on/off | **missing** | — | none | SAMPLE SELECT has no preview: the engine has no voice for a sample that is not on a pad |
+| J15 | p.36 | B3 auto-preview on/off | **done** | panel `engine::preview`, `engine::browser`; mpc-audio `preview` (main) | tests `a_highlighted_sample_is_heard_and_stops_when_the_highlight_moves_or_the_page_closes`, `b3_and_settings_turn_preview_off_and_main_volume_scales_it`, `a_preview_while_recording_is_not_in_the_sequence_or_the_export`, `previews_start_replace_stop_and_run_out_without_allocating` | the highlighted sample plays through a preview voice beside the player (first 30 s, at MAIN VOLUME), decoded off the audio thread; B3 PREVIEW and Settings > Sample Preview turn it off and on, kept in the settings file; never recorded, exported or resampled |
 | J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **done** | panel SHIFT+SAMPLE SELECT, `engine::name`; mpc-core `sample_file::save_sample` (main) | tests `resample_and_save`, `wav_bytes_match_and_save_never_replaces` | name entry with the sample's name filled in; B3 Do It writes `samples/<name>.wav`, never replacing a file; B1 Cancel |
 | J17 | p.60 | SHIFT+PAD 8 MIDI Config shows takeover settings | **done** | panel `engine::midi_config`; mpc-core `midi_sync` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | every MIDI row and the three takeover rows; the resets are missing (J19, J20); the CV rows need hardware (M10) |
 | J18 | p.61 | Takeover modes Pickup / Scaled / Instant with the guide's defaults | **done** | panel `engine::midi_config`, `takeover` (main) | test `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | Scaled for Parameter and Knob FX takeover, Pickup for the fader |
@@ -579,7 +579,7 @@ Sections run in order; each line names the rows it closes.
 7. Built: Fader menu, targets and on/off. (P61-P63 FP9 F22)
 8. Built: Name entry as the guide describes it. (J21)
 9. Partly built: Project menu: Load demos, kits (samples only), user; Save with a name; New; auto-save and reopen at the last state; startup demo. (J1-J7 J22 J27 FP16) Built: load a user project, Save with a name, New, auto-save. Not built: Load demos, kits (samples only), reopening at the last state, startup demo.
-10. Partly built: Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26) Built: the project's samples in folders, with a file menu and a trash. Not built: internal and card trees, auto-preview.
+10. Partly built: Sample browser with internal and card trees and auto-preview. (J10-J15 J23 J24 F26) Built: the project's samples in folders, with a file menu and a trash; auto-preview with B3. Not built: internal and card trees.
 11. Built: Import formats beyond WAV. (J25)
 12. Built: Song list browsing and export cancel. (G5 G6 G13)
 13. Partly built: Reset Factory Settings and Reset Factory Data. (J19 J20) Built: Reset Factory Settings. Not built: Reset Factory Data, which would delete the person's projects.
