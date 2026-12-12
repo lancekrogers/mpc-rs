@@ -316,6 +316,7 @@ impl Deck {
     }
 
     /// The engine's copy brought in line after an undo or redo.
+    /// (The Knob FX routing follows in `knob_fx_routing`.)
     fn sync(&self, old: &Project, s: &Session, kit: &Kit, rec_offset: u32) -> Vec<Command> {
         let new = &s.project;
         let mut out = Vec::new();
@@ -445,6 +446,7 @@ impl Deck {
                         s.project = r.project;
                         s.dirty = true;
                         out = self.sync(&old, s, kit, rec_offset);
+                        out.extend(knob_fx_routing(&old, s));
                         s.message = format!(
                             "{} {}/{}: {}",
                             if c == Control::Undo { "Undo" } else { "Redo" },
@@ -606,3 +608,22 @@ pub fn metronome_name(m: Metronome) -> &'static str {
 #[cfg(test)]
 #[path = "transport_tests.rs"]
 mod tests;
+
+/// Pads whose Knob FX routing an undo or redo changed, sent to the engine and the session.
+fn knob_fx_routing(old: &Project, s: &mut Session) -> Vec<Command> {
+    use mpc_core::fx::FxCommand;
+    use mpc_core::fx::settings::FxSettings;
+    let (was, now) = (
+        FxSettings::of_project(old),
+        FxSettings::of_project(&s.project),
+    );
+    let mut out = Vec::new();
+    for (pad, (&a, &b)) in was.knob_fx.pads.iter().zip(&now.knob_fx.pads).enumerate() {
+        if a != b {
+            let cmd = FxCommand::KnobFxPad { pad, on: Some(b) };
+            s.fx.apply(&cmd);
+            out.push(Command::Fx(cmd));
+        }
+    }
+    out
+}

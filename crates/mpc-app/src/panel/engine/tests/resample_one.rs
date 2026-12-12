@@ -7,6 +7,14 @@ use mpc_core::fx::FxCommand;
 use super::{Rig, scratch};
 use crate::panel::engine::screen::ScreenId;
 
+/// The Pad FX index of `name`, as `ui.fx.latched` keys it.
+fn pad_fx(name: &str) -> usize {
+    mpc_core::fx::pad_specs::pad_fx_specs()
+        .iter()
+        .position(|s| s.name == name)
+        .unwrap()
+}
+
 fn setup(name: &str, knob_fx: bool) -> Rig {
     let mut r = Rig::project(&scratch(name), true);
     mpc_core::sample_edit::erase_sample(&mut r.m.session.project, 15);
@@ -33,8 +41,9 @@ fn empty_pad(r: &Rig) -> usize {
 }
 
 /// What pad 0 sounds like played alone, as the live engine plays it.
-fn live(name: &str, knob_fx: bool, frames: usize) -> Vec<f32> {
+fn live(name: &str, knob_fx: bool, latched: Option<usize>, frames: usize) -> Vec<f32> {
     let mut r = setup(name, knob_fx);
+    latch(&mut r, latched);
     r.hit(0, 127);
     let out = r.run(frames as f64 / super::RATE as f64 + 0.05);
     out[..frames * 2].to_vec()
@@ -46,7 +55,24 @@ fn resampled(r: &Rig, pad: usize) -> (Vec<f32>, Vec<f32>) {
 }
 
 fn matches_live(name: &str, knob_fx: bool) -> usize {
+    matches_live_with(name, knob_fx, None)
+}
+
+/// With `latched`, that Pad FX is latched at full amount, live and in the panel.
+fn latch(r: &mut Rig, latched: Option<usize>) {
+    if let Some(i) = latched {
+        r.m.ui.fx.latched.insert(i, 1.0);
+        r.m.send([Command::Fx(FxCommand::PadFxLatchPad {
+            pad: i,
+            pressure: 1.0,
+        })]);
+        r.run(mpc_core::bounce::SETTLE_FRAMES as f64 / super::RATE as f64);
+    }
+}
+
+fn matches_live_with(name: &str, knob_fx: bool, latched: Option<usize>) -> usize {
     let mut r = setup(name, knob_fx);
+    latch(&mut r, latched);
     let dest = empty_pad(&r);
     r.shift_pad(10);
     assert_eq!(r.m.screen, ScreenId::Resample);
@@ -62,7 +88,7 @@ fn matches_live(name: &str, knob_fx: bool) -> usize {
         r.status()
     );
     let (l, rr) = resampled(&r, dest);
-    let want = live(&format!("{name}-live"), knob_fx, l.len());
+    let want = live(&format!("{name}-live"), knob_fx, latched, l.len());
     let worst = (0..l.len())
         .map(|i| {
             (l[i] - want[2 * i])
@@ -101,6 +127,31 @@ fn one_pad_resampled_through_the_knob_fx_matches_it_played_alone_with_the_tail()
 }
 
 #[test]
+fn one_pad_resampled_with_a_latched_pad_fx_matches_it_played_alone() {
+    let dry = setup("resample-one-lp-dry", false);
+    let dry_len = {
+        let mut r = dry;
+        r.shift_pad(10);
+        r.tap("b2");
+        r.hit(0, 100);
+        r.hit(15, 100);
+        resampled(&r, 15)
+    };
+    matches_live_with("resample-one-lp", false, Some(pad_fx("LP Filter")));
+    let mut r = setup("resample-one-lp-check", false);
+    latch(&mut r, Some(pad_fx("LP Filter")));
+    r.shift_pad(10);
+    r.tap("b2");
+    r.hit(0, 100);
+    r.hit(15, 100);
+    assert_ne!(
+        resampled(&r, 15),
+        dry_len,
+        "the latched LP Filter is in the take"
+    );
+}
+
+#[test]
 fn replacing_the_original_takes_it_off_the_knob_fx_and_undo_puts_it_back() {
     let mut r = setup("resample-one-replace", true);
     let before = r.m.session.project.pads[0].clone();
@@ -123,6 +174,35 @@ fn replacing_the_original_takes_it_off_the_knob_fx_and_undo_puts_it_back() {
     r.shift_tap("minus");
     assert_eq!(r.status(), "Undo 1/1: resample pad A01 onto pad A01");
     assert_eq!(r.m.session.project.pads[0], before);
+    assert!(
+        r.m.session.fx.knob_fx.pads[0],
+        "and it feeds the Knob FX again"
+    );
+    r.shift_tap("plus");
+    assert!(!r.m.session.fx.knob_fx.pads[0], "redo takes it off again");
+}
+
+#[test]
+fn a_pad_with_a_sample_is_resampled_over_only_on_a_second_tap() {
+    let mut r = setup("resample-one-over", false);
+    r.shift_pad(10);
+    r.tap("b2");
+    r.hit(0, 100);
+    let kept = r.m.session.project.pads[3].clone();
+    r.hit(3, 100);
+    assert!(
+        r.status().contains("tap it again to replace it"),
+        "{}",
+        r.status()
+    );
+    assert_eq!(r.m.session.project.pads[3], kept);
+    assert_eq!(r.m.screen, ScreenId::Resample);
+    r.hit(3, 100);
+    assert!(
+        r.status().starts_with("RESAMPLE PAD A01 -> A04"),
+        "{}",
+        r.status()
+    );
 }
 
 #[test]

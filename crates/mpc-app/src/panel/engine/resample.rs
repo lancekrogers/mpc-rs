@@ -25,6 +25,8 @@ pub enum Step {
 #[derive(Debug, Default)]
 pub struct ResampleUi {
     pub step: Step,
+    /// An occupied pad tapped once on the Dest step; a second tap resamples over it.
+    pub over: Option<usize>,
 }
 
 pub fn coach(m: &EngineModel) -> String {
@@ -70,6 +72,7 @@ fn resample_pad(m: &mut EngineModel, src: usize, dest: usize) {
     let replaced = m.kit.pads[dest].sample.is_some();
     let knob = &m.session.fx.knob_fx;
     let effect = (knob.on && !knob.bypass && knob.pads[src]).then(|| knob.kind.clone());
+    m.session.fx.store_in(&mut m.session.project);
     m.undo_point(format!("resample pad {from} onto pad {to}"));
     let fx = live_fx(m);
     let result = crate::capture::resample_pad(&mut m.session, &mut m.kit, src, dest, &fx);
@@ -86,6 +89,7 @@ fn resample_pad(m: &mut EngineModel, src: usize, dest: usize) {
                     pad: dest,
                     on: Some(false),
                 })]);
+                m.session.fx.store_in(&mut m.session.project);
                 note.push_str(&format!("; {to} no longer feeds the Knob FX"));
             }
             note.push_str(if src == dest {
@@ -173,14 +177,29 @@ impl Screen for ResampleScreen {
                     m.pad_label(pad)
                 ));
             }
+            Step::Dest(src)
+                if pad != src
+                    && m.kit.pads[pad].sample.is_some()
+                    && m.ui.resample.over != Some(pad) =>
+            {
+                m.ui.resample.over = Some(pad);
+                m.say(format!(
+                    "pad {} has a sample: tap it again to replace it, or tap an empty (green) pad",
+                    m.pad_label(pad)
+                ));
+            }
             Step::Source => {
+                m.ui.resample.over = None;
                 m.ui.resample.step = Step::Dest(pad);
                 m.say(format!(
                     "pad {}: tap an empty pad to put it on, or B3 to replace it",
                     m.pad_label(pad)
                 ));
             }
-            Step::Dest(src) => resample_pad(m, src, pad),
+            Step::Dest(src) => {
+                m.ui.resample.over = None;
+                resample_pad(m, src, pad)
+            }
         }
         PadUse::Used
     }

@@ -21,6 +21,10 @@ use crate::wav::read_wav;
 /// The longest a one-pad resample runs; a looping pad would never fall silent.
 pub const TAIL_CAP_SECONDS: f64 = 30.0;
 /// Silence this long, with no voice left sounding, ends the render.
+/// Silence rendered before the hit when effects are given, so they are heard at their
+/// settled amount, as a long-latched effect is live.
+pub const SETTLE_FRAMES: usize = 4096;
+
 pub const QUIET_SECONDS: f64 = 0.5;
 const RATE: u32 = 44_100;
 
@@ -43,6 +47,10 @@ pub fn render_pad(
         for c in fx {
             f.apply(*c);
         }
+    }
+    if !fx.is_empty() {
+        let (mut l, mut r) = (vec![0.0; SETTLE_FRAMES], vec![0.0; SETTLE_FRAMES]);
+        player.render(&mut l, &mut r);
     }
     player.hit(pad, 127);
     let cap = (TAIL_CAP_SECONDS * rate as f64) as usize;
