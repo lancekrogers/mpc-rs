@@ -16,7 +16,7 @@ use crate::panel::engine::record::Monitor;
 use crate::panel::engine::screen::ScreenId;
 use crate::startup::{self, FIRST_PROJECT, Launch, Open};
 
-const LISTING: [(&str, &str); 2] = [("usb:1", "USB A"), ("usb:2", "USB B")];
+pub(super) const LISTING: [(&str, &str); 2] = [("usb:1", "USB A"), ("usb:2", "USB B")];
 
 fn host(listing: &[(&str, &str)]) -> (Sampling, FakeControl) {
     let (host, ctl) = FakeInputs::new(&[], Some(listing[0].0), 48_000, 1);
@@ -29,7 +29,7 @@ fn launch(root: &Path, open: &Open, read_only: bool) -> Launch {
 }
 
 /// A launch as `main` makes it: the input restored, then the model over the null backend.
-fn start(
+pub(super) fn start(
     root: &Path,
     open: &Open,
     read_only: bool,

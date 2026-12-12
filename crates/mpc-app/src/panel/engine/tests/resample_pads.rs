@@ -50,6 +50,11 @@ fn by_hand(r: &mut Rig) {
 }
 
 fn by_menu(r: &mut Rig, replace: bool) {
+    by_menu_with(r, replace, fx_index() as i32 + 1);
+}
+
+/// `fx` is the encoder turn on step 2: 0 is no effect.
+fn by_menu_with(r: &mut Rig, replace: bool, fx: i32) {
     r.tap("help");
     let i = ENTRIES
         .iter()
@@ -60,7 +65,7 @@ fn by_menu(r: &mut Rig, replace: bool) {
     r.hit(0, 100);
     r.hit(1, 100);
     r.tap("b3");
-    r.turn("encoder", fx_index() as i32 + 1);
+    r.turn("encoder", fx);
     r.tap("b3");
     if replace {
         r.tap("b2");
@@ -94,6 +99,9 @@ fn the_guided_resample_does_exactly_what_the_buttons_do() {
     assert!(!g.fx.knob_fx.on, "the effect is disengaged again");
     assert_eq!(g.fx.knob_fx.kind, FX);
 
+    let mut dry = beat("rs-dry");
+    by_menu_with(&mut dry, false, 0);
+    assert_ne!(take(&dry), take(&guided), "the Knob FX is in the take");
     let mut plain = beat("rs-plain");
     plain.shift_pad(10);
     plain.hit(12, 100);

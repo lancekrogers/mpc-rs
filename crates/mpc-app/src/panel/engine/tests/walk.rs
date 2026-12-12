@@ -74,6 +74,10 @@ impl Walk {
         self
     }
 
+    pub fn presses_add(&mut self, n: usize) {
+        self.presses += n;
+    }
+
     pub fn hold(&mut self, id: &'static str, pads: &[usize]) -> &mut Self {
         self.presses += 1 + pads.len();
         self.r.press(id);
@@ -130,9 +134,18 @@ impl Walk {
         self.total += self.presses;
         self.presses = 0;
         if let Some(d) = &self.dir {
-            let mut panel = crate::panel::Panel::new(Frozen(self.r.view()));
-            let (canvas, _) = crate::panel::render::render(&mut panel, [1280.0, 800.0], 1.0, &[]);
-            canvas.write_png(&d.join(format!("{:02}-{slug}.png", self.n)));
+            let mut v = self.r.view();
+            v.blink = true;
+            let sizes: &[([f32; 2], &str)] = if self.flow == "first-time" {
+                &[([1280.0, 800.0], ""), ([480.0, 1000.0], "-portrait")]
+            } else {
+                &[([1280.0, 800.0], "")]
+            };
+            for (size, tag) in sizes {
+                let mut panel = crate::panel::Panel::new(Frozen(v.clone()));
+                let (canvas, _) = crate::panel::render::render(&mut panel, *size, 1.0, &[]);
+                canvas.write_png(&d.join(format!("{:02}-{slug}{tag}.png", self.n)));
+            }
         }
         self
     }

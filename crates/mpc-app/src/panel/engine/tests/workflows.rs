@@ -19,10 +19,20 @@ fn beat(w: &mut Walk, pads: &[usize]) {
 
 #[test]
 fn quickstart() {
-    let (r, ctl) = studio("wf-quick");
+    let root = super::scratch("wf-quick");
+    let open = crate::startup::Open::Default;
+    let (r, ctl) = super::persist::start(&root, &open, false, &super::persist::LISTING);
     let mut w = Walk::new("quickstart", r);
-    w.step("launch").at(ScreenId::Sample);
+    w.step("first-launch").at(ScreenId::Sample);
+    assert!(
+        !w.r.m.session.project.sequences[0].events.is_empty(),
+        "demo sequences"
+    );
     w.hit(0).hit(1).step("play-pads");
+    w.tap("play");
+    assert!(super::peak(&w.r.run(0.5)) > 0.01, "PLAY plays SEQ 1");
+    w.step("play-in-sample-mode");
+    w.tap("stop").run(0.05);
     w.tap("sampleselect")
         .step("sample-select")
         .at(ScreenId::Browser);
@@ -30,18 +40,42 @@ fn quickstart() {
     w.tap("encoder").step("load-onto-pad");
     w.tap("b1").step("back-to-sample");
     w.tap("seq").step("sequence-mode").at(ScreenId::Seq);
-    w.tap("play").run(0.4).step("play-sequence");
-    w.hit(1).run(0.1).step("queue-next");
+    w.tap("play");
+    assert!(super::peak(&w.r.run(0.4)) > 0.01, "SEQ 1 plays");
+    w.step("play-sequence");
+    w.hit(1).run(0.05).step("queue-seq-2");
+    assert_eq!(w.r.m.t().queued, Some(1));
+    let a = w.r.view().pads[1].flash;
+    w.run(0.3);
+    let t = w.r.m.t();
+    assert_ne!(
+        a,
+        w.r.view().pads[1].flash,
+        "the queued pad blinks: now {} seq {} queued {:?}",
+        w.r.m.now,
+        t.sequence,
+        t.queued
+    );
+    w.run(4.0).step("seq-2-playing");
+    assert_eq!(w.r.m.t().sequence, 1);
     w.tap("stop").run(0.05).step("stop");
-    w.shift_pad(3).step("count-in-on");
+    w.hit(8).step("empty-seq-9");
+    w.r.press("b1");
+    w.turn("encoder", 4).step("bpm-window");
+    w.r.release("b1");
+    w.tap("b3").step("rec-quantize");
+    w.turn("k1", -1).step("length");
     w.tap("seqrecord").run(0.02).step("rec-armed");
     assert_eq!(state(&w), TransportState::Armed);
     assert_eq!(w.r.view().light("seqrecord"), Light::Blink);
-    w.tap("play").run(0.3).step("count-in");
+    w.tap("play").run(0.1).step("play-records");
     w.run(2.0);
     beat(&mut w, &[0, 2, 1]);
     w.step("recording");
+    w.tap("seqrecord").run(0.05).step("rec-off-still-playing");
+    assert!(w.r.m.t().playing && !w.r.m.t().recording);
     w.tap("stop").run(0.05).step("take-kept");
+    assert!(!w.r.m.session.project.sequences[8].events.is_empty());
     w.shift_pad(15).step("project-page").at(ScreenId::Project);
     w.turn("encoder", 2).tap("encoder").step("new-project-asks");
     w.tap("b3").run(0.2).step("new-project");
@@ -259,14 +293,38 @@ fn first_time_user_tasks() {
     w.turn("k1", 6).turn("k2", -6).step("trim");
     w.tap("b1").turn("k1", -4).step("pad-volume");
     w.tap("b2").turn("k1", 2).step("pad-pitch");
-    w.tap("padfx").step("pad-fx").at(ScreenId::PadFx);
-    w.r.press("sample");
-    w.r.release("sample");
+    w.shift_tap("knobfx")
+        .step("fx-select")
+        .at(ScreenId::FxSelect);
+    w.turn("encoder", vintage()).tap("encoder").hit(3);
+    w.step("effect-on-pad-4");
+    w.tap("sample").tap("knobfx").step("effect-engaged");
+    assert!(w.r.m.session.fx.knob_fx.on && w.r.m.session.fx.knob_fx.pads[3]);
+    w.tap("knobfx");
     w.tap("seq").turn("k1", 1).step("two-bars");
     w.tap("seqrecord").tap("play").run(2.1);
-    beat(&mut w, &[0, 2, 0, 2, 1]);
+    beat(&mut w, &[0, 2, 0, 5, 1]);
     w.run(3.0).tap("stop").run(0.05).step("two-bar-beat");
-    w.shift_tap("minus").step("fix-wrong-note");
+    let wrong = |w: &Walk| {
+        let ev = &w.r.m.session.project.sequences[0].events;
+        ev.iter().filter(|e| e.pad == 5).count()
+    };
+    assert_eq!(wrong(&w), 1, "one wrong note on pad 6");
+    w.tap("sample").tap("play").run(0.05);
+    w.presses_add(2);
+    w.r.press("erase");
+    let c = w.r.pad_down(5, 100);
+    w.run(4.1);
+    w.r.pad_up(5, c);
+    w.r.release("erase");
+    w.tap("stop").run(0.05).step("fix-wrong-note");
+    assert_eq!(
+        wrong(&w),
+        0,
+        "ERASE + the pad held through the loop removes it"
+    );
+    assert!(w.r.m.session.project.sequences[0].events.len() >= 4);
+    w.tap("seq");
     w.hit(1).step("second-sequence");
     w.tap("seqrecord").tap("play").run(2.1);
     beat(&mut w, &[1, 1]);
@@ -279,7 +337,7 @@ fn first_time_user_tasks() {
     w.tap("b3");
     w.r.finish_export();
     w.step("exported");
-    w.tap("back");
+    w.tap("sample");
     w.shift_pad(15).row(0).step("saved");
     let _ = ctl;
     w.finish();
