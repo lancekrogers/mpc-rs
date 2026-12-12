@@ -276,6 +276,23 @@ fn every_message_fits_the_smallest_window_and_the_hardware_layout() {
         "recording a take",
         "Recording 0:12 to A13 - tap it, STOP or SAMPLE REC to end".into(),
     ));
+    for word in [
+        "LOAD", "OPEN", "SELECT", "GO", "CHOOSE", "INSERT", "- or +", "B3",
+    ] {
+        all.push((
+            "a big list",
+            format!("Pads under the list don't play. Tap a row, then {word}; PADS hides it"),
+        ));
+    }
+    let mut r = demo();
+    r.m.ui.big.setting = Some(true);
+    r.tap("sampleselect");
+    let said = says(&r);
+    assert!(all.iter().any(|(_, t)| *t == said), "{said}");
+    all.push((
+        "a hidden big list",
+        "Pads play - tap here to show the big list again".into(),
+    ));
     let mut misfits = Vec::new();
     let mut out = ctx.run_ui(RawInput::default(), |_| {
         let painter = ctx.layer_painter(LayerId::background());

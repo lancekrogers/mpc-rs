@@ -154,7 +154,8 @@ Everything saves on its own a couple of seconds after a change.
 ## Lists on the display
 
 Settings, MIDI Config, Project, Song, FX SELECT, SAMPLE SELECT, MENU and the
-Fader menu show rows. They all move the same way:
+Fader menu show rows. They all move the same way (except that one tap on a
+MENU entry goes there):
 
 | Input | On a list of settings (Settings, MIDI Config) | On a list to pick from |
 | --- | --- | --- |
