@@ -132,6 +132,9 @@ fn text(m: &EngineModel) -> String {
 }
 
 fn screen_text(m: &EngineModel, seq: usize) -> String {
+    if let Some(big) = super::big::coach(m) {
+        return big;
+    }
     let t = m.t();
     let pad = |p: usize| m.pad_label(p);
     match m.screen {
@@ -168,7 +171,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
             pad(m.sel)
         ),
         ScreenId::Resample => format!("Tap the pad to put SEQ {seq} on; B1 cancels"),
-        ScreenId::Menu => "Tap a row twice, or turn and push, to go there".into(),
+        ScreenId::Menu => "Tap an entry to go there; CLOSE, MENU or Esc closes".into(),
         ScreenId::ResamplePads => super::resample_pads::coach(m).into(),
         ScreenId::Name => "Turn for a letter, push for the next; B3 Do It, B1 Cancel".into(),
         s if s.is_menu() => format!("{}: SAMPLE or Esc leaves; MENU lists all", name(s)),
@@ -176,9 +179,12 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
     }
 }
 
-/// The coach line tapped: undoes the erase it names; otherwise does nothing.
+/// The coach line tapped: undoes the erase it names, or brings the big list back over the
+/// pads; otherwise does nothing.
 pub fn tap(m: &mut EngineModel) {
-    if m.ui.erased.is_some() {
+    if super::big::offered(m) && m.ui.big.hidden {
+        super::big::pads(m, false);
+    } else if m.ui.erased.is_some() {
         m.transport(crate::transport::Control::Undo);
         m.say("erase undone");
     }

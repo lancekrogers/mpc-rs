@@ -121,6 +121,8 @@ pub struct UiState {
     /// The pad whose sample ERASE just removed, offered for undo until the next edit.
     pub erased: Option<usize>,
     pub menu: super::menu::MenuUi,
+    pub big: super::big::BigUi,
+    pub preview: super::preview::PreviewUi,
     pub resample_pads: super::resample_pads::ResamplePadsUi,
     /// The coach line is turned off in Settings.
     pub coach_off: bool,

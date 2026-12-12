@@ -1,7 +1,8 @@
 //! SAMPLE SELECT: the samples the kit holds and the project's `samples/` as a tree, folders
 //! first. The ENCODER (or −/+) browses, a push opens a folder or loads a sample onto the
-//! selected pad, B1 goes back up a folder and closes at the top. SHIFT+B3 opens the file
-//! menu: new folder, rename, move, delete (into `samples/.trash`) and restore.
+//! selected pad, B1 goes back up a folder and closes at the top. B3 turns the preview of the
+//! highlighted sample off and on. SHIFT+B3 opens the file menu: new folder, rename, move,
+//! delete (into `samples/.trash`) and restore.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -160,6 +161,26 @@ pub(super) fn highlight(m: &EngineModel) -> usize {
         Some(Menu::Actions(at)) | Some(Menu::MoveTo { at, .. }) => *at,
         Some(Menu::Delete { .. }) => 3,
         None => m.ui.menus.at,
+    }
+}
+
+/// The highlighted sample to preview, by a name that stays the same while it is highlighted.
+pub(super) fn preview_source(m: &EngineModel) -> Option<(String, super::preview::Source)> {
+    use super::preview::Source;
+    if m.ui.browser.menu.is_some() {
+        return None;
+    }
+    match entries(m).get(m.ui.menus.at)? {
+        Entry::Folder(_) => None,
+        Entry::Loaded(i) => {
+            let key =
+                rel_of(m, &Entry::Loaded(*i)).unwrap_or_else(|| m.kit.sample_names[*i].clone());
+            Some((key, Source::Kit(m.kit.samples.get(*i)?.clone())))
+        }
+        Entry::File(rel) => {
+            let path = m.session.dir.as_ref()?.join(rel);
+            Some((rel.clone(), Source::File(path)))
+        }
     }
 }
 
@@ -460,6 +481,7 @@ impl Screen for BrowserScreen {
             (None, 0, _) if m.ui.browser.folder != ROOT => "UP",
             (None, 0, _) => "BACK",
             (None, 2, true) => "FILE",
+            (None, 2, false) => return Some(Button::new("PREVIEW", super::preview::on(m))),
             _ => return None,
         };
         Some(Button::new(label, false))
@@ -477,6 +499,7 @@ impl Screen for BrowserScreen {
             }
             (None, 0) => up(m),
             (None, 2) if shift => m.ui.browser.menu = Some(Menu::Actions(0)),
+            (None, 2) => super::preview::step(m, 0, true),
             _ => {}
         }
     }
@@ -510,6 +533,7 @@ impl Screen for BrowserScreen {
             None => {
                 if let Some(e) = entries(m).get(m.ui.menus.at).cloned() {
                     load(m, &e);
+                    super::preview::hush(m);
                 }
             }
         }

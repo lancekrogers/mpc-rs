@@ -2,6 +2,7 @@
 //! reach the audio thread only through commands; the view reads the project and the engine's
 //! published status.
 
+mod big;
 mod browser;
 mod chop;
 mod coach;
@@ -19,6 +20,7 @@ mod pads;
 mod paint;
 mod paint_lists;
 mod params;
+mod preview;
 mod project;
 mod record;
 mod resample_pads;
@@ -328,6 +330,7 @@ impl EngineModel {
         if self.screen == id {
             return;
         }
+        self.ui.big.hidden = false;
         screen::get(self.screen).leave(self);
         self.ui.erase_auto = None;
         self.ui.erase_events = None;
@@ -384,6 +387,7 @@ impl EngineModel {
     /// Puts another project in place of the open one: what changed is saved first, the
     /// transport stops and the engine is brought in step over the next ticks.
     fn replace_session(&mut self, session: Session, kit: Kit) {
+        preview::stop(self);
         self.closing();
         self.send([Command::Stop, Command::StopAll]);
         let mut session = session;
@@ -564,6 +568,11 @@ impl PanelModel for EngineModel {
         self.flush();
         takeover::follow(self);
         record::follow_listening(self);
+        preview::follow(self);
+    }
+
+    fn touch_seen(&mut self) {
+        self.ui.big.touch = true;
     }
 
     fn tick(&mut self, now: f64) -> bool {
@@ -583,6 +592,7 @@ impl PanelModel for EngineModel {
         }
         midi_in::tick(self);
         takeover::follow(self);
+        preview::follow(self);
         let t = self.t();
         let flashing = self.flash.iter().any(|&f| now - f < FLASH);
         flashing

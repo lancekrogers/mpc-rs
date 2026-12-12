@@ -187,7 +187,7 @@ fn input_id(n: &Nav) -> Option<String> {
         .map(|d| d.id)
 }
 
-const SETTINGS_ROWS: usize = 13;
+const SETTINGS_ROWS: usize = 15;
 
 #[test]
 fn settings_down_and_the_wheel_reach_every_row_and_leave_the_input_alone() {
@@ -259,7 +259,7 @@ fn settings_left_and_right_change_only_the_highlighted_row() {
 fn tapping_a_settings_row_highlights_it_and_a_second_tap_uses_it() {
     for size in [LANDSCAPE, PORTRAIT] {
         let (mut n, ctl) = settings_nav(size);
-        for _ in 0..SETTINGS_ROWS {
+        for _ in 0..11 {
             n.key(Key::ArrowDown);
         }
         let top = n.rows().top;

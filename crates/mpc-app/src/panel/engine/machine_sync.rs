@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::EngineModel;
 use super::record::Monitor;
-use crate::machine::{COACH, LAST_PROJECT, MONITOR, THRESHOLD};
+use crate::machine::{BIG_LISTS, COACH, LAST_PROJECT, MONITOR, PREVIEW, THRESHOLD};
 
 /// Seconds between looks for changed settings.
 pub const EVERY: f64 = 0.5;
@@ -17,7 +17,8 @@ fn monitor_key(m: Monitor) -> &'static str {
     }
 }
 
-/// The settings kept outside the project come back: monitor, threshold, the coach line.
+/// The settings kept outside the project come back: monitor, threshold, the coach line, big
+/// lists and sample preview.
 pub fn restore(m: &mut EngineModel) {
     let mon = match m.machine.str(MONITOR) {
         Some("auto") => Some(Monitor::Auto),
@@ -34,6 +35,8 @@ pub fn restore(m: &mut EngineModel) {
     if let Some(on) = m.machine.get(COACH).and_then(Value::as_bool) {
         m.ui.coach_off = !on;
     }
+    m.ui.big.setting = m.machine.get(BIG_LISTS).and_then(Value::as_bool);
+    m.ui.preview.setting = m.machine.get(PREVIEW).and_then(Value::as_bool);
 }
 
 /// Takes the settings as they are now and writes the file when one changed.
@@ -47,6 +50,9 @@ pub fn sync(m: &mut EngineModel) {
     m.machine
         .set(THRESHOLD, Some(m.ui.record.threshold_db.into()));
     m.machine.set(COACH, Some((!m.ui.coach_off).into()));
+    m.machine.set(BIG_LISTS, m.ui.big.setting.map(Value::from));
+    m.machine
+        .set(PREVIEW, m.ui.preview.setting.map(Value::from));
     if m.machine.tracks_project
         && let Some(dir) = &m.session.dir
     {

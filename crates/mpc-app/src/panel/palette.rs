@@ -20,6 +20,8 @@ pub const LCD_BEZEL: Color32 = rgb(60, 62, 68);
 
 pub const PAD: Color32 = rgb(74, 74, 80);
 pub const PAD_EDGE: Color32 = rgb(96, 96, 104);
+/// Laid over every pad while a pop-up asks a question.
+pub const PAD_DIM: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 170);
 pub const PAD_PRESSED: Color32 = rgb(104, 104, 112);
 pub const PAD_NAME: Color32 = rgb(238, 238, 240);
 pub const PAD_NAME_UNDER_SHIFT: Color32 = rgb(150, 150, 156);
@@ -29,6 +31,10 @@ pub const SELECTED: Color32 = rgb(255, 214, 60);
 pub const BADGE: Color32 = rgb(255, 170, 30);
 pub const COACH: Color32 = rgb(150, 230, 255);
 pub const COACH_BG: Color32 = rgb(14, 34, 44);
+/// MENU and the big lists: the sheet, the highlighted row, the row's buttons.
+pub const SHEET: Color32 = rgb(22, 24, 28);
+pub const SHEET_ON: Color32 = rgb(40, 74, 120);
+pub const SHEET_TOOL: Color32 = rgb(30, 110, 60);
 
 /// SHIFT functions: readable even when SHIFT is off, glowing when it is on.
 pub const SHIFT_NAME: Color32 = rgb(190, 74, 70);

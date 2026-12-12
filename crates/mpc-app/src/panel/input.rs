@@ -11,7 +11,8 @@
 //! releases nothing.
 //!
 //! When the display shows a list, a touch on its rows taps a row or, dragged, scrolls the
-//! highlight; the wheel over the display and the arrow keys move along it too.
+//! highlight; the wheel over the display and the arrow keys move along it too. A sheet (MENU,
+//! a big list) takes every touch that lands on it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,7 +33,10 @@ const DIAL_TRAVEL: f32 = 220.0;
 /// Points of drag per encoder detent.
 const ENCODER_STEP: f32 = 14.0;
 /// An encoder touch that moves less than this is a push.
-const TAP_SLOP: f32 = 8.0;
+pub(super) const TAP_SLOP: f32 = 8.0;
+#[path = "sheet_input.rs"]
+mod sheet_input;
+
 /// Points of smooth scrolling per step.
 const WHEEL_STEP: f32 = 24.0;
 
@@ -43,6 +47,7 @@ enum Grab {
     Button(ControlId),
     Drag(Drag),
     Rows(RowDrag),
+    Sheet(sheet_input::SheetDrag),
 }
 
 /// A touch on the display's list: the row it landed on, and how far it has moved.
@@ -89,6 +94,7 @@ pub struct PanelInput {
     counted: BTreeSet<u64>,
     /// Pixels per point of the display drawn last, which places the list's rows.
     ppp: f32,
+    sheet: sheet_input::SheetScroll,
 }
 
 impl Default for PanelInput {
@@ -108,6 +114,7 @@ impl Default for PanelInput {
             direct_owns: false,
             counted: BTreeSet::new(),
             ppp: 1.0,
+            sheet: Default::default(),
         }
     }
 }
@@ -204,6 +211,10 @@ impl PanelInput {
                                 let d = self.row_drag(d, *pos);
                                 self.touches.insert(id.0, Grab::Rows(d));
                             }
+                            Some(Grab::Sheet(d)) => {
+                                let d = self.sheet_drag(d, *pos, layout, view);
+                                self.touches.insert(id.0, Grab::Sheet(d));
+                            }
                             Some(Grab::Pad(_)) => {
                                 if let Some(key) = self.touch_keys.get(&id.0) {
                                     self.expr.moved(*key, *pos, force, None);
@@ -226,6 +237,10 @@ impl PanelInput {
                         }
                         Some(Grab::Rows(d)) => {
                             self.mouse = Some(Grab::Rows(self.row_drag(d, *pos)))
+                        }
+                        Some(Grab::Sheet(d)) => {
+                            let d = self.sheet_drag(d, *pos, layout, view);
+                            self.mouse = Some(Grab::Sheet(d));
                         }
                         Some(Grab::Pad(_)) => self.expr.moved(mouse_key(), *pos, None, None),
                         _ => {}
@@ -335,6 +350,10 @@ impl PanelInput {
                         let d = self.row_drag(d, pos);
                         self.direct.insert(id, Grab::Rows(d));
                     }
+                    Some(Grab::Sheet(d)) => {
+                        let d = self.sheet_drag(d, pos, layout, view);
+                        self.direct.insert(id, Grab::Sheet(d));
+                    }
                     Some(Grab::Pad(_)) => {
                         let key = self.key_of(Contact::Direct(id));
                         self.expr.moved(key, pos, force, area);
@@ -437,6 +456,9 @@ impl PanelInput {
         layout: &Layout,
         view: &PanelView,
     ) -> Grab {
+        if let Some(g) = self.sheet_start(pos, layout, view) {
+            return g;
+        }
         if let Some(rows) = self.list_rows(layout, view)
             && rows.area.contains(pos)
         {
@@ -555,6 +577,9 @@ impl PanelInput {
     }
 
     fn wheel_at(&mut self, pos: Pos2, steps: f32, layout: &Layout, view: &PanelView) {
+        if self.sheet_wheel(pos, steps, layout, view) {
+            return;
+        }
         if view.rows.is_some() && layout.display.contains(pos) {
             let acc = self.wheel.entry("display").or_insert(0.0);
             *acc += steps;
@@ -603,6 +628,7 @@ impl PanelInput {
                     }
                 }
             }
+            Grab::Sheet(d) => self.sheet_release(d, cut),
             Grab::Rows(d) => {
                 if let (Some(row), false) = (d.row, cut || d.travel >= TAP_SLOP) {
                     self.out.push(PanelAction::Row(RowAction::Tap(row)));

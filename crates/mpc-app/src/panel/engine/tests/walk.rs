@@ -108,7 +108,9 @@ impl Walk {
             .position(|e| e.name.contains(name))
             .unwrap_or_else(|| panic!("no menu entry {name}"));
         self.tap("help");
-        self.row(i)
+        self.presses += 1;
+        self.r.act(PanelAction::Row(RowAction::Go(i)));
+        self
     }
 
     pub fn run(&mut self, seconds: f64) -> &mut Self {

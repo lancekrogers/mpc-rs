@@ -40,9 +40,11 @@ enum Row {
     MidiIn,
     MidiOut,
     Coach,
+    BigLists,
+    Preview,
 }
 
-const ROWS: [Row; 13] = [
+const ROWS: [Row; 15] = [
     Row::Input,
     Row::Channels,
     Row::Test,
@@ -56,6 +58,8 @@ const ROWS: [Row; 13] = [
     Row::MidiIn,
     Row::MidiOut,
     Row::Coach,
+    Row::BigLists,
+    Row::Preview,
 ];
 
 fn row(m: &EngineModel) -> Row {
@@ -209,6 +213,8 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
                 "Coach Line".into(),
                 if m.ui.coach_off { "OFF" } else { "ON" }.into(),
             ),
+            Row::BigLists => ("Big Lists".into(), super::big::setting_text(m)),
+            Row::Preview => ("Sample Preview".into(), super::preview::setting_text(m)),
         })
         .collect()
 }
@@ -344,6 +350,8 @@ fn step(m: &mut EngineModel, dir: i32, round: bool) {
         }
         Row::MidiIn => m.say("MIDI In is read-only: it is chosen at launch (--midi <port>)"),
         Row::MidiOut => m.say("MIDI Out is read-only: it is chosen at launch (--midi-out <port>)"),
+        Row::BigLists => super::big::step(m, dir, round),
+        Row::Preview => super::preview::step(m, dir, round),
         Row::Coach => {
             m.ui.coach_off = if round { !m.ui.coach_off } else { dir < 0 };
             m.say(if m.ui.coach_off {

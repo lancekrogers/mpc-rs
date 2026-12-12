@@ -14,6 +14,7 @@ mod keys;
 mod layout;
 pub mod model;
 mod palette;
+mod sheet;
 pub mod table;
 
 #[cfg(test)]
@@ -109,12 +110,23 @@ impl<M: PanelModel> Panel<M> {
                 &mut self.model,
             );
         }
+        let touched = self
+            .direct
+            .as_ref()
+            .is_some_and(|d| d.touch.device().is_some())
+            || events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Touch { .. }));
+        if touched {
+            self.model.touch_seen();
+        }
         let actions = self.input.handle(&events, &layout, &before);
         for a in &actions {
             self.model.act(a.clone());
         }
         let busy = self.model.tick(now);
         let mut view = self.drawn_view(&layout, ppp);
+        self.input.follow_sheet(&layout, &view);
         if let Some(badge) = self.direct.as_ref().and_then(DirectTouch::badge) {
             view.badges.push(badge);
         }

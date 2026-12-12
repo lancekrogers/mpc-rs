@@ -42,7 +42,17 @@ pub fn build(m: &EngineModel) -> PanelView {
         rows: screen::get(m.screen).rows(m),
         gfx: super::paint::screen(m, shift),
         display: Default::default(),
+        sheet: super::big::sheet(m),
+        pads_dim: asking(m),
     }
+}
+
+/// A pop-up asks a question: the device dims the pads under it.
+fn asking(m: &EngineModel) -> bool {
+    m.ui.erase_events.is_some()
+        || m.ui.erase_auto.is_some()
+        || m.screen == ScreenId::Project && m.ui.project.confirm_new
+        || super::song::export_percent(m).is_some()
 }
 
 /// Seconds a blinking light stays lit, then unlit.

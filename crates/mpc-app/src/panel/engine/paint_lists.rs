@@ -45,7 +45,7 @@ fn plain(icon: Icon, rows: Vec<String>) -> Vec<Row> {
     rows.into_iter().map(|r| Row::new(icon, r, "")).collect()
 }
 
-fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
+pub(super) fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
     let p = &m.session.project;
     let (rows, selected, footer, with_params) = match m.screen {
         ScreenId::Song => {
@@ -199,7 +199,7 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
                 .collect();
             let footer = Footer {
                 dim: "ESC or B1 closes  ".into(),
-                bright: "tap a row twice, or push".into(),
+                bright: "tap a row, or push".into(),
             };
             (rows, Some(m.ui.menu.at), Some(footer), false)
         }

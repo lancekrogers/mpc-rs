@@ -219,7 +219,10 @@ fn each_state_has_its_own_message() {
             "Turn or tap a row; push or tap again loads it on A01",
         ),
         ("resample", "Tap the pad to put SEQ 1 on; B1 cancels"),
-        ("menu", "Tap a row twice, or turn and push, to go there"),
+        (
+            "menu",
+            "Tap an entry to go there; CLOSE, MENU or Esc closes",
+        ),
         (
             "song (a page)",
             "Song: SAMPLE goes back; MENU lists every page",

@@ -52,7 +52,17 @@ pub struct Layout {
     pub fader_info: Option<Rect>,
     pub headings: Vec<(Rect, &'static str)>,
     pub status: Rect,
+    /// Where MENU is drawn: everything but the transport column, or the knob row up.
+    pub menu: Rect,
+    /// The pads a big list covers: the top three rows when that still shows
+    /// [`BIG_ROWS`] rows, else all of them.
+    pub big_list: Rect,
 }
+
+/// The fewest rows a big list over part of the pads must show.
+pub const BIG_ROWS: usize = 6;
+/// The smallest touch target on a sheet, in points (about 11.6 mm at 96 points an inch).
+pub const MIN_TARGET: f32 = 44.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -73,6 +83,7 @@ struct Design {
     fader_info: Option<[f32; 4]>,
     headings: Vec<([f32; 4], &'static str)>,
     status: [f32; 4],
+    menu: [f32; 4],
 }
 
 const BTN_H: f32 = 8.0;
@@ -134,6 +145,7 @@ fn landscape() -> Design {
             (r(R, 48.0, SW, 3.0), "PAD PLAY"),
         ],
         status: r(L, 150.0, 156.0, 3.5),
+        menu: r(L, 1.5, C + CW - L, 142.0),
     };
     let bw = (CW - 4.0) / 3.0;
     for (i, id) in ["b1", "b2", "b3"].into_iter().enumerate() {
@@ -183,6 +195,7 @@ fn portrait() -> Design {
         fader_info: None,
         headings: Vec::new(),
         status: r(2.0, 236.5, W, 3.5),
+        menu: r(2.0, 79.5, W, 155.0),
     };
     let bw = (W - 4.0) / 3.0;
     for (i, id) in ["b1", "b2", "b3"].into_iter().enumerate() {
@@ -194,7 +207,7 @@ fn portrait() -> Design {
     d.controls
         .push(("help", Kind::Button, r(14.0, 7.5, 10.0, 5.0)));
     d.controls
-        .push(("coach", Kind::Button, r(2.0, 134.0, 96.0, 4.0)));
+        .push(("coach", Kind::Button, r(2.0, 133.5, 96.0, 6.5)));
     let dw = (W - 4.0 * 1.5) / 5.0;
     let dials = [
         ("mainvolume", Kind::Dial),
@@ -219,7 +232,7 @@ fn portrait() -> Design {
     for (i, ids) in rows.iter().enumerate() {
         row(&mut d, ids, 2.0, 87.0 + i as f32 * (BTN_H + 1.5), W, 1.5);
     }
-    pads(&mut d, 2.0, 138.5, W, 96.0, 2.0);
+    pads(&mut d, 2.0, 141.0, W, 93.5, 2.0);
     d
 }
 
@@ -291,7 +304,24 @@ impl Layout {
             fader_info: d.fader_info.map(map),
             headings: d.headings.iter().map(|&(at, s)| (map(at), s)).collect(),
             status: map(d.status),
+            menu: map(d.menu),
+            big_list: Rect::NOTHING,
         }
+        .with_big_list()
+    }
+
+    fn with_big_list(mut self) -> Self {
+        let pad = |i: usize| {
+            self.controls
+                .iter()
+                .find(|c| c.kind == Kind::Pad(i))
+                .map_or(Rect::NOTHING, |c| c.rect)
+        };
+        let all = (0..16).map(pad).fold(Rect::NOTHING, Rect::union);
+        let top = (4..16).map(pad).fold(Rect::NOTHING, Rect::union);
+        let rows = super::sheet::list_capacity(top.height());
+        self.big_list = if rows >= BIG_ROWS { top } else { all };
+        self
     }
 
     /// Pads under the thumbs, controls above (no speaker grille).

@@ -112,7 +112,12 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
         let light = view.shown(c.id);
         let held = input.held(c.id);
         match c.kind {
-            Kind::Pad(i) => pad(painter, c, i, view, input.pad_held(i), u),
+            Kind::Pad(i) => {
+                pad(painter, c, i, view, input.pad_held(i), u);
+                if view.pads_dim {
+                    painter.rect_filled(c.rect, u, pal::PAD_DIM);
+                }
+            }
             Kind::Button if c.id == "coach" => coach(painter, c.rect, view),
             Kind::Button => button(painter, c, light, held, view.shift, u),
             Kind::Dial => dial(painter, c, view, light, held, u),
@@ -121,6 +126,9 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
         }
     }
     status(painter, layout.status, view);
+    if let Some(s) = &view.sheet {
+        super::sheet::draw(painter, layout, s, input.sheet_offset());
+    }
 }
 
 fn wordmark(painter: &Painter, r: Rect) {

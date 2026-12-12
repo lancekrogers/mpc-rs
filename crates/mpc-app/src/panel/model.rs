@@ -23,6 +23,8 @@ pub trait PanelModel {
     }
     /// Keeps a value in the app settings; None removes it.
     fn set_setting(&mut self, _key: &str, _value: Option<serde_json::Value>) {}
+    /// The screen takes touch: a touchscreen was found or a window touch arrived.
+    fn touch_seen(&mut self) {}
 }
 
 /// Which finger, the mouse, or which key holds a pad or control down.
@@ -95,6 +97,61 @@ pub enum RowAction {
     Open,
     /// Back out of a list to pick from: up a folder, or closed.
     Back,
+    /// Row `i` highlighted, never used: a tap on a big list's row.
+    Select(usize),
+    /// Row `i` highlighted and used at once: a MENU entry, or a big list row's button.
+    Go(usize),
+    /// The big list moved off the pads (true) or back over them (false).
+    Pads(bool),
+}
+
+/// A sheet of large touch targets over part of the panel: MENU, or the display's list shown
+/// big. The display underneath keeps showing the device's own page.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Sheet {
+    pub kind: SheetKind,
+    pub title: String,
+    pub items: Vec<SheetItem>,
+    /// The highlighted row, counting rows only.
+    pub selected: Option<usize>,
+    pub act: SheetAct,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SheetKind {
+    /// Over everything but the transport column: a tap on an entry goes there.
+    #[default]
+    Menu,
+    /// Over the pads, with PADS to move it off them.
+    List,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SheetItem {
+    Heading(String),
+    Row {
+        label: String,
+        /// Drawn at the right: a value, or the device's buttons for a MENU entry.
+        detail: String,
+        /// Cannot be changed here.
+        dim: bool,
+        /// What is in use now (the pad's sample, the chosen effect).
+        mark: bool,
+    },
+}
+
+/// What the highlighted row of a sheet offers.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum SheetAct {
+    /// A tap on any row uses it.
+    #[default]
+    Go,
+    /// A button on the row, with this word, uses it.
+    Use(String),
+    /// − and + on the row step its value.
+    Change,
+    /// Nothing; the page asks for B1 or B3.
+    Wait,
 }
 
 /// What the display's list is: settings whose values change, or things to pick.
@@ -301,6 +358,10 @@ pub struct PanelView {
     pub rows: Option<RowKind>,
     /// The display drawn as graphics; None draws [`Self::display`] as text.
     pub gfx: Option<super::gfx::Screen>,
+    /// MENU or a big list over part of the panel; touches there go to it.
+    pub sheet: Option<Sheet>,
+    /// A pop-up asks a question: the pads are drawn dim, as the device dims them.
+    pub pads_dim: bool,
 }
 
 impl PanelView {
