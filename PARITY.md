@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 174 | 31 | 37 |
+| done | 177 | 31 | 37 |
 | reachable, untested | 0 | 0 | 0 |
-| engine only | 38 | 2 | 1 |
+| engine only | 36 | 2 | 1 |
 | UI only | 0 | 0 | 0 |
-| approximated | 16 | 16 | 13 |
+| approximated | 15 | 16 | 13 |
 | missing | 5 | 4 | 0 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -335,9 +335,9 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | E1 | p.47 | PAD FX opens the Pad FX page; holding a pad engages its effect until let go | **done** | panel `engine::fx`; mpc-core `fx::pad_fx`; effects chain installed in mpc-audio `output` (main) | golden-fx `pad_*_live` (16 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | on the Pad FX screen a MIDI note both sounds its pad and engages the effect, because MIDI notes play pads from the driver thread |
 | E2 | p.47 | The 16 Pad FX (one per pad) with the guide's names | **engine only** | as E1 | golden-fx `pad_*_default`, `pad_*_max` (32 cases) | the 16 pads name their effects on the Pad FX screen; the model test holds pad 4 only |
 | E3 | p.47 | K1-K3 parameters per the guide's Pad FX table | **engine only** | mpc-core `fx::pad_specs` (main) | tests `parameter_tables_match_term_mpc`; golden-fx `pad_param_change` | K1-K3 on the Pad FX screen; the model test turns K1 without checking the value |
-| E4 | p.47 | Pressure = amount | **done** | panel `engine::fx`, `midi_in`; mpc-core `expression` (main) | golden-fx `pad_pressure_moves`, `pad_zero_pressure`; tests `pad_fx_takes_the_press_pressure_and_follows_it_until_release`, `poly_aftertouch_presses_pad_fx_on_the_pad_its_note_holds` | pressure from touch force or a mouse slide, and from MIDI poly aftertouch |
-| E5 | p.47 | B1 Latch | **approximated** | panel `engine::fx` (main) | golden-fx `pad_latch`; test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | B1 turns latch on; a pad then engages and a second press of that pad releases it, instead of selecting it and pressing B1 again |
-| E6 | p.47 | At most 4 at once; oldest bypassed; re-engages when newer ones are released | **engine only** | as E1 | golden-fx `pad_five_at_once` | — |
+| E4 | p.47 | Pressure = amount | **done** | panel `engine::pad_fx`, `midi_in`; mpc-core `expression` (main) | golden-fx `pad_pressure_moves`, `pad_zero_pressure`; tests `pad_fx_takes_the_press_pressure_and_follows_it_until_release`, `poly_aftertouch_presses_pad_fx_on_the_pad_its_note_holds`, `a_finger_on_the_captured_screen_engages_an_audible_effect_in_every_mode`, `a_mouse_click_engages_low_on_the_pad_and_a_drag_up_raises_the_amount`, `a_key_engages_the_effect_at_full_amount` | the amount follows Touch Velocity: FULL is full, POSITION the height on the pad (a drag changes it), PRESSURE touch force or size once proven, else height; a mouse uses height, a key is full, MIDI poly aftertouch drives it; a touch never engages under 20 %, and the amount shows as a bar on the pad and the display |
+| E5 | p.47 | B1 Latch | **done** | panel `engine::pad_fx`; mpc-core `fx::pad_fx` `latch_pad` (main) | golden-fx `pad_latch`; tests `b1_latches_the_pad_touched_last_and_b1_again_lets_only_that_one_go`, `a_latched_pad_stays_on_alone_and_five_bypass_the_first_until_the_fifth_goes` | B1 (LATCH / UNLATCH) keeps the selected pad's effect on at its current amount (the pad held, else the one touched last); select it and B1 again lets it go. Latched pads are green. The project file's global `padFx.latch` is kept as read for term-mpc; the panel never sets it and turns the engine's off |
+| E6 | p.47 | At most 4 at once; oldest bypassed; re-engages when newer ones are released | **done** | as E1 | golden-fx `pad_five_at_once`; test `a_fifth_effect_bypasses_the_first_until_it_is_let_go` | a bypassed effect's pad and cell turn red and the coach line says bypassed |
 | E7 | p.50 | SHIFT+PAD FX opens Flex Beat | **done** | panel `engine::fx`; mpc-core `fx::flex_beat` (main) | tests `flex_beat_matches`, `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | — |
 | E8 | p.50 | Pad 1 Empty (default when Flex Beat is entered) | **done** | as E7 | test `flex_beat_matches` | entering Flex Beat selects pad 1 Empty |
 | E9 | p.50 | Pads 2-16: 15 time effects on the whole sequence | **engine only** | as E7 | golden-fx `flex_*` (19 cases) | the guide names none of the 15; the set is term-mpc's choice |
@@ -350,7 +350,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | E16 | p.51 | SHIFT+K1-K3 parameters | **done** | as E15 | as E15 | SHIFT+K1-K3 while Knob FX is on |
 | E17 | p.51 | FX SELECT (SHIFT+KNOB FX) lists effects; encoder or -/+ browse, push loads | **done** | panel `engine::fx`; mpc-core `fx::Fx::load_knob_fx` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
 | E18 | p.51 | Pads choose which pads feed Knob FX (on the settings page) | **done** | mpc-core `fx` pad routing (main) | test `knob_fx_bus_and_every_knob_effect_match` | pads on FX SELECT toggle which pads feed Knob FX |
-| E19 | p.51 | B2 All Pads | **engine only** | as E18 | none | B2 on FX SELECT turns every pad on; the model test presses it without checking |
+| E19 | p.51 | B2 All Pads | **done** | as E18 | test `knob_fx_with_no_pads_chosen_says_so` | B2 on FX SELECT turns every pad on; KNOB FX with no pads chosen says so (the guide gives no default pad set; a new project has none) |
 | E20 | p.51 | B3 Bypass | **done** | as E13 | golden-fx bypass cases in `knob_*` | B3 on FX SELECT |
 | E21 | p.51 | K1-K3 control only the effect while Knob FX is on | **done** | panel `engine::fx`, `screen` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
 | E22 | p.56 | SHIFT+PAD 5 opens Compressor | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save`, `the_compressor_screen_meters_its_gain_reduction` | the gain-reduction meter shows the engine's reduction as last rendered |
@@ -361,7 +361,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | E27 | p.56 | B1 Color | **done** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | B1 on the Compressor |
 | E28 | p.56 | B3 Bypass / engage | **done** | panel `engine::fx`; mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases); test `pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save` | — |
 | E29 | p.56 | Automatic make-up gain | **engine only** | mpc-core `fx::compressor` (main) | test `compressor_matches`; golden-fx `comp_*` (7 cases) | — |
-| E30 | p.51 | Knob FX settings: enabled pads lit bright, others dim | **done** | panel `engine::fx` (main) | none | FX SELECT lights the pads that feed Knob FX |
+| E30 | p.51 | Knob FX settings: enabled pads lit bright, others dim | **done** | panel `engine::fx` (main) | test `knob_fx_changes_only_the_pads_chosen_for_it` | FX SELECT lights the pads that feed Knob FX |
 | E31 | p.51 | While Knob FX is engaged, K1-K3 do nothing else (no Start/End, no Pad FX parameters) | **done** | panel `engine::fx`, `screen` (main) | test `knob_fx_engages_from_any_screen_and_k1_k3_edit_it` | — |
 
 ### Project and browser
@@ -484,8 +484,8 @@ Every row term-mpc marks approximated or not possible in a terminal: what the gu
 | S33 | automation "including" Volume, Tuning, Pan, Amp and Filter Envelope (except Decay From), Vel Sens and Offset, by K1-K3 or the fader (p.41) | Cutoff and Reso recorded too | Cutoff is a fader target (P62), so fader moves on it need recording; Reso is outside the list | **decision** |
 | S36 | hold NOTE REPEAT (p.19) | held only with key releases | true hold | **do it** |
 | S61 | COPY of a sequence completes when SHIFT and COPY are released (p.19) | a second ERASE or a push | complete on release | **do it** |
-| E4 | the more pressure on the pad, the more effect (p.47) | mouse height and vertical drag; a key is full | touch force or area where reported, MIDI poly aftertouch, else drag (F28) | **do it** |
-| E5 | B1 latches an effect at its amount; select the pad and press B1 again to release it (p.47) | B1 latches all; a tap releases one | per-pad latch | **do it** |
+| E4 | the more pressure on the pad, the more effect (p.47) | mouse height and vertical drag; a key is full | touch force or area where reported, MIDI poly aftertouch, else drag (F28) | **done**: follows Touch Velocity, never under 20 % |
+| E5 | B1 latches an effect at its amount; select the pad and press B1 again to release it (p.47) | B1 latches all; a tap releases one | per-pad latch | **done** |
 | E9 | "16 different effects" (p.46): pad 1 Empty and 15 on pads 2-16; none named | term-mpc's own 15 | keep term-mpc's set | **decision** |
 | E12 | Quantize starts the effect at the nearest time division; which division is not said (p.50) | fixed 16th | use the sequence's Q | **decision** |
 | E13 | KNOB FX lights and briefly shows the current effect; press again to disengage (p.51) | opens the page and stays | toggle and flash the effect name | **do it** |

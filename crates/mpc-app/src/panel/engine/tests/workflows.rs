@@ -241,6 +241,52 @@ fn erase_copy_and_undo() {
     w.finish();
 }
 
+#[test]
+fn erase_and_copy_by_taps() {
+    let (r, _ctl) = studio("wf-erase-taps");
+    let mut w = Walk::new("erase-copy-taps", r);
+    w.tap("erase").step("erase-armed");
+    assert_eq!(w.r.view().light("erase"), Light::Blink);
+    w.hit(3).step("erased-by-tap");
+    assert!(w.r.m.kit.pads[3].sample.is_none());
+    w.tap("coach").step("undone-by-notice");
+    w.shift_tap("erase").step("copy-armed");
+    w.hit(0).step("copy-from-chosen");
+    w.hit(5).step("copied-by-taps");
+    assert_eq!(w.r.m.kit.pads[5].sample, w.r.m.kit.pads[0].sample);
+    w.finish();
+}
+
+#[test]
+fn apply_an_effect() {
+    let (mut s, kit) = crate::session::Session::bundled().unwrap();
+    s.project.bpm = 120.0;
+    let mut w = Walk::new("apply-an-effect", super::Rig::with(s, kit, true));
+    w.tap("padfx").step("pad-fx-stopped").at(ScreenId::PadFx);
+    w.tap("play").run(0.5).step("playing");
+    w.r.act(crate::panel::model::PanelAction::Pressure {
+        pad: 2,
+        pressure: 0.5,
+    });
+    let c = w.r.pad_down(2, 100);
+    w.presses_add(1);
+    w.run(0.1).step("holding-flanger");
+    w.tap("b1");
+    w.r.pad_up(2, c);
+    w.run(0.1).step("flanger-latched");
+    w.hit(9).tap("b1").run(0.1).step("lofi-latched");
+    assert_eq!(w.r.m.ui.fx.latched.len(), 2);
+    w.hit(2).tap("b1").run(0.1).step("flanger-unlatched");
+    assert_eq!(w.r.m.ui.fx.latched.keys().collect::<Vec<_>>(), vec![&9]);
+    w.shift_tap("knobfx")
+        .step("fx-select")
+        .at(ScreenId::FxSelect);
+    w.hit(0).hit(1).step("knob-fx-pads-chosen");
+    w.tap("sample").tap("knobfx").step("knob-fx-on");
+    assert!(w.r.m.session.fx.knob_fx.on);
+    w.finish();
+}
+
 fn vintage() -> i32 {
     let names = mpc_core::fx::knob::knob_fx_names();
     names.iter().position(|n| *n == "Vintage Emulator").unwrap() as i32

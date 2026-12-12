@@ -92,6 +92,24 @@ Repeat pop-ups leave them lit, as the pads are what they act on). What could not
 brightness, flash rates (the app uses a quarter second), the red SHIFT lights, and how the
 emulator effects sound.
 
+## Apply an effect (pp.46-51)
+
+Walked in `apply_an_effect` and `erase_and_copy_by_taps`; with `MPC_WORKFLOW_PNG_DIR` the
+steps are drawn to `apply-an-effect/` and `erase-copy-taps/`.
+
+| Step | Guide | App | Status | Fix |
+| --- | --- | --- | --- | --- |
+| Open Pad FX | PAD FX | Same; stopped, the coach line says "PLAY first - effects act on what is playing" | added | |
+| Play | Pad FX act on the playing audio | PLAY; the coach line becomes "Hold a pad for its effect; B1 keeps it on" | added | |
+| Hold a pad | The more pressure, the more effect | The amount follows Settings > Touch Velocity (FULL full, POSITION the height, PRESSURE proven force); a mouse uses the height and a vertical drag, a key is full; never under 20 %; a bar on the pad and in the display cell | fixed | |
+| Latch | B1 latches the effect at its amount | B1 (LATCH) keeps the held pad's effect, or the one touched last, so one finger or a mouse can tap the pad and then B1; the pad turns green | fixed | |
+| Unlatch | Select the pad, B1 again | Same: a tap on a latched pad selects it without changing its amount, B1 (UNLATCH) lets only that one go | fixed | |
+| Five at once | The fifth bypasses the first, which comes back | Same; the bypassed pad and cell turn red and the coach line says bypassed | match | |
+| Flex Beat | PLAY first; pads 2-16, pad 1 empty | Same; the coach line says PLAY first while stopped. Pads pick, they are not held, and K1 Loop keeps an effect going, so Flex Beat needs no latch | added | |
+| Knob FX pads | SHIFT + KNOB FX, tap pads (lit = affected), B2 all, B3 bypass | Same; the coach line spells this out | added | |
+| Knob FX on | KNOB FX | Same; with no pads chosen it says so (the guide gives no default; a new project has none) | added | |
+| Tapped ERASE | (hold ERASE and a pad) | A tap of ERASE arms it for one pad; SHIFT + ERASE tapped arms COPY for a source and a destination; the coach line names the cancel | added | |
+
 ## A first-time user's tasks
 
 Presses counted by the walk (a tap is one press, SHIFT + something two):
@@ -101,7 +119,8 @@ Presses counted by the walk (a tap is one press, SHIFT + something two):
 | Load a different sample on a pad | 4 | pad, SAMPLE SELECT, tap the row, LOAD | on a touchscreen the list opens big over the pads (rows 44 points or taller) and the highlighted sample previews |
 | Trim it | 2 | K1, K2 on the TRIM page | — |
 | Pad volume, pitch | 2 + 2 | B1 page, K1; B2 page, K1 | the pages hide behind B1-B3 tabs |
-| Put an effect on a pad | 7 | SHIFT + KNOB FX, encoder, push, tap the pad, SAMPLE, KNOB FX | PAD FX sounds right but is a performance effect; MENU lists "Choose the Knob FX and its pads" |
+| Put an effect on a pad | 7 | SHIFT + KNOB FX, encoder, push, tap the pad, SAMPLE, KNOB FX | PAD FX sounds right but is a performance effect; MENU lists "Choose the Knob FX and its pads"; KNOB FX with no pads says so |
+| Keep a Pad FX on | 3 | PAD FX, PLAY, tap the pad, B1 | the coach line says B1 keeps it on |
 | Record a two-bar beat | 11 | SEQ, K1, SEQ REC, PLAY, pads, STOP | armed and recording look different now |
 | Fix a wrong note | 5 | SAMPLE, PLAY, tap ERASE (or hold it), hold the pad for a loop, STOP | the coach names the ERASE tap and hold; SHIFT + − brings the notes back |
 | Erase a sample | 2 | tap ERASE, tap the pad | the coach line offers undo |

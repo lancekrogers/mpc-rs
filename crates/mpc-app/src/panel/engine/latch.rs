@@ -40,14 +40,16 @@ fn arm(m: &mut EngineModel, a: Armed) {
 pub fn arm_erase(m: &mut EngineModel) {
     arm(m, Armed::Erase);
     let what = super::coach::erase_what(m);
-    m.say(format!("ERASE armed: {what}; ERASE again or Esc cancels"));
+    m.say(format!(
+        "ERASE armed: {what}; tap ERASE again or Esc to cancel"
+    ));
 }
 
 /// SHIFT + ERASE was tapped with no pad picked: COPY waits for a source pad.
 pub fn arm_copy(m: &mut EngineModel) {
     arm(m, Armed::Copy(None));
     m.say(format!(
-        "COPY armed: tap the {} to copy from; ERASE again or Esc cancels",
+        "COPY armed: tap the {} to copy from; tap ERASE again or Esc to cancel",
         what(m)
     ));
 }
@@ -103,7 +105,7 @@ pub fn pad(m: &mut EngineModel, local: usize, abs: usize, velocity: u8) -> Optio
             arm(m, Armed::Copy(Some(from)));
             let name = copy_name(m, from);
             m.say(format!(
-                "COPY {name}: tap the {} to copy to; ERASE again or Esc cancels",
+                "COPY {name}: tap the {} to copy to; tap ERASE again or Esc to cancel",
                 what(m)
             ));
             Some(Role::Nothing)
@@ -138,7 +140,7 @@ pub fn copy_name(m: &EngineModel, from: usize) -> String {
 pub fn coach(m: &EngineModel) -> Option<String> {
     Some(match m.ui.latch.armed? {
         Armed::Erase => format!(
-            "ERASE armed - {}; ERASE or Esc cancels",
+            "ERASE armed - {}; tap ERASE again or Esc to cancel",
             super::coach::erase_what(m)
         ),
         Armed::Copy(None) => format!("COPY armed - tap the {} to copy from; Esc cancels", what(m)),
