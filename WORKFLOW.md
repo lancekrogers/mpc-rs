@@ -101,7 +101,7 @@ steps are drawn to `apply-an-effect/` and `erase-copy-taps/`.
 | --- | --- | --- | --- | --- |
 | Open Pad FX | PAD FX | Same; stopped, the coach line says "PLAY first - effects act on what is playing" | added | |
 | Play | Pad FX act on the playing audio | PLAY; the coach line becomes "Hold a pad for its effect; B1 keeps it on" | added | |
-| Hold a pad | The more pressure, the more effect | The amount follows Settings > Touch Velocity (FULL full, POSITION the height, PRESSURE proven force); a mouse uses the height and a vertical drag, a key is full; never under 20 %; a bar on the pad and in the display cell | fixed | |
+| Hold a pad | The more pressure, the more effect | The amount follows Settings > Touch Velocity (FULL full, POSITION the height, PRESSURE the force while held once its range is learned); a mouse uses the height and a vertical drag, a key is full; never under 20 %; a bar on the pad and in the display cell | fixed | |
 | Latch | B1 latches the effect at its amount | B1 (LATCH) keeps the held pad's effect, or the one touched last, so one finger or a mouse can tap the pad and then B1; the pad turns green | fixed | |
 | Unlatch | Select the pad, B1 again | Same: a tap on a latched pad selects it without changing its amount, B1 (UNLATCH) lets only that one go | fixed | |
 | Five at once | The fifth bypasses the first, which comes back | Same; the bypassed pad and cell turn red and the coach line says bypassed | match | |

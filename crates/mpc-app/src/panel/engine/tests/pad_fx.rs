@@ -2,7 +2,7 @@
 //! Knob FX on the pads it is given. Each effect is judged by the rendered audio.
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
-use mpc_core::expression::TouchVelocity;
+use mpc_core::expression::{TouchVelocity, proven};
 use mpc_core::fx::pad_fx::PadFxState;
 
 use super::sheets::Hands;
@@ -45,7 +45,7 @@ fn playing_pad_fx(r: &mut Rig) {
 
 /// The captured screen's taps first teach the device (six of them, past the fourth that
 /// used to make contact size the measure), then one finger holds the effect's pad.
-fn touch_render(mode: TouchVelocity, engage: bool) -> (Vec<f32>, TouchRig) {
+fn touch_render(mode: TouchVelocity, engage: bool) -> (Vec<f32>, TouchRig, Vec<f64>) {
     let mut t = TouchRig::with(fx_rig());
     t.r.m.ui.touch_velocity = mode;
     let at = t.device_point(t.pad(0));
@@ -57,27 +57,47 @@ fn touch_render(mode: TouchVelocity, engage: bool) -> (Vec<f32>, TouchRig) {
     playing_pad_fx(&mut t.r);
     let ev = tap_events(300, t.device_point(t.pad(FX)), 1, Order::SameFrame);
     let (held, lift) = ev.split_at(ev.len() - 4);
+    let mut amounts = Vec::new();
     if engage {
-        t.feed(held);
+        for frame in held.split_inclusive(|e| e.0 == 0) {
+            t.feed(frame);
+            t.r.run(0.02);
+            amounts.push(t.r.m.ui.fx.amount[FX]);
+        }
     }
     let out = t.r.run(0.8);
     if engage {
         t.feed(lift);
     }
-    (out, t)
+    (out, t, amounts)
 }
 
 #[test]
 fn a_finger_on_the_captured_screen_engages_an_audible_effect_in_every_mode() {
-    for (mode, want) in [
-        (TouchVelocity::Full, 1.0),
-        (TouchVelocity::Position, amount(0.5)),
-        (TouchVelocity::Pressure, amount(0.5)),
-    ] {
-        let (dry, _) = touch_render(mode, false);
-        let (wet, mut t) = touch_render(mode, true);
-        let got = t.r.m.ui.fx.amount[FX];
-        assert!((got - want).abs() < 0.02, "{mode:?}: amount {got}");
+    for mode in TouchVelocity::ALL {
+        let (dry, _, _) = touch_render(mode, false);
+        let (wet, mut t, amounts) = touch_render(mode, true);
+        let (first, last) = (amounts[0], *amounts.last().unwrap());
+        match mode {
+            TouchVelocity::Full => assert!(amounts.iter().all(|&a| a == 1.0), "{amounts:?}"),
+            TouchVelocity::Position => {
+                assert!(
+                    amounts.iter().all(|&a| (a - amount(0.5)).abs() < 0.02),
+                    "{amounts:?}"
+                )
+            }
+            TouchVelocity::Pressure => {
+                assert!(
+                    first < 0.4 && last > 0.8,
+                    "the held force ramp drives it once learned: {amounts:?}"
+                );
+                let dev = crate::expressive::DIRECT_DEVICE;
+                let r = t.input.expr.engine.ranges(dev).unwrap();
+                assert!(proven(&r.hold_force), "{r:?}");
+                assert!(!proven(&r.hit_force) && !proven(&r.hit_area) && !proven(&r.hold_area));
+                assert!(t.r.m.ui.touch_fell_back, "velocity still by position");
+            }
+        }
         let c = change(&dry, &wet);
         assert!(c > 0.05, "{mode:?}: the effect is heard ({c})");
         assert!(t.r.m.ui.fx.held.is_empty(), "let go with the finger");

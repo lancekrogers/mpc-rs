@@ -61,7 +61,9 @@ What works from the panel:
   touch never plays below an audible floor; FULL LEVEL still lifts every hit,
   and keys and MIDI keep their own velocity. On Pad FX the same setting
   sets the effect's amount (FULL full, POSITION the height on the pad, a
-  drag changes it, PRESSURE the touch's force once proven), a mouse uses the
+  drag changes it, PRESSURE the touch's force once its readings while
+  held have shown a real range, even on a screen whose touch-down readings
+  never set velocity), a mouse uses the
   height and a key is full; the amount shows as a bar on the pad. B1 keeps
   the selected pad's effect on and B1 again lets it go. Each finger plays its own pad. A hit that cannot sound (no sample,
   muted, MAIN VOLUME down, no audio device or a stopped output) says why on

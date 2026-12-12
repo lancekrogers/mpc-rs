@@ -136,6 +136,7 @@ pub fn sync_all(m: &mut EngineModel) {
     let engaged = std::mem::take(&mut m.ui.fx.order);
     m.ui.fx.held.clear();
     m.ui.fx.latched.clear();
+    m.ui.fx.touched = None;
     for pad in engaged {
         cmds.push(FxCommand::PadFxUnlatch { pad });
         cmds.push(FxCommand::PadFxUp { pad });

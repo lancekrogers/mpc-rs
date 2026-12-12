@@ -194,8 +194,15 @@ struct Live {
     value: f64,
     sent: f64,
     sent_at: f64,
-    lo: f64,
-    hi: f64,
+    /// The force and size seen while held, whatever is measured, to teach the hold ranges.
+    force: Option<(f64, f64)>,
+    area: Option<(f64, f64)>,
+}
+
+fn widen(span: &mut Option<(f64, f64)>, v: Option<f64>) {
+    if let Some(v) = v.filter(|v| v.is_finite() && *v > 0.0) {
+        *span = Some(span.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v))));
+    }
 }
 
 /// The last press and the pressure since, for the probe readout.
@@ -341,8 +348,8 @@ impl ExpressionEngine {
             value: raw,
             sent: raw,
             sent_at: s.time,
-            lo: m,
-            hi: m,
+            force: force.map(|f| (f, f)),
+            area: area.map(|a| (a, a)),
         });
         self.last = Some(Readout {
             pad,
@@ -392,8 +399,8 @@ impl ExpressionEngine {
             value: pressure,
             sent: pressure,
             sent_at: f64::NEG_INFINITY,
-            lo: 0.0,
-            hi: 0.0,
+            force: None,
+            area: None,
         });
         Hit {
             pad,
@@ -436,6 +443,9 @@ impl ExpressionEngine {
     /// A new reading for a held contact. The pressure to send, if it is due.
     pub fn moved(&mut self, key: ContactKey, s: Sample) -> Option<PressureUpdate> {
         let i = self.live.iter().position(|l| l.key == key)?;
+        let l = &mut self.live[i];
+        widen(&mut l.force, s.force);
+        widen(&mut l.area, s.area);
         let l = self.live[i];
         let m = match l.measure {
             Measure::Force => s.force,
@@ -448,9 +458,6 @@ impl ExpressionEngine {
             Measure::Slide => m,
             _ => self.pressure_of(key.device, l.measure, m),
         };
-        let l = &mut self.live[i];
-        l.lo = l.lo.min(m);
-        l.hi = l.hi.max(m);
         self.read(i, raw, s.time)
     }
 
@@ -516,14 +523,14 @@ impl ExpressionEngine {
         let i = self.live.iter().position(|l| l.key == key)?;
         let l = self.live.remove(i);
         let ranges = self.ranges_mut(key.device);
-        let hold = match l.measure {
-            Measure::Force => Some(&mut ranges.hold_force),
-            Measure::Area => Some(&mut ranges.hold_area),
-            _ => None,
-        };
-        if let Some(h) = hold {
-            h.learn(l.lo);
-            h.learn(l.hi);
+        for (span, range) in [
+            (l.force, &mut ranges.hold_force),
+            (l.area, &mut ranges.hold_area),
+        ] {
+            if let Some((lo, hi)) = span {
+                range.learn(lo);
+                range.learn(hi);
+            }
         }
         Some(l.pad)
     }

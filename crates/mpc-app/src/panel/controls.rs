@@ -396,7 +396,12 @@ pub(super) fn pad(painter: &Painter, c: &Placed, i: usize, view: &PanelView, hel
             pos2(r.right() - u * 0.5 - w, pad_in.bottom() - h),
             pos2(r.right() - u * 0.5, pad_in.bottom()),
         );
-        painter.rect_filled(bar, 0.0, colour);
+        let ink = if look.flash > 0.5 {
+            Color32::BLACK
+        } else {
+            colour
+        };
+        painter.rect_filled(bar, 0.0, ink);
     }
     let line = (r.height() * 0.17).clamp(MIN_TEXT, 22.0);
     let top = Rect::from_min_size(pad_in.min, vec2(pad_in.width(), line));

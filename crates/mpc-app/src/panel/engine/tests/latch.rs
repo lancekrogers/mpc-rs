@@ -89,6 +89,31 @@ fn a_tapped_erase_with_a_held_pad_removes_its_notes_as_the_playhead_passes() {
 }
 
 #[test]
+fn held_erase_with_a_held_pad_removes_its_notes_as_the_playhead_passes() {
+    let mut r = Rig::bundled();
+    record_pads(&mut r, &[(0, 0.13), (2, 1.02)]);
+    let before = project_bytes(&r);
+    r.tap("play");
+    r.run(0.05);
+    r.press("erase");
+    let c = r.pad_down(0, 100);
+    r.run(2.1);
+    r.pad_up(0, c);
+    r.release("erase");
+    assert_eq!(armed(&r.m), None, "a hold arms nothing");
+    r.tap("stop");
+    r.run(0.05);
+    let pads: Vec<u8> = r.m.session.project.sequences[0]
+        .events
+        .iter()
+        .map(|e| e.pad)
+        .collect();
+    assert_eq!(pads, vec![2]);
+    r.shift_tap("minus");
+    assert_eq!(project_bytes(&r), before);
+}
+
+#[test]
 fn a_tapped_erase_in_step_edit_asks_for_the_pads_events_and_undo_restores_them() {
     let mut r = Rig::bundled();
     record_pads(&mut r, &[(0, 0.13), (2, 1.02)]);
