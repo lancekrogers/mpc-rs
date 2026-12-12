@@ -43,6 +43,8 @@ pub struct RecordUi {
     pub notice: Option<String>,
     /// The REC GAIN the capture side was last given.
     pub applied_gain: Option<f64>,
+    /// The state seen at the last tick, to say when an armed take starts.
+    pub seen: RecState,
 }
 
 impl Default for RecordUi {
@@ -61,6 +63,7 @@ impl Default for RecordUi {
             opened_at: None,
             notice: None,
             applied_gain: None,
+            seen: RecState::Idle,
         }
     }
 }
@@ -161,6 +164,17 @@ pub fn tick(m: &mut EngineModel) {
         m.ui.record.hold = r.hold;
         m.ui.record.clipped = r.clipped;
     }
+    let state = state(m);
+    if m.ui.record.seen == RecState::Armed
+        && state == RecState::Recording
+        && let Some(p) = m.ui.record.target
+    {
+        m.say(format!(
+            "recording to {}: tap it again or STOP to stop",
+            m.pad_label(p)
+        ));
+    }
+    m.ui.record.seen = state;
     if m.ui.record.monitor == Monitor::Auto {
         apply_monitor(m);
     }
