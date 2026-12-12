@@ -42,7 +42,7 @@ commit made it match; **added** = help the guide does not have, on top of unchan
 | Punch out | SEQ REC while recording | Same | match | |
 | ERASE + pad while armed | Erases all that pad's recorded events | Asks first: "Erase Events / Pad A02?" with CANCEL over B1 and DO IT over B3, as on the reference recording; undoable | fixed | 7949547 |
 | ERASE + held pad while playing | Removes the pad's notes as the playhead passes | Same | match | |
-| Mutes while recording | (not in the guide) | With SEQ RECORD recording, MUTE then pad taps are recorded and replay each loop; the pad turns red as a recorded mute plays; STOP restores it; ERASE + MUTE erases the recorded mutes (asks first; undoable) | added | |
+| Mutes while recording | (not in the guide) | With SEQ RECORD recording, MUTE then pad taps are recorded and replay each loop; the pad turns red as a recorded mute plays and a tap then unmutes it; STOP restores it; ERASE + MUTE erases the recorded mutes (asks first; undoable) | added | |
 | Undo | SHIFT + − undoes the take | Same | match | |
 | SHIFT + UNDO while recording | Removes everything since recording began | UNDO (SHIFT + −) while recording removes every pass since recording began and recording goes on (test `undo_while_recording_removes_every_pass_since_recording_began_and_keeps_recording`); the panel has no separate SHIFT + UNDO press | match | |
 
@@ -136,7 +136,7 @@ Presses counted by the walk (a tap is one press, SHIFT + something two):
 
 ## A new user's beat, from a recorded sound to reopening it
 
-Walked on one project (test `a_new_user_makes_a_beat_from_a_recorded_sound_and_opens_it_again`;
+Walked on one project (test `workflows::a_new_user_makes_a_beat_from_a_recorded_sound_and_opens_it_again`;
 with `MPC_WORKFLOW_PNG_DIR` it draws `new-user/NN-*.png`), asking at each step whether the
 next press is plain from the screen:
 
