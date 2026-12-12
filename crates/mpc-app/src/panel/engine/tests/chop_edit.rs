@@ -242,3 +242,19 @@ fn shift_k1_zoom_is_centred_on_the_picked_slice_start() {
         "the view {a}..{b} is centred on slice 6's start {start}"
     );
 }
+
+#[test]
+fn shift_k2_zoom_is_centred_on_the_picked_slice_end() {
+    let mut r = chopping();
+    r.turn("k3", 2);
+    r.hit(5, 100);
+    let end = crate::panel::engine::chop::picked_bounds(&r.m).1;
+    assert!(end < 1.0, "slice 6 ends before the sample does");
+    turn_shift(&mut r, "k2", 40);
+    assert_eq!(r.m.ui.sample.focus, 1);
+    let (a, b) = crate::panel::engine::sample::view_range(&r.m, 0.5);
+    assert!(
+        b - a < 0.9 && a <= end && end <= b && ((a + b) / 2.0 - end).abs() < 0.02,
+        "the view {a}..{b} is centred on slice 6's end {end}"
+    );
+}
