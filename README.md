@@ -79,14 +79,41 @@ the guide a status.
 
 ## Your files
 
-Without `--project` the app writes nothing anywhere, and the status line says
-`not saved: no project folder`; takes then stay in memory (up to 20 minutes,
-or until memory runs out). With `--project DIR` it
-saves into `DIR` by itself, without asking: a few seconds after each change
-and on quit, plus takes, exports, imports and saved samples into `DIR`'s
-`samples/` and `recordings/`. The format is term-mpc's, but try the app on a
-new or copied project folder first. `--read-only` writes nothing at all and
-shows `read-only` on the status line.
+Like the device, the app saves as you work and starts where you left off.
+`just run` (or the desktop entry) opens the project that was open last time.
+The very first time it makes a project from the bundled kit, `Basic Kit`, with
+four sequences ready to play, in the data folder:
+
+| | Settings file | Projects |
+| --- | --- | --- |
+| Linux | `$XDG_CONFIG_HOME/mpc-rs/settings.json` (`~/.config/...`) | `$XDG_DATA_HOME/mpc-rs/projects/` (`~/.local/share/...`) |
+| macOS | `~/Library/Application Support/mpc-rs/settings.json` | `~/Library/Application Support/mpc-rs/projects/` |
+| Windows | `%APPDATA%\mpc-rs\settings.json` | `%APPDATA%\mpc-rs\projects\` |
+
+`MPC_RS_CONFIG_DIR` and `MPC_RS_DATA_DIR` move either folder. The project is
+saved by itself, without asking: a few seconds after each change and on quit,
+plus takes, exports, imports and saved samples into its `samples/` and
+`recordings/`. The Project menu's New, Save As and Load work beside it, so in
+the projects folder. `--project DIR` opens another folder instead (term-mpc's
+format; try a copy first) and becomes the one the next plain launch opens.
+
+The settings file keeps what belongs to this computer rather than a project:
+the input to sample from (by id, with its label), its channels, REC GAIN,
+Monitor, the threshold, touch calibrations, the takeover modes, MIDI Config,
+the MIDI ports last given with `--midi` and `--midi-out`, the coach line and
+the last project. The input, channels, REC GAIN, calibrations, takeover modes
+and MIDI Config are also written into the project, where term-mpc reads them,
+so a project still carries them. When both have a value, the settings file
+wins; a value only the project has is taken over into the settings file. A
+saved input that is not plugged in is replaced by the system default for that
+run, with a note on the status line, and stays saved for when it comes back.
+Choosing an input opens nothing; it is opened when sampling starts.
+
+`--kit DIR` plays a kit without saving it (settings are still kept).
+`--no-project` plays the bundled kit and writes nothing at all, settings
+included; the status line then shows `not saved: no project folder`, and takes
+stay in memory (up to 20 minutes, or until memory runs out). `--read-only`
+also writes nothing at all and shows `read-only`.
 
 SAMPLE SELECT shows `samples/` as folders. SHIFT+B3 there opens a file menu:
 new folder, rename, move to a folder, delete and restore. A move or rename
@@ -141,8 +168,9 @@ for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
 Then, from a clone of this repository:
 
 ```sh
-just run                    # the full panel
+just run                    # the full panel, on the project open last time
 just run --project DIR      # open a term-mpc project folder; edits are saved into it
+just run --no-project       # the bundled kit; nothing is written anywhere
 just run --project DIR --read-only   # open it without writing anything
 just run --kit DIR          # play another kit (not saved)
 just run --simple           # the simple pad grid with a transport bar
@@ -155,8 +183,9 @@ just check all              # fmt, clippy, tests
 
 On Linux, `just install-desktop` builds a release and adds an mpc-rs entry,
 with its icon, to the application menu; arguments after it go into the entry,
-for example `just install-desktop --project ~/beats --fullscreen`. The entry
-runs this checkout's binary. `just uninstall-desktop` removes exactly what it
+for example `just install-desktop --fullscreen`. Without `--project` the
+entry opens the last project, as `just run` does. The entry runs this
+checkout's binary. `just uninstall-desktop` removes exactly what it
 wrote. Both use `$XDG_DATA_HOME` (`~/.local/share` when unset), then refresh
 the menu and icon caches with `update-desktop-database`,
 `gtk-update-icon-cache` and `kbuildsycoca6` where installed; an old icon
@@ -170,8 +199,10 @@ Get Info window.
 
 | Flag | What it does |
 | --- | --- |
+| (none) | the project open last time, or the first project (see Your files) |
 | `--project DIR` | open and save a term-mpc project folder (see Your files) |
-| `--read-only` | write nothing: no saves, takes, exports or imports |
+| `--no-project` | the bundled kit; write nothing, settings included |
+| `--read-only` | write nothing: no saves, takes, exports, imports or settings |
 | `--kit DIR` | play a project or a folder of WAVs; never saved |
 | `--simple`, `--probe` | the simple pad grid, with the touch probe readout for `--probe` |
 | `--fullscreen` | start fullscreen |
@@ -204,8 +235,8 @@ in a line. The status line of the panel says where it is:
 - No `touch:` note on Linux: the touchscreen could not be read and the window
   plays, two fingers at most; `--touch direct` says why on the terminal.
 
-Calibrations are kept with the project (`--project`), by the touchscreen's
-name and the window geometry; a resize learns again. Touches outside the
+Calibrations are kept in the settings file (see Your files), by the
+touchscreen's name and the window geometry; a resize learns again. Touches outside the
 window, or while another window has focus, play nothing. The probe
 (`just probe`) shows the same state in its `PATH` and `CALIB` rows.
 
@@ -247,12 +278,15 @@ of one, or an index; `--midi list` prints the ports. `--midi-channel 1-16`
 (default all), `--midi-note <n>` the note of pad 1 (default 36, pads 2-16
 follow), `--midi-velocity linear|soft|hard|full`. MIDI hits play and record
 but do not take part in ERASE. `--midi-out <port>` names the output for clock,
-Thru and Pad MIDI Out; what is sent is set in MIDI Config (SHIFT+PAD 8), and
-the settings are kept with the project.
+Thru and Pad MIDI Out; what is sent is set in MIDI Config (SHIFT+PAD 8). The
+settings and the ports are kept for the next launch; `--midi off` forgets the
+input port.
 
 **Sampling.** `--input <name|default|index>` chooses the input to sample
-from; `--input list` prints them. The device is opened only when sampling
-starts, and a missing one is never swapped for another. Takes are 44.1 kHz
+from; `--input list` prints them; without it the input chosen last time (on
+the Settings page or with `--input`) is used, else the system default. The
+device is opened only when sampling starts; a saved one that is missing is
+replaced by the system default for that run only, and says so. Takes are 44.1 kHz
 24-bit WAVs in the project's `samples/`.
 
 `--kit DIR` takes a folder with a term-mpc `project.json`, or a folder of

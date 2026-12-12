@@ -4,9 +4,9 @@
 build:
     cargo build --workspace --release
 
-# Run all tests (no audio device, no window)
+# Run all tests (no audio device, no window; per-user folders point at scratch)
 test:
-    cargo test --workspace
+    MPC_RS_CONFIG_DIR=/tmp/mpc-rs-test/config MPC_RS_DATA_DIR=/tmp/mpc-rs-test/data XDG_CONFIG_HOME=/tmp/mpc-rs-test/xdg-config XDG_DATA_HOME=/tmp/mpc-rs-test/xdg-data cargo test --workspace
 
 # Open the pad window (mpc-rs flags: just run --help)
 [positional-arguments]
@@ -33,6 +33,7 @@ roundtrip termmpc:
     mkdir -p "$out"
     cargo run -q -p mpc-core --example roundtrip -- fixtures/projects "$out"
     just _term scripts/golden/roundtrip.mts "{{termmpc}}" fixtures/projects "$out"
+    export MPC_RS_CONFIG_DIR=/tmp/mpc-rs-test/config MPC_RS_DATA_DIR=/tmp/mpc-rs-test/data XDG_CONFIG_HOME=/tmp/mpc-rs-test/xdg-config XDG_DATA_HOME=/tmp/mpc-rs-test/xdg-data
     MPC_RS_PANEL_SAVE_DIR="$out/panel" cargo test -q -p mpc-app a_project_saved_from_the_panel_keeps_unknown_keys > /dev/null
     just _term scripts/golden/panel-save.mts "{{termmpc}}" fixtures/projects/starter-beat/project.json "$out/panel"
     MPC_RS_PANEL_FOLDER_DIR="$out/folder" cargo test -q -p mpc-app a_sample_moved_into_a_subfolder_is_saved_as_a_local_path > /dev/null
