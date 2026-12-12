@@ -25,6 +25,8 @@ mod song;
 mod song_ui;
 mod term_mpc;
 mod transport;
+mod walk;
+mod workflows;
 
 use crate::panel::gfx;
 use std::path::PathBuf;

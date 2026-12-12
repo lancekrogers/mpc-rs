@@ -1,0 +1,286 @@
+//! The guide's recording workflows and a first-time user's tasks, walked press by press.
+
+use mpc_core::record::RecState;
+
+use super::record_ui::feed;
+use super::walk::{Walk, record_take, studio, wait_for_take};
+use crate::panel::engine::screen::ScreenId;
+use crate::panel::model::{Light, TransportState};
+
+fn state(w: &Walk) -> TransportState {
+    w.r.view().transport.state
+}
+
+fn beat(w: &mut Walk, pads: &[usize]) {
+    for &p in pads {
+        w.hit(p).run(0.2);
+    }
+}
+
+#[test]
+fn quickstart() {
+    let (r, ctl) = studio("wf-quick");
+    let mut w = Walk::new("quickstart", r);
+    w.step("launch").at(ScreenId::Sample);
+    w.hit(0).hit(1).step("play-pads");
+    w.tap("sampleselect")
+        .step("sample-select")
+        .at(ScreenId::Browser);
+    w.turn("encoder", 1).step("browse");
+    w.tap("encoder").step("load-onto-pad");
+    w.tap("b1").step("back-to-sample");
+    w.tap("seq").step("sequence-mode").at(ScreenId::Seq);
+    w.tap("play").run(0.4).step("play-sequence");
+    w.hit(1).run(0.1).step("queue-next");
+    w.tap("stop").run(0.05).step("stop");
+    w.shift_pad(3).step("count-in-on");
+    w.tap("seqrecord").run(0.02).step("rec-armed");
+    assert_eq!(state(&w), TransportState::Armed);
+    assert_eq!(w.r.view().light("seqrecord"), Light::Blink);
+    w.tap("play").run(0.3).step("count-in");
+    w.run(2.0);
+    beat(&mut w, &[0, 2, 1]);
+    w.step("recording");
+    w.tap("stop").run(0.05).step("take-kept");
+    w.shift_pad(15).step("project-page").at(ScreenId::Project);
+    w.turn("encoder", 2).tap("encoder").step("new-project-asks");
+    w.tap("b3").run(0.2).step("new-project");
+    w.tap("samplerecord")
+        .step("sample-record")
+        .at(ScreenId::Record);
+    let before = record_take(&mut w, &ctl, 12);
+    w.step("recording-take");
+    w.hit(12);
+    wait_for_take(&mut w, 12, before);
+    w.step("take-on-pad");
+    w.tap("sample").hit(12).step("hear-take");
+    w.turn("k1", 8).step("edit-start");
+    w.finish();
+}
+
+#[test]
+fn recording_sequences() {
+    let (r, _ctl) = studio("wf-seqrec");
+    let mut w = Walk::new("recording-sequences", r);
+    w.tap("seq").step("sequence-mode");
+    w.turn("k1", 1).step("two-bars");
+    w.shift_pad(3).step("count-in");
+    w.shift_tap("taptempo").step("metronome");
+    w.shift_pad(9).step("rec-quantize");
+    w.tap("seqrecord").run(0.02).step("armed");
+    w.tap("play").run(0.3).step("counting-in");
+    assert!(matches!(state(&w), TransportState::CountIn { .. }));
+    w.run(2.0);
+    beat(&mut w, &[0, 0, 2]);
+    w.step("recording");
+    w.tap("seqrecord").run(0.05).step("record-off-playing");
+    w.tap("seqrecord").run(0.05).step("overdub");
+    beat(&mut w, &[1, 1]);
+    w.step("overdub-notes");
+    w.tap("stop").run(0.05).step("stopped");
+    let n = w.r.m.session.project.sequences[0].events.len();
+    assert!(n >= 4, "{n}");
+    w.shift_tap("minus").step("undo");
+    assert!(w.r.m.session.project.sequences[0].events.len() < n);
+    w.tap("sample").tap("play").run(0.1);
+    w.r.press("erase");
+    w.r.hit(0, 100);
+    w.run(4.2);
+    w.r.release("erase");
+    w.step("erase-while-playing");
+    w.tap("stop").run(0.05);
+    w.tap("seqrecord").run(0.02);
+    w.hold("erase", &[2]).step("erase-asks");
+    w.tap("b3").step("erased-events");
+    w.shift_tap("minus").step("undo-erase");
+    w.finish();
+}
+
+#[test]
+fn sample_record() {
+    let (r, ctl) = studio("wf-sample");
+    let mut w = Walk::new("sample-record", r);
+    w.tap("samplerecord")
+        .step("sample-record")
+        .at(ScreenId::Record);
+    w.shift_tap("sample")
+        .step("input-config")
+        .at(ScreenId::InputConfig);
+    w.tap("back").step("back");
+    w.turn("k3", 66).step("threshold");
+    let before = w.r.m.kit.pads[12].sample;
+    w.hit(12).run(0.05).step("armed");
+    assert_eq!(w.r.m.sampling.as_ref().unwrap().state(), RecState::Armed);
+    feed(&ctl, 24_000, 0.5);
+    super::record_ui::wait(&mut w.r, |r| {
+        r.m.sampling.as_ref().unwrap().state() == RecState::Recording
+    });
+    w.step("recording");
+    w.tap("samplerecord");
+    wait_for_take(&mut w, 12, before);
+    assert_eq!(w.r.m.screen, ScreenId::Sample);
+    assert_eq!(w.r.m.sel, 12, "the new sample is selected");
+    w.step("take-on-pad");
+    w.tap("sample").hit(12).step("hear");
+    w.finish();
+}
+
+#[test]
+fn resample_and_save() {
+    let (r, _ctl) = studio("wf-resample");
+    let mut w = Walk::new("resample-save", r);
+    w.tap("seqrecord").tap("play").run(0.3);
+    beat(&mut w, &[0, 1, 2]);
+    w.run(1.5).tap("stop").run(0.05).step("a-sequence");
+    w.shift_pad(10).step("resample-page").at(ScreenId::Resample);
+    w.hit(12).step("resampled");
+    assert!(w.r.m.kit.pads[12].sample.is_some(), "{}", w.r.status());
+    w.tap("sample").hit(12).step("select-pad");
+    w.shift_tap("sampleselect")
+        .step("save-sample-name")
+        .at(ScreenId::Name);
+    w.tap("b3").step("sample-saved");
+    let dir = w.r.m.session.dir.clone().unwrap();
+    assert!(
+        std::fs::read_dir(dir.join("samples")).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".wav")),
+    );
+    w.shift_pad(15).step("project-page").at(ScreenId::Project);
+    w.row(0).step("project-saved");
+    assert!(dir.join("project.json").is_file());
+    w.finish();
+}
+
+#[test]
+fn chop_and_layer_chops_into_one_sequence() {
+    let (r, _ctl) = studio("wf-chop");
+    let mut w = Walk::new("chop-layers", r);
+    w.hit(0).tap("chop").step("chop").at(ScreenId::Chop);
+    w.turn("k3", 2).step("eight-regions");
+    w.tap("seqrecord").tap("play").run(2.1).step("recording");
+    beat(&mut w, &[0, 1]);
+    w.run(1.6).step("first-layer");
+    beat(&mut w, &[2, 3]);
+    w.run(1.6).step("second-layer");
+    w.tap("stop").run(0.05).step("stopped");
+    let ev = &w.r.m.session.project.sequences[0].events;
+    assert!(ev.len() >= 4, "{ev:?}");
+    w.finish();
+}
+
+#[test]
+fn erase_copy_and_undo() {
+    let (r, _ctl) = studio("wf-erase");
+    let mut w = Walk::new("erase-copy-undo", r);
+    w.r.press("erase");
+    w.step("erase-held");
+    w.r.hit(3, 100);
+    w.r.release("erase");
+    w.step("pad-erased-notice");
+    assert!(w.r.m.kit.pads[3].sample.is_none());
+    w.tap("coach").step("undone-by-notice");
+    assert!(w.r.m.kit.pads[3].sample.is_some());
+    w.hit(0);
+    w.r.press("shift");
+    w.r.press("erase");
+    w.step("copy-held");
+    w.r.hit(5, 100);
+    w.r.release("erase");
+    w.r.release("shift");
+    w.step("copied");
+    w.shift_tap("minus").step("copy-undone");
+    w.tap("seqrecord").tap("play").run(2.1);
+    beat(&mut w, &[0, 1]);
+    w.tap("stop").run(0.05).step("seq-recorded");
+    w.tap("seqrecord").run(0.02);
+    w.hold("erase", &[1]).step("seq-erase-asks");
+    w.tap("b3").step("seq-erased");
+    w.shift_tap("minus").step("seq-undone");
+    w.finish();
+}
+
+fn vintage() -> i32 {
+    let names = mpc_core::fx::knob::knob_fx_names();
+    names.iter().position(|n| *n == "Vintage Emulator").unwrap() as i32
+}
+
+#[test]
+fn resample_pads_by_hand_and_guided() {
+    let (r, _ctl) = studio("wf-rspads");
+    let mut w = Walk::new("resample-pads", r);
+    w.tap("seqrecord").tap("play").run(2.1);
+    beat(&mut w, &[0, 1, 2]);
+    w.tap("stop").run(0.05).step("a-beat");
+    w.tap("mute").hit(2).step("mute-others");
+    w.tap("mute");
+    w.shift_tap("knobfx")
+        .step("fx-select")
+        .at(ScreenId::FxSelect);
+    w.turn("encoder", vintage())
+        .tap("encoder")
+        .step("vintage-emulator");
+    assert_eq!(w.r.m.session.fx.knob_fx.kind, "Vintage Emulator");
+    w.hit(0).hit(1).step("feeding-pads");
+    w.tap("back").tap("knobfx").step("engaged");
+    w.shift_pad(10).step("resample-page");
+    w.hit(12).step("resampled");
+    w.tap("knobfx")
+        .tap("mute")
+        .hit(2)
+        .tap("mute")
+        .step("put-back");
+    let by_hand = w.total;
+    w.menu("Resample pads")
+        .step("guided-pads")
+        .at(ScreenId::ResamplePads);
+    w.hit(0).hit(1).tap("b3").step("guided-effect");
+    w.turn("encoder", vintage() + 1)
+        .tap("b3")
+        .step("guided-destination");
+    w.tap("b2").step("replace-events");
+    w.hit(13).step("guided-done");
+    let guided = w.finish() - by_hand;
+    assert!(guided < by_hand, "guided {guided} vs by hand {by_hand}");
+}
+
+#[test]
+fn first_time_user_tasks() {
+    let (r, ctl) = studio("wf-first");
+    let mut w = Walk::new("first-time", r);
+    w.hit(3)
+        .tap("sampleselect")
+        .turn("encoder", 2)
+        .tap("encoder");
+    w.step("load-a-sample");
+    w.tap("b1").step("back");
+    w.turn("k1", 6).turn("k2", -6).step("trim");
+    w.tap("b1").turn("k1", -4).step("pad-volume");
+    w.tap("b2").turn("k1", 2).step("pad-pitch");
+    w.tap("padfx").step("pad-fx").at(ScreenId::PadFx);
+    w.r.press("sample");
+    w.r.release("sample");
+    w.tap("seq").turn("k1", 1).step("two-bars");
+    w.tap("seqrecord").tap("play").run(2.1);
+    beat(&mut w, &[0, 2, 0, 2, 1]);
+    w.run(3.0).tap("stop").run(0.05).step("two-bar-beat");
+    w.shift_tap("minus").step("fix-wrong-note");
+    w.hit(1).step("second-sequence");
+    w.tap("seqrecord").tap("play").run(2.1);
+    beat(&mut w, &[1, 1]);
+    w.tap("stop").run(0.05).step("second-recorded");
+    w.tap("help").step("menu-open").at(ScreenId::Menu);
+    w.tap("help");
+    w.menu("Song").step("song").at(ScreenId::Song);
+    w.hit(0).tap("b3").hit(1).tap("b3").step("chained");
+    w.tap("b1").tap("b2").step("export-name");
+    w.tap("b3");
+    w.r.finish_export();
+    w.step("exported");
+    w.tap("back");
+    w.shift_pad(15).row(0).step("saved");
+    let _ = ctl;
+    w.finish();
+}
