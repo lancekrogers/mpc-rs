@@ -59,12 +59,14 @@ fn quickstart() {
     w.run(4.0).step("seq-2-playing");
     assert_eq!(w.r.m.t().sequence, 1);
     w.tap("stop").run(0.05).step("stop");
-    w.hit(8).step("empty-seq-9");
+    w.hit(8).run(0.02).step("empty-seq-9");
     w.r.press("b1");
     w.turn("encoder", 4).step("bpm-window");
     w.r.release("b1");
     w.tap("b3").step("rec-quantize");
-    w.turn("k1", -1).step("length");
+    let bars = w.r.m.session.project.sequences[8].bars;
+    w.turn("k1", 1).step("length");
+    assert!(w.r.m.session.project.sequences[8].bars > bars, "SEQ 9's length");
     w.tap("seqrecord").run(0.02).step("rec-armed");
     assert_eq!(state(&w), TransportState::Armed);
     assert_eq!(w.r.view().light("seqrecord"), Light::Blink);
