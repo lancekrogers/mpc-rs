@@ -206,7 +206,11 @@ impl Mixer {
         let Some(p) = self.kit.pads.get_mut(pad) else {
             return;
         };
-        *param_field(p, param) = value;
+        let was_muted = p.mute;
+        set_param_value(p, param, value);
+        if p.mute && !was_muted {
+            self.cut_pad(pad);
+        }
         for v in self.voices.iter_mut().filter(|v| v.active && v.pad == pad) {
             v.refresh(&self.kit.pads[v.params_pad]);
         }
@@ -635,7 +639,35 @@ fn limiter_release(rate: u32) -> f64 {
     1.0 - (-1.0 / (0.08 * rate as f64)).exp()
 }
 
-pub(crate) fn param_field(p: &mut PadParams, param: AutoParam) -> &mut f64 {
+/// An automated parameter's value; the mute is 1 or 0.
+pub(crate) fn param_value(p: &PadParams, param: AutoParam) -> f64 {
+    match param {
+        AutoParam::Volume => p.volume_db,
+        AutoParam::Pan => p.pan,
+        AutoParam::Semi => p.semi,
+        AutoParam::Fine => p.fine,
+        AutoParam::AmpAttack => p.amp_attack,
+        AutoParam::AmpDecay => p.amp_decay,
+        AutoParam::FenvAttack => p.fenv_attack,
+        AutoParam::FenvDecay => p.fenv_decay,
+        AutoParam::FenvDepth => p.fenv_depth,
+        AutoParam::VelSens => p.vel_sens,
+        AutoParam::Offset => p.offset,
+        AutoParam::Cutoff => p.cutoff,
+        AutoParam::Reso => p.reso,
+        AutoParam::Mute => f64::from(u8::from(p.mute)),
+    }
+}
+
+/// Sets an automated parameter; the mute is on from 0.5.
+pub(crate) fn set_param_value(p: &mut PadParams, param: AutoParam, value: f64) {
+    match param {
+        AutoParam::Mute => p.mute = value >= 0.5,
+        other => *param_field(p, other) = value,
+    }
+}
+
+fn param_field(p: &mut PadParams, param: AutoParam) -> &mut f64 {
     match param {
         AutoParam::Volume => &mut p.volume_db,
         AutoParam::Pan => &mut p.pan,
@@ -650,6 +682,7 @@ pub(crate) fn param_field(p: &mut PadParams, param: AutoParam) -> &mut f64 {
         AutoParam::Offset => &mut p.offset,
         AutoParam::Cutoff => &mut p.cutoff,
         AutoParam::Reso => &mut p.reso,
+        AutoParam::Mute => unreachable!("the mute is not a number field"),
     }
 }
 

@@ -477,6 +477,11 @@ pub fn automation(before: &PadParams, after: &PadParams) -> Vec<(AutoParam, f64)
         (AutoParam::VelSens, before.vel_sens, after.vel_sens),
         (AutoParam::Offset, before.offset, after.offset),
         (AutoParam::Cutoff, before.cutoff, after.cutoff),
+        (
+            AutoParam::Mute,
+            f64::from(u8::from(before.mute)),
+            f64::from(u8::from(after.mute)),
+        ),
     ];
     pairs
         .into_iter()

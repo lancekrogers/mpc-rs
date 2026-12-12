@@ -2,7 +2,7 @@
 //! automation, ERASE, Note Repeat.
 
 use super::{Host, Off, Prev, Seq, Triggers, md};
-use crate::mixer::param_field;
+use crate::mixer::param_value;
 use crate::params::js_round;
 use crate::project::AutoParam;
 use crate::seq::data::Edit;
@@ -178,7 +178,7 @@ impl Seq {
             };
             let slot = &mut self.base[a.pad as usize * params + a.param as usize];
             if slot.is_none() {
-                *slot = Some(*param_field(pad, a.param));
+                *slot = Some(param_value(pad, a.param));
             }
             out.param(self.offset(tick, start), a.pad, a.param, a.value);
         }

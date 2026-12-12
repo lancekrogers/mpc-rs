@@ -12,6 +12,7 @@ mod latch;
 mod menus;
 mod menus_ui;
 mod midi;
+mod mute_rec;
 mod navigation;
 mod pad_fx;
 mod pad_params;

@@ -172,6 +172,8 @@ pub struct Status {
     peak_l: AtomicU32,
     peak_r: AtomicU32,
     sounding: [AtomicU64; 2],
+    /// Pads the engine plays muted, recorded mutes included, as last rendered.
+    muted: [AtomicU64; 2],
     /// Each pad's playhead, 0..1 of its sample as f32 bits (NaN: not sounding).
     playheads: Playheads,
     /// The compressor's gain reduction, dB as f32 bits.
@@ -276,6 +278,12 @@ impl Status {
     /// Pads with a voice sounding, as last rendered.
     pub fn sounding(&self, pad: usize) -> bool {
         let word = self.sounding[(pad / 64).min(1)].load(Ordering::Relaxed);
+        pad < 128 && word & (1 << (pad % 64)) != 0
+    }
+
+    /// Pads the engine plays muted, a sequence's recorded mutes included, as last rendered.
+    pub fn muted(&self, pad: usize) -> bool {
+        let word = self.muted[(pad / 64).min(1)].load(Ordering::Relaxed);
         pad < 128 && word & (1 << (pad % 64)) != 0
     }
     pub(crate) fn note_dropped(&self) {
@@ -617,6 +625,14 @@ impl Engine {
             let mut bits = 0u64;
             for (i, on) in sounding.iter().skip(w * 64).take(64).enumerate() {
                 bits |= u64::from(*on) << i;
+            }
+            word.store(bits, r);
+        }
+        let pads = &self.player.mixer().kit().pads;
+        for (w, word) in s.muted.iter().enumerate() {
+            let mut bits = 0u64;
+            for (i, p) in pads.iter().skip(w * 64).take(64).enumerate() {
+                bits |= u64::from(p.mute) << i;
             }
             word.store(bits, r);
         }

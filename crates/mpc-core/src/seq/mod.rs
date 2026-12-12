@@ -499,7 +499,7 @@ impl Seq {
             if let Some(v) = b.take()
                 && let Some(p) = host.pads.get_mut(i / n)
             {
-                *crate::mixer::param_field(p, AutoParam::ALL[i % n]) = v;
+                crate::mixer::set_param_value(p, AutoParam::ALL[i % n], v);
             }
         }
         for r in &mut self.repeats {

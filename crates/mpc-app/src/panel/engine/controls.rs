@@ -261,6 +261,13 @@ impl EngineModel {
         }
         let shifted = shift || self.shift();
         self.holds.press(id, self.now);
+        let erase_armed = super::latch::armed(self) == Some(super::latch::Armed::Erase);
+        if id == "mute" && (self.holds.is_down("erase") || erase_armed) {
+            self.ui.latch.armed = None;
+            self.holds.mark_done("mute");
+            super::erase_auto::ask_mutes(self);
+            return;
+        }
         if super::latch::control(self, id, shifted) {
             return;
         }

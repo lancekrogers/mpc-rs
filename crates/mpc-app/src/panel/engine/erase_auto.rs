@@ -1,6 +1,7 @@
 //! ERASE held while turning a pad-parameter knob in Sample Mode, or moving the FADER set to a
 //! pad parameter: asks, then erases that parameter's automation for the selected pad in the
-//! current sequence (guide p.41).
+//! current sequence (guide p.41). ERASE + MUTE asks the same way for every recorded mute in
+//! the current sequence.
 
 use mpc_core::project::AutoParam;
 
@@ -28,12 +29,33 @@ fn auto_param(p: P) -> Option<AutoParam> {
     })
 }
 
+/// Stands for every pad in an ask.
+const ANY_PAD: u8 = u8::MAX;
+
+fn matches(a: &mpc_core::project::AutoEvent, pad: u8, param: AutoParam) -> bool {
+    (pad == ANY_PAD || a.pad == pad) && a.param == param
+}
+
 fn count(m: &EngineModel, pad: u8, param: AutoParam) -> usize {
     m.session.project.sequences[current(m)]
         .automation
         .iter()
-        .filter(|a| a.pad == pad && a.param == param)
+        .filter(|a| matches(a, pad, param))
         .count()
+}
+
+/// ERASE + MUTE: asks, then erases every recorded mute in the current sequence.
+pub fn ask_mutes(m: &mut EngineModel) {
+    let seq = current(m) + 1;
+    let n = count(m, ANY_PAD, AutoParam::Mute);
+    if n == 0 {
+        m.say(format!("no recorded mutes in SEQ {seq:02}"));
+        return;
+    }
+    m.ui.erase_auto = Some((ANY_PAD, AutoParam::Mute));
+    m.say(format!(
+        "erase the {n} recorded mutes in SEQ {seq:02}? B3 Do It, B1 Cancel"
+    ));
 }
 
 /// K`k` turned with ERASE held.
@@ -133,7 +155,7 @@ pub fn press(m: &mut EngineModel, b: usize) -> bool {
     ));
     m.session.project.sequences[i]
         .automation
-        .retain(|a| !(a.pad == pad && a.param == param));
+        .retain(|a| !matches(a, pad, param));
     m.sequence_changed(i);
     m.say(format!(
         "{n} {} automation events erased",

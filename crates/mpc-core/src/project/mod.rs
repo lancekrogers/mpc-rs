@@ -69,10 +69,12 @@ pub enum AutoParam {
     Offset,
     Cutoff,
     Reso,
+    /// The pad's mute: 1 muted, 0 not. Recorded from MUTE taps while recording.
+    Mute,
 }
 
 impl AutoParam {
-    pub const ALL: [AutoParam; 13] = [
+    pub const ALL: [AutoParam; 14] = [
         AutoParam::Volume,
         AutoParam::Pan,
         AutoParam::Semi,
@@ -86,6 +88,7 @@ impl AutoParam {
         AutoParam::Offset,
         AutoParam::Cutoff,
         AutoParam::Reso,
+        AutoParam::Mute,
     ];
 
     pub fn name(self) -> &'static str {
@@ -103,6 +106,7 @@ impl AutoParam {
             AutoParam::Offset => "offset",
             AutoParam::Cutoff => "cutoff",
             AutoParam::Reso => "reso",
+            AutoParam::Mute => "mute",
         }
     }
 

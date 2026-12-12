@@ -76,9 +76,10 @@ fn pad_look(m: &EngineModel, local: usize) -> PadLook {
     let six = levels::from_project(&m.session.project).1;
     let source = if six.on { six.pad } else { abs };
     let p = m.pad(source);
+    let muted = p.mute || m.controller().is_some_and(|c| c.status().muted(source));
     let name = m.sample_name(source).unwrap_or("").to_string();
     let mut tags = String::new();
-    if p.mute {
+    if muted {
         tags.push('M');
     }
     if p.looping {
@@ -94,7 +95,7 @@ fn pad_look(m: &EngineModel, local: usize) -> PadLook {
     let colour = if marked {
         Tone::Red
     } else if m.mute_mode {
-        if p.mute { Tone::Red } else { Tone::Yellow }
+        if muted { Tone::Red } else { Tone::Yellow }
     } else {
         Tone::Blue
     };
@@ -112,7 +113,7 @@ fn pad_look(m: &EngineModel, local: usize) -> PadLook {
         lit: m.kit.pads[source].sample.is_some() || marked || m.mute_mode,
         flash,
         selected: abs == m.sel,
-        muted: p.mute,
+        muted,
         tags,
         level: None,
     }

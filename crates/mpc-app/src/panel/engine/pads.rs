@@ -96,13 +96,24 @@ impl EngineModel {
             self.say(format!("pad {} selected · {name}", self.pad_label(abs)));
             return Role::Nothing;
         }
-        if self.mute_mode && matches!(self.screen, ScreenId::Sample | ScreenId::Chop) {
+        let samples = matches!(self.screen, ScreenId::Sample | ScreenId::Chop)
+            || self.screen == ScreenId::Seq && super::seq::pads_play(self);
+        if self.mute_mode && samples {
             self.edit_pad(abs, |p| p.mute = !p.mute);
             let muted = self.pad(abs).mute;
+            let t = self.t();
             self.say(format!(
-                "pad {} {}",
+                "pad {} {}{}",
                 self.pad_label(abs),
-                if muted { "muted" } else { "unmuted" }
+                if muted { "muted" } else { "unmuted" },
+                if t.recording {
+                    format!(
+                        " - recorded into SEQ {} (ERASE + MUTE erases)",
+                        t.sequence + 1
+                    )
+                } else {
+                    String::new()
+                }
             ));
             return Role::Nothing;
         }

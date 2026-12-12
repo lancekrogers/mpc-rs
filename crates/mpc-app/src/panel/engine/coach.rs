@@ -83,7 +83,10 @@ fn text(m: &EngineModel) -> String {
             pad(p as usize)
         );
     }
-    if m.ui.erase_auto.is_some() {
+    if let Some((_, param)) = m.ui.erase_auto {
+        if param == mpc_core::project::AutoParam::Mute {
+            return "Erase the recorded mutes? B3 Do It, B1 Cancel".into();
+        }
         return "Erase this automation? B3 Do It, B1 Cancel".into();
     }
     if let Some(line) = super::latch::coach(m) {
