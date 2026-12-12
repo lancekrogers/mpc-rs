@@ -100,6 +100,7 @@ impl Rig {
                     time: Duration::ZERO,
                     force: None,
                     area: None,
+                    raw: Default::default(),
                 })
                 .collect(),
             seen: self.now() + Duration::from_millis(4),
@@ -379,6 +380,7 @@ fn sized(id: u64, phase: Phase, (u, v): (f64, f64), area: f64) -> Contact {
         time: Duration::ZERO,
         force: None,
         area: Some(area),
+        raw: Default::default(),
     }
 }
 
@@ -391,7 +393,10 @@ fn contact_size_from_the_device_sets_velocity_and_pressure() {
         contacts: vec![c],
         seen,
     };
-    for (i, a) in [0.10, 0.30, 0.15, 0.25].into_iter().enumerate() {
+    r.probe
+        .expr
+        .set_touch(mpc_core::expression::TouchVelocity::Pressure);
+    for (i, a) in [0.10, 0.30, 0.15, 0.25, 0.2, 0.28].into_iter().enumerate() {
         let id = 20 + i as u64;
         r.step(vec![frame(sized(id, Phase::Down, SPOTS[4], a))], vec![]);
         r.step(vec![frame(sized(id, Phase::Up, SPOTS[4], a))], vec![]);

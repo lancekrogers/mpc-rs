@@ -25,6 +25,12 @@ pub trait PanelModel {
     fn set_setting(&mut self, _key: &str, _value: Option<serde_json::Value>) {}
     /// The screen takes touch: a touchscreen was found or a window touch arrived.
     fn touch_seen(&mut self) {}
+    /// How a touch or click on a pad sets its velocity.
+    fn touch_velocity(&self) -> mpc_core::expression::TouchVelocity {
+        Default::default()
+    }
+    /// Once a frame: whether the newest touch asked for Pressure and played by position.
+    fn touch_fell_back(&mut self, _fell_back: bool) {}
 }
 
 /// Which finger, the mouse, or which key holds a pad or control down.

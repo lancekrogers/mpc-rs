@@ -1,6 +1,7 @@
 //! Settings: the computer's side of the device's configuration menus, on one page. The
 //! audio input (picked from a list, by id), its channels, an input test with a level, the
-//! monitor mode, the output, touch calibration, the takeover modes and the MIDI ports.
+//! monitor mode, the output, touch calibration and velocity, the takeover modes and the MIDI
+//! ports.
 //! Showing the page opens nothing; only TEST opens the input, until it is turned off or the
 //! page is left. The output and the MIDI ports are read-only here: they are set at launch.
 
@@ -34,6 +35,7 @@ enum Row {
     Gain,
     Output,
     Touch,
+    TouchVelocity,
     Params,
     KnobFx,
     Fader,
@@ -44,7 +46,7 @@ enum Row {
     Preview,
 }
 
-const ROWS: [Row; 15] = [
+const ROWS: [Row; 16] = [
     Row::Input,
     Row::Channels,
     Row::Test,
@@ -52,6 +54,7 @@ const ROWS: [Row; 15] = [
     Row::Gain,
     Row::Output,
     Row::Touch,
+    Row::TouchVelocity,
     Row::Params,
     Row::KnobFx,
     Row::Fader,
@@ -197,6 +200,7 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
             ),
             Row::Output => ("Audio Output".into(), output_text(m)),
             Row::Touch => ("Touch".into(), touch_text(m)),
+            Row::TouchVelocity => ("Touch Velocity".into(), touch_velocity_text(m)),
             Row::Params => ("Param Takeover".into(), t.params.label().into()),
             Row::KnobFx => ("Knob FX Takeover".into(), t.knob_fx.label().into()),
             Row::Fader => ("Fader Takeover".into(), t.fader.label().into()),
@@ -336,6 +340,7 @@ fn step(m: &mut EngineModel, dir: i32, round: bool) {
             m.say("Audio Output is read-only: the app plays through the system's default output")
         }
         Row::Touch => reset_touch(m),
+        Row::TouchVelocity => touch_velocity_step(m, dir, round),
         Row::Params | Row::KnobFx | Row::Fader => {
             let r = row(m);
             let mode = match r {
@@ -361,6 +366,41 @@ fn step(m: &mut EngineModel, dir: i32, round: bool) {
             });
         }
     }
+}
+
+pub fn touch_velocity_text(m: &EngineModel) -> String {
+    use mpc_core::expression::TouchVelocity as T;
+    match m.ui.touch_velocity {
+        T::Full => "FULL (every touch at full level)".into(),
+        T::Position => "POSITION (higher on the pad is louder)".into(),
+        T::Pressure if m.ui.touch_fell_back => "PRESSURE (not usable here: by position)".into(),
+        T::Pressure => "PRESSURE (where the screen measures it)".into(),
+    }
+}
+
+fn touch_velocity_step(m: &mut EngineModel, dir: i32, round: bool) {
+    use mpc_core::expression::TouchVelocity as T;
+    let n = T::ALL.len() as i32;
+    let i = T::ALL
+        .iter()
+        .position(|t| *t == m.ui.touch_velocity)
+        .unwrap_or(0) as i32;
+    let next = if round {
+        (i + 1).rem_euclid(n)
+    } else {
+        (i + dir).clamp(0, n - 1)
+    };
+    m.ui.touch_velocity = T::ALL[next as usize];
+    m.ui.touch_fell_back = false;
+    m.say(format!("touch velocity: {}", touch_velocity_text(m)));
+}
+
+/// The newest touch fell back from Pressure to position: said once, when it starts.
+pub fn touch_fell_back(m: &mut EngineModel, fell_back: bool) {
+    if fell_back && !m.ui.touch_fell_back {
+        m.say("Touch Velocity PRESSURE: this screen's touch-down pressure does not follow the hit yet, so pads play by position");
+    }
+    m.ui.touch_fell_back = fell_back;
 }
 
 fn reset_touch(m: &mut EngineModel) {

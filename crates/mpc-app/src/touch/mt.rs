@@ -36,6 +36,16 @@ pub struct Contact {
     pub force: Option<f64>,
     /// 0..1 on the touch (else the approach) major axis, where the device has one.
     pub area: Option<f64>,
+    /// The device's own values behind `force` and `area`.
+    pub raw: Raw,
+}
+
+/// Raw axis values of a contact; None where the device has no such axis or has not reported
+/// one since the contact began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Raw {
+    pub pressure: Option<i32>,
+    pub major: Option<i32>,
 }
 
 /// The size axes a device reports besides position.
@@ -66,14 +76,18 @@ pub enum Fed {
     Resync,
 }
 
+/// A slot's size values are None from a new tracking id until the device reports them, so a
+/// new contact never inherits the last one's (often the 0 sent at its lift).
 #[derive(Debug, Clone, Copy)]
 struct Slot {
     tracking: i32,
     x: i32,
     y: i32,
-    pressure: i32,
-    major: i32,
-    width: i32,
+    pressure: Option<i32>,
+    major: Option<i32>,
+    width: Option<i32>,
+    /// Size codes reported since the last SYN, which a new tracking id in the same frame keeps.
+    fresh: u8,
     moved: bool,
     reported: Option<(i32, u64)>,
 }
@@ -84,12 +98,37 @@ impl Default for Slot {
             tracking: -1,
             x: 0,
             y: 0,
-            pressure: 0,
-            major: 0,
-            width: 0,
+            pressure: None,
+            major: None,
+            width: None,
+            fresh: 0,
             moved: false,
             reported: None,
         }
+    }
+}
+
+fn bit(code: u16) -> u8 {
+    match code {
+        ABS_MT_PRESSURE => 1,
+        ABS_MT_TOUCH_MAJOR => 2,
+        ABS_MT_WIDTH_MAJOR => 4,
+        _ => 0,
+    }
+}
+
+impl Slot {
+    fn begin(&mut self, tracking: i32) {
+        if tracking >= 0 && tracking != self.tracking {
+            for code in [ABS_MT_PRESSURE, ABS_MT_TOUCH_MAJOR, ABS_MT_WIDTH_MAJOR] {
+                if self.fresh & bit(code) == 0
+                    && let Some(f) = slot_size(self, code)
+                {
+                    *f = None;
+                }
+            }
+        }
+        self.tracking = tracking;
     }
 }
 
@@ -151,7 +190,7 @@ impl Mt {
     pub fn set_slot_sizes(&mut self, code: u16, values: &[i32]) {
         for (slot, v) in self.slots.iter_mut().zip(values) {
             if let Some(f) = slot_size(slot, code) {
-                *f = *v;
+                *f = Some(*v);
             }
         }
     }
@@ -185,14 +224,15 @@ impl Mt {
                 if let Some(slot) = self.current.and_then(|s| self.slots.get_mut(s))
                     && let Some(f) = slot_size(slot, code)
                 {
-                    *f = value;
+                    *f = Some(value);
+                    slot.fresh |= bit(code);
                     slot.moved = true;
                 }
             }
             (EV_ABS, ABS_MT_TRACKING_ID | ABS_MT_POSITION_X | ABS_MT_POSITION_Y) => {
                 if let Some(slot) = self.current.and_then(|s| self.slots.get_mut(s)) {
                     match code {
-                        ABS_MT_TRACKING_ID => slot.tracking = value,
+                        ABS_MT_TRACKING_ID => slot.begin(value),
                         ABS_MT_POSITION_X => {
                             slot.x = value;
                             slot.moved = true;
@@ -248,11 +288,15 @@ impl Mt {
         let size = self.size;
         for slot in &mut self.slots {
             let pos = [self.x.norm(slot.x), self.y.norm(slot.y)];
-            let force = size.pressure.map(|a| a.unit(slot.pressure));
-            let area = size
-                .major
-                .map(|a| a.unit(slot.major))
-                .or_else(|| size.width.map(|a| a.unit(slot.width)));
+            let force = size.pressure.and_then(|a| slot.pressure.map(|v| a.unit(v)));
+            let area = match size.major {
+                Some(a) => slot.major.map(|v| a.unit(v)),
+                None => size.width.and_then(|a| slot.width.map(|v| a.unit(v))),
+            };
+            let raw = Raw {
+                pressure: size.pressure.and(slot.pressure),
+                major: size.major.and(slot.major).or(size.width.and(slot.width)),
+            };
             let contact = |id, phase| Contact {
                 id,
                 phase,
@@ -260,6 +304,7 @@ impl Mt {
                 time,
                 force,
                 area,
+                raw,
             };
             match slot.reported {
                 Some((t, id)) if t == slot.tracking && slot.moved => {
@@ -279,12 +324,13 @@ impl Mt {
                 out.push(contact(id, Phase::Down));
             }
             slot.moved = false;
+            slot.fresh = 0;
         }
         out
     }
 }
 
-fn slot_size(slot: &mut Slot, code: u16) -> Option<&mut i32> {
+fn slot_size(slot: &mut Slot, code: u16) -> Option<&mut Option<i32>> {
     match code {
         ABS_MT_PRESSURE => Some(&mut slot.pressure),
         ABS_MT_TOUCH_MAJOR => Some(&mut slot.major),
@@ -494,7 +540,11 @@ mod tests {
         };
         let mut mt = Mt::new(1, AX, AX).with_size(size);
         let out = run(&mut mt, &[tid(1), (EV_ABS, ABS_MT_WIDTH_MAJOR, 25), SYN]);
-        assert_eq!(sizes(&out[0]), vec![(Some(0.0), Some(0.5))]);
+        assert_eq!(
+            sizes(&out[0]),
+            vec![(None, Some(0.5))],
+            "pressure not reported yet is unknown, not 0"
+        );
         assert_eq!(
             size.codes().collect::<Vec<_>>(),
             vec![ABS_MT_PRESSURE, ABS_MT_WIDTH_MAJOR]
@@ -502,6 +552,48 @@ mod tests {
         let mut plain = Mt::new(1, AX, AX);
         let out = run(&mut plain, &[tid(1), (EV_ABS, ABS_MT_PRESSURE, 9), SYN]);
         assert_eq!(sizes(&out[0]), vec![(None, None)]);
+    }
+
+    fn press(v: i32) -> (u16, u16, i32) {
+        (EV_ABS, ABS_MT_PRESSURE, v)
+    }
+
+    fn raws(f: &Fed) -> Vec<Raw> {
+        match f {
+            Fed::Frame(cs) => cs.iter().map(|c| c.raw).collect(),
+            other => panic!("not a frame: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_new_contact_never_inherits_the_last_ones_sizes() {
+        let mut mt = Mt::new(1, AX, AX).with_size(sized());
+        run(
+            &mut mt,
+            &[tid(1), x(1), press(60), SYN, press(0), tid(-1), SYN],
+        );
+        let out = run(&mut mt, &[tid(2), x(2), SYN, press(10), SYN]);
+        assert_eq!(frame(&out[0]), vec![(2, Phase::Down)]);
+        assert_eq!(sizes(&out[0]), vec![(None, None)], "the lift's 0 is stale");
+        assert_eq!(raws(&out[0])[0], Raw::default());
+        assert_eq!(sizes(&out[1])[0].0, Some(10.0 / 255.0), "then it arrives");
+        assert_eq!(raws(&out[1])[0].pressure, Some(10));
+    }
+
+    #[test]
+    fn sizes_in_the_down_frame_are_used_whatever_their_order() {
+        let mut mt = Mt::new(1, AX, AX).with_size(sized());
+        run(&mut mt, &[tid(1), press(60), SYN, press(0), tid(-1), SYN]);
+        let after = run(
+            &mut mt,
+            &[tid(2), press(10), (EV_ABS, ABS_MT_TOUCH_MAJOR, 3), SYN],
+        );
+        assert_eq!(sizes(&after[0]), vec![(Some(10.0 / 255.0), Some(0.03))]);
+        run(&mut mt, &[press(0), tid(-1), SYN]);
+        let before = run(&mut mt, &[press(12), tid(3), SYN]);
+        assert_eq!(frame(&before[0]), vec![(3, Phase::Down)]);
+        assert_eq!(raws(&before[0])[0].pressure, Some(12));
+        assert_eq!(raws(&before[0])[0].major, None, "major was not reported");
     }
 
     #[test]

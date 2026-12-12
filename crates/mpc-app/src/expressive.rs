@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use egui::{Key, Pos2, Rect};
 use mpc_core::PADS;
 use mpc_core::expression::{
-    ContactKey, ExpressionEngine, Hit, PressureUpdate, Readout, Sample, VelocitySource,
+    ContactKey, ExpressionEngine, Hit, PressureUpdate, Readout, Sample, TouchVelocity,
+    VelocitySource,
 };
 
 use crate::layout::KEY_VELOCITY;
@@ -74,6 +75,15 @@ impl PadExpression {
             area,
         };
         self.engine.down(key, pad, s)
+    }
+
+    pub fn set_touch(&mut self, mode: TouchVelocity) {
+        self.engine.settings.touch = mode;
+    }
+
+    /// Whether the newest touch asked for Pressure and was played by position instead.
+    pub fn fell_back(&self) -> bool {
+        self.engine.last.is_some_and(|r| r.fallback)
     }
 
     pub fn press(&mut self, key: ContactKey, pad: usize, velocity: u8) -> Hit {
@@ -153,11 +163,15 @@ fn describe(r: &Readout) -> String {
             format!("  learning n{n}")
         }
     });
+    let source = if r.fallback {
+        "position*"
+    } else {
+        r.source.label()
+    };
     format!(
-        "EXPR    pad {} vel {} {}  force {} area {}  press {:.2}{range}",
+        "EXPR    pad {} vel {} {source}  force {} area {}  press {:.2}{range}",
         r.pad + 1,
         r.velocity,
-        r.source.label(),
         opt(r.force),
         opt(r.area),
         r.pressure
@@ -177,9 +191,10 @@ mod tests {
     }
 
     #[test]
-    fn with_nothing_measured_velocity_matches_the_old_height_rule() {
+    fn by_position_velocity_matches_the_height_rule() {
         let r = rects();
         let mut e = PadExpression::default();
+        e.set_touch(TouchVelocity::Position);
         for i in 0..=120 {
             let pos = pos2(150.0, 190.0 + i as f32 * 1.37);
             let pad = 5;
@@ -192,6 +207,7 @@ mod tests {
     fn a_drag_on_the_pad_is_pressure_and_the_readout_shows_it() {
         let r = rects();
         let mut e = PadExpression::default();
+        e.set_touch(TouchVelocity::Position);
         assert_eq!(e.readout(), "EXPR    none yet");
         e.tick(1.0);
         let k = mouse_key();
@@ -222,7 +238,8 @@ mod tests {
     fn the_readout_names_force_once_learned() {
         let r = rects();
         let mut e = PadExpression::default();
-        for (i, f) in [0.1, 0.6, 0.3, 0.5].into_iter().enumerate() {
+        e.set_touch(TouchVelocity::Pressure);
+        for (i, f) in [0.1, 0.6, 0.3, 0.5, 0.2, 0.4].into_iter().enumerate() {
             let k = touch_key(4, i as u64);
             e.down(k, 2, r[2], r[2].center(), Some(f), Some(0.2));
             e.up(k);
@@ -245,6 +262,7 @@ mod tests {
             force: Some(1.0),
             area: Some(0.999),
             pressure: 1.0,
+            fallback: true,
             learned: Some((u32::MAX, false, (1.0, 1.0))),
         };
         let line = describe(&r);
@@ -300,8 +318,9 @@ mod tests {
         use egui::TouchPhase::{End, Move, Start};
         let r = rects();
         let mut p = Probe::default();
+        p.expr.set_touch(TouchVelocity::Pressure);
         let top = r[0].center_top() + vec2(0.0, 2.0);
-        for (i, f) in [0.1, 0.7, 0.3, 0.5].into_iter().enumerate() {
+        for (i, f) in [0.1, 0.7, 0.3, 0.5, 0.2, 0.6].into_iter().enumerate() {
             let id = i as u64;
             p.handle(
                 &[touch(id, Start, top, Some(f)), touch(id, End, top, None)],
@@ -311,7 +330,7 @@ mod tests {
         p.expr.tick(1.0);
         let hits = p.handle(&[touch(9, Start, top, Some(0.12))], &r);
         assert!(
-            hits[0].velocity < 30,
+            hits[0].velocity < 60,
             "a light touch high on the pad: {hits:?}"
         );
         assert!(

@@ -1,6 +1,7 @@
 //! Settings that belong to this computer, not to a project: the input, its channels and
 //! REC GAIN, monitoring, the threshold, touch calibrations, takeover modes, MIDI ports and
-//! MIDI Config, the coach line, big lists, sample preview and the last project open. Kept in one JSON file in the
+//! MIDI Config, the coach line, big lists, sample preview, touch velocity and the last project
+//! open. Kept in one JSON file in the
 //! user's config folder, written atomically.
 //!
 //! The ones term-mpc also reads from a project are written into the project too, so a
@@ -21,6 +22,7 @@ pub const COACH: &str = "coach";
 /// Unset follows the screen (on with touch).
 pub const BIG_LISTS: &str = "bigLists";
 pub const PREVIEW: &str = "samplePreview";
+pub const TOUCH_VELOCITY: &str = "touchVelocity";
 
 /// Where a key that is also kept in a project lives there.
 #[derive(Clone, Copy)]

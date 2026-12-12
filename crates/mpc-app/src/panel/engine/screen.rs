@@ -126,6 +126,10 @@ pub struct UiState {
     pub resample_pads: super::resample_pads::ResamplePadsUi,
     /// The coach line is turned off in Settings.
     pub coach_off: bool,
+    pub touch_velocity: mpc_core::expression::TouchVelocity,
+    /// Pressure was chosen but the newest touch played by position: the screen's touch-down
+    /// readings have not proven to follow the hit.
+    pub touch_fell_back: bool,
 }
 
 #[allow(unused_variables)]

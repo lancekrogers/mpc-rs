@@ -31,51 +31,70 @@ fn area(time: f64, up: f32, a: f64) -> Sample {
 
 /// Taps that teach the device a range for whatever `s` measures.
 fn teach(e: &mut ExpressionEngine, s: impl Fn(f64) -> Sample) {
-    for (i, m) in [0.1, 0.5, 0.2, 0.4, 0.3].into_iter().enumerate() {
+    for (i, m) in [0.1, 0.5, 0.2, 0.4, 0.3, 0.45].into_iter().enumerate() {
         let k = key(1000 + i as u64);
         e.down(k, 0, s(m));
         e.up(k);
     }
 }
 
+fn engine(mode: TouchVelocity) -> ExpressionEngine {
+    ExpressionEngine::new(Settings {
+        touch: mode,
+        ..Settings::default()
+    })
+}
+
 #[test]
-fn without_force_or_size_velocity_is_where_the_pad_was_hit() {
+fn by_default_every_touch_is_full() {
     let mut e = ExpressionEngine::default();
+    for up in [-1.0, 0.0, 0.3, 1.0, 2.0] {
+        let h = e.down(key(1), 3, force(0.0, up, 0.01));
+        assert_eq!((h.velocity, h.source), (127, VelocitySource::Full));
+    }
+}
+
+#[test]
+fn by_position_velocity_is_the_height_on_the_pad_from_the_floor() {
+    let mut e = engine(TouchVelocity::Position);
     for i in 0..=200 {
         let up = i as f32 / 200.0 * 1.2 - 0.1;
         let h = e.down(key(1), 3, at(0.0, up));
-        let want = (1.0 + up.clamp(0.0, 1.0) * 126.0).round() as u8;
+        let n = up.clamp(0.0, 1.0);
+        let want = (f32::from(AUDIBLE_FLOOR) + n * f32::from(127 - AUDIBLE_FLOOR)).round() as u8;
         assert_eq!(h.velocity, want, "{up}");
         assert_eq!(h.source, VelocitySource::Position);
     }
-    assert_eq!(e.down(key(1), 0, at(0.0, 0.0)).velocity, 1, "never 0");
+    assert_eq!(e.down(key(1), 0, at(0.0, 0.0)).velocity, AUDIBLE_FLOOR);
     assert_eq!(e.down(key(1), 0, at(0.0, 1.0)).velocity, 127);
 }
 
 #[test]
-fn force_is_used_once_the_device_has_shown_a_range() {
-    let mut e = ExpressionEngine::default();
+fn force_is_used_once_the_device_has_proven_a_range() {
+    let mut e = engine(TouchVelocity::Pressure);
     let first = e.down(key(1), 0, force(0.0, 0.9, 0.2));
     assert_eq!(first.source, VelocitySource::Position, "not learned yet");
+    assert!(first.fallback);
     e.up(key(1));
     teach(&mut e, |f| force(0.0, 0.5, f));
     let soft = e.down(key(2), 0, force(0.0, 0.9, 0.15));
     let hard = e.down(key(3), 1, force(0.0, 0.1, 0.45));
     assert_eq!(soft.source, VelocitySource::Force);
-    assert!(hard.velocity > soft.velocity + 60, "{soft:?} {hard:?}");
-    let floor = e.down(key(4), 1, force(0.0, 0.1, 0.0));
-    assert_eq!(floor.velocity, 1);
+    assert!(!soft.fallback);
+    assert!(hard.velocity > soft.velocity + 40, "{soft:?} {hard:?}");
+    let light = e.down(key(4), 1, force(0.0, 0.1, 0.05));
+    assert_eq!(light.velocity, AUDIBLE_FLOOR);
     let r = e.last.unwrap();
     assert_eq!(
         (r.source, r.force, r.area),
-        (VelocitySource::Force, Some(0.0), None)
+        (VelocitySource::Force, Some(0.05), None)
     );
     assert!(r.learned.unwrap().1);
 }
 
 #[test]
 fn contact_size_stands_in_when_there_is_no_force() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Pressure);
     teach(&mut e, |a| area(0.0, 0.5, a));
     let small = e.down(key(1), 0, area(0.0, 0.5, 0.12));
     let big = e.down(key(2), 0, area(0.0, 0.5, 0.48));
@@ -85,7 +104,7 @@ fn contact_size_stands_in_when_there_is_no_force() {
 
 #[test]
 fn a_force_that_never_varies_falls_through_to_size() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Pressure);
     teach(&mut e, |a| Sample {
         force: Some(1.0),
         ..area(0.0, 0.5, a)
@@ -101,40 +120,144 @@ fn a_force_that_never_varies_falls_through_to_size() {
     assert_eq!(h.source, VelocitySource::Area);
 }
 
+/// The screen that played nothing: touch-down pressure about 10 of 255 every time (or the
+/// last lift's 0), contact size 0-3 of 255.
+#[test]
+fn a_screen_whose_touch_down_readings_carry_nothing_plays_by_position() {
+    let mut e = engine(TouchVelocity::Pressure);
+    let forces = [
+        10.0, 0.0, 10.0, 10.0, 0.0, 10.0, 10.0, 10.0, 0.0, 10.0, 10.0, 10.0,
+    ];
+    let majors = [2.0, 1.0, 3.0, 2.0, 1.0, 0.0, 3.0, 2.0, 1.0, 2.0, 3.0, 1.0];
+    for (i, (f, a)) in forces.iter().zip(majors).enumerate() {
+        let s = Sample {
+            force: Some(f / 255.0),
+            area: Some(a / 255.0),
+            ..at(0.0, 0.5)
+        };
+        let h = e.down(key(i as u64), 0, s);
+        e.up(key(i as u64));
+        assert_eq!(h.source, VelocitySource::Position, "tap {i}");
+        assert!(h.fallback);
+        assert_eq!(h.velocity, 84, "tap {i}: half way up the pad");
+    }
+}
+
+#[test]
+fn no_touch_ever_plays_below_the_audible_floor() {
+    let values = [
+        None,
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+        Some(f64::NEG_INFINITY),
+        Some(-1.0),
+        Some(0.0),
+        Some(1e-9),
+        Some(0.04),
+        Some(0.5),
+        Some(1.0),
+        Some(7.0),
+    ];
+    let ups = [
+        f32::NAN,
+        f32::NEG_INFINITY,
+        -3.0,
+        0.0,
+        0.001,
+        0.5,
+        1.0,
+        4.0,
+        f32::INFINITY,
+    ];
+    for mode in TouchVelocity::ALL {
+        for curve in [
+            VelocityCurve::Linear,
+            VelocityCurve::Soft,
+            VelocityCurve::Hard,
+        ] {
+            for sensitivity in [0.0, 0.5, 1.0, 3.0, f64::NAN] {
+                let mut e = ExpressionEngine::new(Settings {
+                    curve,
+                    sensitivity,
+                    full_level: false,
+                    touch: mode,
+                });
+                let mut id = 0;
+                for &f in &values {
+                    for &a in &values {
+                        for &up in &ups {
+                            id += 1;
+                            let s = Sample {
+                                time: 0.0,
+                                up,
+                                force: f,
+                                area: a,
+                            };
+                            let h = e.down(key(id), 0, s);
+                            assert!(
+                                h.velocity >= AUDIBLE_FLOOR && h.velocity <= 127,
+                                "{mode:?} {curve:?} {sensitivity} {s:?}: {h:?}"
+                            );
+                            assert!(h.pressure.is_finite(), "{s:?}: {h:?}");
+                            e.up(key(id));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn each_device_learns_its_own_range() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Pressure);
     teach(&mut e, |f| force(0.0, 0.5, f));
     let other = ContactKey { device: 9, id: 1 };
     assert_eq!(
         e.down(other, 0, force(0.0, 0.5, 0.3)).source,
         VelocitySource::Position
     );
-    assert!(e.ranges(DEV).unwrap().hit_force.trusted());
+    assert!(proven(&e.ranges(DEV).unwrap().hit_force));
     assert!(!e.ranges(9).unwrap().hit_force.trusted());
 }
 
 #[test]
 fn curve_sensitivity_and_full_level() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Position);
     let lin = e.down(key(1), 0, at(0.0, 0.25)).velocity;
     e.settings.curve = VelocityCurve::Soft;
     let soft = e.down(key(1), 0, at(0.0, 0.25)).velocity;
     e.settings.curve = VelocityCurve::Hard;
     let hard = e.down(key(1), 0, at(0.0, 0.25)).velocity;
     assert!(soft > lin && lin > hard, "{soft} {lin} {hard}");
-    assert!(hard >= 1);
+    assert!(hard >= AUDIBLE_FLOOR);
     e.settings.curve = VelocityCurve::Linear;
     e.settings.sensitivity = 2.0;
-    assert_eq!(e.down(key(1), 0, at(0.0, 0.25)).velocity, 64);
+    assert_eq!(e.down(key(1), 0, at(0.0, 0.25)).velocity, 84);
     assert_eq!(e.down(key(1), 0, at(0.0, 0.75)).velocity, 127);
     e.settings.full_level = true;
     assert_eq!(e.down(key(1), 0, at(0.0, 0.0)).velocity, 127);
     assert_eq!(e.fixed_velocity(100), 127);
     e.settings.full_level = false;
-    assert_eq!(e.fixed_velocity(0), 1);
+    assert_eq!(
+        e.fixed_velocity(0),
+        1,
+        "keys and MIDI keep their own velocity"
+    );
     let k = e.press(key(2), 4, 100, VelocitySource::Key, 0.0);
     assert_eq!((k.velocity, k.pressure), (100, 1.0));
+    e.settings.touch = TouchVelocity::Full;
+    let k = e.press(key(2), 4, 30, VelocitySource::Midi, 0.0);
+    assert_eq!(k.velocity, 30, "Full is for touches only");
+}
+
+#[test]
+fn the_modes_round_trip_by_key() {
+    for t in TouchVelocity::ALL {
+        assert_eq!(TouchVelocity::parse(t.key()), Some(t));
+    }
+    assert_eq!(TouchVelocity::parse("loud"), None);
+    assert_eq!(TouchVelocity::default(), TouchVelocity::Full);
 }
 
 #[test]
@@ -212,7 +335,7 @@ fn updates_are_rate_limited_and_the_rest_flushed_by_tick() {
 
 #[test]
 fn force_pressure_follows_the_held_range_once_learned() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Pressure);
     teach(&mut e, |f| force(0.0, 0.5, f));
     for i in 0..4 {
         let k = key(50 + i);

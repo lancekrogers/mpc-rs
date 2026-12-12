@@ -1,5 +1,6 @@
 use egui::{Key, Pos2, Rect, Vec2, pos2, vec2};
 use mpc_core::PADS;
+use mpc_core::expression::AUDIBLE_FLOOR;
 
 pub const KEY_VELOCITY: u8 = 100;
 
@@ -52,7 +53,8 @@ pub fn velocity_at(rect: Rect, pos: Pos2) -> u8 {
         return KEY_VELOCITY;
     }
     let up = ((rect.bottom() - pos.y) / rect.height()).clamp(0.0, 1.0);
-    (1.0 + up * 126.0).round() as u8
+    let floor = f32::from(AUDIBLE_FLOOR);
+    (floor + up * (127.0 - floor)).round() as u8
 }
 
 pub fn split_probe(area: Rect, probe_height: f32) -> (Rect, Rect) {
@@ -100,9 +102,9 @@ mod tests {
     fn velocity_rises_toward_the_top_of_the_pad() {
         let r = Rect::from_min_size(pos2(0.0, 100.0), vec2(50.0, 100.0));
         assert_eq!(velocity_at(r, pos2(10.0, 100.0)), 127);
-        assert_eq!(velocity_at(r, pos2(10.0, 150.0)), 64);
-        assert_eq!(velocity_at(r, pos2(10.0, 200.0)), 1);
-        assert_eq!(velocity_at(r, pos2(10.0, 250.0)), 1);
+        assert_eq!(velocity_at(r, pos2(10.0, 150.0)), 84);
+        assert_eq!(velocity_at(r, pos2(10.0, 200.0)), AUDIBLE_FLOOR);
+        assert_eq!(velocity_at(r, pos2(10.0, 250.0)), AUDIBLE_FLOOR);
     }
 
     #[test]

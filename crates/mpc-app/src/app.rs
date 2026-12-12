@@ -98,7 +98,11 @@ impl PadApp {
             buttons: Buttons::default(),
             bar: Vec::new(),
             pad_names,
-            probe: Probe::default(),
+            probe: Probe::with_touch(if show_probe {
+                mpc_core::expression::TouchVelocity::Pressure
+            } else {
+                mpc_core::expression::TouchVelocity::Position
+            }),
             audio,
             show_probe,
             rects: [Rect::NOTHING; PADS],

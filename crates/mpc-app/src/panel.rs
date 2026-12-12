@@ -93,6 +93,7 @@ impl<M: PanelModel> Panel<M> {
         let ppp = ui.ctx().pixels_per_point();
         self.input.set_ppp(ppp);
         self.input.tick(now);
+        self.input.expr.set_touch(self.model.touch_velocity());
         if let Some(direct) = self.direct.as_mut() {
             let geometry = ui.input(|i| {
                 (
@@ -125,6 +126,7 @@ impl<M: PanelModel> Panel<M> {
         for a in &actions {
             self.model.act(a.clone());
         }
+        self.model.touch_fell_back(self.input.expr.fell_back());
         let busy = self.model.tick(now);
         let mut view = self.drawn_view(&layout, ppp);
         self.input.follow_sheet(&layout, &view);

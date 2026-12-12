@@ -73,6 +73,12 @@ pub struct Probe {
 }
 
 impl Probe {
+    pub fn with_touch(mode: mpc_core::expression::TouchVelocity) -> Probe {
+        let mut p = Probe::default();
+        p.expr.set_touch(mode);
+        p
+    }
+
     pub fn active_touches(&self) -> usize {
         self.active.len()
     }
@@ -315,6 +321,8 @@ mod tests {
     #[test]
     fn each_finger_hits_its_own_pad_and_the_emulated_mouse_is_ignored() {
         let mut p = Probe::default();
+        p.expr
+            .set_touch(mpc_core::expression::TouchVelocity::Position);
         let a = pos2(50.0, 380.0);
         let b = pos2(350.0, 20.0);
         let hits = p.handle(
@@ -329,7 +337,7 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert_eq!((hits[0].pad, hits[0].source), (0, Source::Touch));
         assert_eq!((hits[1].pad, hits[1].source), (15, Source::Touch));
-        assert!(hits[1].velocity > 100 && hits[0].velocity < 30);
+        assert!(hits[1].velocity > 100 && hits[0].velocity < 60);
         assert_eq!(p.active_touches(), 2);
         assert_eq!(p.max_simultaneous, 2);
         assert_eq!(p.pointer_ignored, 1);

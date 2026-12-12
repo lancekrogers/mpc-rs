@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::EngineModel;
 use super::record::Monitor;
-use crate::machine::{BIG_LISTS, COACH, LAST_PROJECT, MONITOR, PREVIEW, THRESHOLD};
+use crate::machine::{BIG_LISTS, COACH, LAST_PROJECT, MONITOR, PREVIEW, THRESHOLD, TOUCH_VELOCITY};
 
 /// Seconds between looks for changed settings.
 pub const EVERY: f64 = 0.5;
@@ -18,7 +18,7 @@ fn monitor_key(m: Monitor) -> &'static str {
 }
 
 /// The settings kept outside the project come back: monitor, threshold, the coach line, big
-/// lists and sample preview.
+/// lists, sample preview and touch velocity.
 pub fn restore(m: &mut EngineModel) {
     let mon = match m.machine.str(MONITOR) {
         Some("auto") => Some(Monitor::Auto),
@@ -37,6 +37,13 @@ pub fn restore(m: &mut EngineModel) {
     }
     m.ui.big.setting = m.machine.get(BIG_LISTS).and_then(Value::as_bool);
     m.ui.preview.setting = m.machine.get(PREVIEW).and_then(Value::as_bool);
+    if let Some(t) = m
+        .machine
+        .str(TOUCH_VELOCITY)
+        .and_then(mpc_core::expression::TouchVelocity::parse)
+    {
+        m.ui.touch_velocity = t;
+    }
 }
 
 /// Takes the settings as they are now and writes the file when one changed.
@@ -53,6 +60,8 @@ pub fn sync(m: &mut EngineModel) {
     m.machine.set(BIG_LISTS, m.ui.big.setting.map(Value::from));
     m.machine
         .set(PREVIEW, m.ui.preview.setting.map(Value::from));
+    m.machine
+        .set(TOUCH_VELOCITY, Some(m.ui.touch_velocity.key().into()));
     if m.machine.tracks_project
         && let Some(dir) = &m.session.dir
     {

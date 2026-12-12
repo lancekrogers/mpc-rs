@@ -145,6 +145,7 @@ impl Rig {
                     time: Duration::ZERO,
                     force: None,
                     area,
+                    raw: Default::default(),
                 })
                 .collect(),
             seen: self.now() + Duration::from_millis(4),
@@ -526,9 +527,15 @@ fn a_restored_fit_that_disagrees_with_two_taps_is_dropped_and_forgotten() {
 fn contact_size_from_the_device_sets_velocity_and_pressure_on_the_panel() {
     let mut r = Rig::new(Settings::default());
     r.calibrate();
+    r.input
+        .expr
+        .set_touch(mpc_core::expression::TouchVelocity::Pressure);
     let at = r.pad(5);
     let mut velocities = Vec::new();
-    for (i, area) in [0.10, 0.30, 0.15, 0.25, 0.12, 0.3].into_iter().enumerate() {
+    for (i, area) in [0.10, 0.30, 0.15, 0.25, 0.2, 0.28, 0.12, 0.3]
+        .into_iter()
+        .enumerate()
+    {
         let id = 20 + i as u64;
         let down = r.dev_sized(&[(id, Phase::Down, at)], Some(area));
         r.step(vec![down], vec![]);
@@ -542,9 +549,9 @@ fn contact_size_from_the_device_sets_velocity_and_pressure_on_the_panel() {
             velocities.push(velocity);
         }
     }
-    assert_eq!(velocities.len(), 6);
+    assert_eq!(velocities.len(), 8);
     assert!(
-        velocities[5] > velocities[4] + 40,
+        velocities[7] > velocities[6] + 40,
         "a wider contact hits harder: {velocities:?}"
     );
     let down = r.dev_sized(&[(40, Phase::Down, at)], Some(0.12));

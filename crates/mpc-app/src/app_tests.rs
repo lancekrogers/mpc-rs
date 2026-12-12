@@ -86,7 +86,11 @@ fn velocity_follows_where_the_finger_lands() {
     ];
     frame(&ctx, &mut app, events);
     assert!(app.played[0].velocity > 120, "{:?}", app.played);
-    assert!(app.played[1].velocity < 8, "{:?}", app.played);
+    assert!(
+        app.played[1].velocity < mpc_core::expression::AUDIBLE_FLOOR + 5,
+        "{:?}",
+        app.played
+    );
 }
 
 #[test]

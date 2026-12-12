@@ -1,7 +1,8 @@
 //! Pad expression for every pad source: a hit velocity at touch-down, then a continuous
-//! pressure while held. Velocity comes from the platform's force where it reports one, else
-//! the contact's size, else where on the pad it landed. Pressure follows force or size, or
-//! without either, the contact's height on the pad it went down on.
+//! pressure while held. A touch's velocity follows [`TouchVelocity`]: full, where on the pad
+//! it landed, or the platform's force (else contact size) once its touch-down readings have
+//! proven to vary with the hit. A touch never sounds below [`AUDIBLE_FLOOR`]. Pressure follows
+//! force or size, or without either, the contact's height on the pad it went down on.
 //!
 //! Pressure is smoothed with a one-pole filter of time constant [`PRESSURE_TAU`] (5 ms, under
 //! the engine's own 15 ms Pad FX ramp) and sent at most once per [`MIN_INTERVAL`] per contact.
@@ -23,6 +24,44 @@ pub const MIN_INTERVAL: f64 = 0.004;
 pub const DEADBAND: f64 = 1.0 / 256.0;
 /// The device key MIDI contacts are filed under.
 pub const MIDI_DEVICE: u64 = u64::MAX;
+/// The softest velocity a touch plays: about -20 dB at full velocity sensitivity.
+pub const AUDIBLE_FLOOR: u8 = 40;
+/// Touch-down readings needed before force or size may set velocity.
+pub const PROVEN_AFTER: u32 = 6;
+/// The touch-down range, as a share of the axis, that shows a reading follows the hit.
+pub const PROVEN_SPAN: f64 = 0.05;
+
+/// How a touch on a pad sets its velocity. Keys and MIDI keep their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TouchVelocity {
+    /// Every touch at 127, the pad's full level.
+    #[default]
+    Full,
+    /// Higher on the pad is louder, from [`AUDIBLE_FLOOR`] at the bottom edge.
+    Position,
+    /// The touch-down force (else size) where the device has shown it varies; else Position.
+    Pressure,
+}
+
+impl TouchVelocity {
+    pub const ALL: [TouchVelocity; 3] = [
+        TouchVelocity::Full,
+        TouchVelocity::Position,
+        TouchVelocity::Pressure,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            TouchVelocity::Full => "full",
+            TouchVelocity::Position => "position",
+            TouchVelocity::Pressure => "pressure",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<TouchVelocity> {
+        Self::ALL.into_iter().find(|t| t.key() == s)
+    }
+}
 
 /// One reading of a contact. `up` is the height in the pad it went down on, 0 at the
 /// bottom edge and 1 at the top (outside the pad goes past). `force` and `area` are the
@@ -44,6 +83,7 @@ pub struct ContactKey {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VelocitySource {
+    Full,
     Force,
     Area,
     Position,
@@ -54,6 +94,7 @@ pub enum VelocitySource {
 impl VelocitySource {
     pub fn label(self) -> &'static str {
         match self {
+            VelocitySource::Full => "full",
             VelocitySource::Force => "force",
             VelocitySource::Area => "area",
             VelocitySource::Position => "position",
@@ -70,6 +111,7 @@ pub struct Settings {
     pub sensitivity: f64,
     /// Every hit at 127.
     pub full_level: bool,
+    pub touch: TouchVelocity,
 }
 
 impl Default for Settings {
@@ -78,6 +120,7 @@ impl Default for Settings {
             curve: VelocityCurve::Linear,
             sensitivity: 1.0,
             full_level: false,
+            touch: TouchVelocity::Full,
         }
     }
 }
@@ -90,6 +133,8 @@ pub struct Hit {
     pub source: VelocitySource,
     /// The pressure the press starts with, 0..1.
     pub pressure: f64,
+    /// Pressure was asked for but the device has not shown usable readings: played by position.
+    pub fallback: bool,
 }
 
 impl Hit {
@@ -162,6 +207,7 @@ pub struct Readout {
     pub force: Option<f64>,
     pub area: Option<f64>,
     pub pressure: f64,
+    pub fallback: bool,
     /// Readings learned and whether the range is in use, for the source measured.
     pub learned: Option<(u32, bool, (f64, f64))>,
 }
@@ -200,17 +246,24 @@ impl ExpressionEngine {
         &mut self.devices[i].1
     }
 
-    /// 0..1 strength to velocity: sensitivity, the curve, never 0, Full Level on top.
+    /// 0..1 strength to a touch's velocity: sensitivity and the curve over the audible range,
+    /// never below [`AUDIBLE_FLOOR`], Full Level on top.
     fn velocity(&self, strength: f32) -> u8 {
         if self.settings.full_level {
             return 127;
         }
-        let mut n = strength.clamp(0.0, 1.0);
-        if self.settings.sensitivity != 1.0 {
-            n = (n * self.settings.sensitivity as f32).clamp(0.0, 1.0);
+        let mut n = if strength.is_nan() {
+            1.0
+        } else {
+            strength.clamp(0.0, 1.0)
+        };
+        let gain = self.settings.sensitivity as f32;
+        if gain.is_finite() && gain >= 0.0 && gain != 1.0 {
+            n = (n * gain).clamp(0.0, 1.0);
         }
-        let v = (1.0 + n * 126.0).round() as u8;
-        curve_velocity(self.settings.curve, v).clamp(1, 127)
+        let span = f32::from(127 - AUDIBLE_FLOOR);
+        let v = (f32::from(AUDIBLE_FLOOR) + n * span).round() as u8;
+        curve_velocity(self.settings.curve, v).clamp(AUDIBLE_FLOOR, 127)
     }
 
     /// A fixed velocity (a key), with Full Level.
@@ -226,25 +279,27 @@ impl ExpressionEngine {
     pub fn down(&mut self, key: ContactKey, pad: usize, s: Sample) -> Hit {
         self.forget(key);
         let r = *self.ranges_mut(key.device);
-        let force = s.force.filter(|f| f.is_finite());
-        let area = s.area.filter(|a| a.is_finite());
-        let (source, strength, measure, m) = match (force, area) {
-            (Some(f), _) if r.hit_force.trusted() => (
-                VelocitySource::Force,
-                r.hit_force.norm(f) as f32,
-                Measure::Force,
-                f,
-            ),
-            (_, Some(a)) if r.hit_area.trusted() => (
-                VelocitySource::Area,
-                r.hit_area.norm(a) as f32,
-                Measure::Area,
-                a,
-            ),
-            _ => (VelocitySource::Position, s.up, Measure::Slide, 0.0),
+        let reading = |v: Option<f64>| v.filter(|v| v.is_finite() && *v > 0.0);
+        let (force, area) = (reading(s.force), reading(s.area));
+        let mode = self.settings.touch;
+        let (source, strength) = match (mode, force, area) {
+            (TouchVelocity::Full, _, _) => (VelocitySource::Full, 1.0),
+            (TouchVelocity::Pressure, Some(f), _) if proven(&r.hit_force) => {
+                (VelocitySource::Force, r.hit_force.norm(f) as f32)
+            }
+            (TouchVelocity::Pressure, _, Some(a)) if proven(&r.hit_area) => {
+                (VelocitySource::Area, r.hit_area.norm(a) as f32)
+            }
+            _ => (VelocitySource::Position, s.up),
         };
-        let learned = match (measure, force, area) {
-            (Measure::Area, _, _) | (_, None, Some(_)) => Some(r.hit_area),
+        let fallback = mode == TouchVelocity::Pressure && source == VelocitySource::Position;
+        let (measure, m) = match (force, area) {
+            (Some(f), _) if r.hit_force.trusted() || r.hold_force.trusted() => (Measure::Force, f),
+            (_, Some(a)) if r.hit_area.trusted() || r.hold_area.trusted() => (Measure::Area, a),
+            _ => (Measure::Slide, 0.0),
+        };
+        let learned = match (source, force, area) {
+            (VelocitySource::Area, _, _) | (_, None, Some(_)) => Some(r.hit_area),
             (_, Some(_), _) => Some(r.hit_force),
             _ => None,
         };
@@ -255,9 +310,13 @@ impl ExpressionEngine {
         if let Some(a) = area {
             ranges.hit_area.learn(a);
         }
-        let velocity = self.velocity(strength);
+        let velocity = if source == VelocitySource::Full {
+            127
+        } else {
+            self.velocity(strength)
+        };
         let raw = match measure {
-            Measure::Slide => f64::from(s.up.clamp(0.0, 1.0)),
+            Measure::Slide => height(s.up),
             _ => self.pressure_of(key.device, measure, m),
         };
         self.live.push(Live {
@@ -282,13 +341,15 @@ impl ExpressionEngine {
             force,
             area,
             pressure: raw,
-            learned: learned.map(|r| (r.count(), r.trusted(), r.bounds())),
+            fallback,
+            learned: learned.map(|r| (r.count(), proven(&r), r.bounds())),
         });
         Hit {
             pad,
             velocity,
             source,
             pressure: raw,
+            fallback,
         }
     }
 
@@ -329,6 +390,7 @@ impl ExpressionEngine {
             velocity,
             source,
             pressure,
+            fallback: false,
         }
     }
 
@@ -355,7 +417,7 @@ impl ExpressionEngine {
         let m = match l.measure {
             Measure::Force => s.force,
             Measure::Area => s.area,
-            Measure::Slide => Some(f64::from(s.up.clamp(0.0, 1.0))),
+            Measure::Slide => Some(height(s.up)),
             Measure::Fixed => None,
         }
         .filter(|m| m.is_finite())?;
@@ -459,5 +521,21 @@ impl ExpressionEngine {
             .rev()
             .find(|l| l.pad == pad)
             .map(|l| l.value)
+    }
+}
+
+/// Touch-down readings that follow the hit: enough of them, spread over a real share of the
+/// axis. A screen that reports one value at every touch-down never proves itself.
+pub fn proven(r: &Range) -> bool {
+    let (lo, hi) = r.bounds();
+    r.trusted() && r.count() >= PROVEN_AFTER && hi - lo >= PROVEN_SPAN
+}
+
+/// The height on the pad as a 0..1 pressure; nothing usable reads as the bottom.
+fn height(up: f32) -> f64 {
+    if up.is_nan() {
+        0.0
+    } else {
+        f64::from(up.clamp(0.0, 1.0))
     }
 }

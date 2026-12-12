@@ -575,6 +575,14 @@ impl PanelModel for EngineModel {
         self.ui.big.touch = true;
     }
 
+    fn touch_velocity(&self) -> mpc_core::expression::TouchVelocity {
+        self.ui.touch_velocity
+    }
+
+    fn touch_fell_back(&mut self, fell_back: bool) {
+        settings::touch_fell_back(self, fell_back);
+    }
+
     fn tick(&mut self, now: f64) -> bool {
         self.now = now;
         let exporting = song::poll(self);

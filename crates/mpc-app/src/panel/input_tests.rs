@@ -131,6 +131,9 @@ fn two_fingers_on_one_pad_are_two_hits_and_two_releases() {
     let l = layout();
     let v = PanelView::default();
     let mut input = PanelInput::default();
+    input
+        .expr
+        .set_touch(mpc_core::expression::TouchVelocity::Position);
     let r = l.pad_rect(4);
     let (top, bottom) = (
         pos2(r.center().x, r.top() + 2.0),
@@ -155,7 +158,7 @@ fn two_fingers_on_one_pad_are_two_hits_and_two_releases() {
         })
         .collect();
     assert!(
-        vel[0] > 120 && vel[1] < 10,
+        vel[0] > 120 && vel[1] < 50,
         "velocity from where the finger lands: {vel:?}"
     );
     let got = plain(&mut input, &[touch(1, TouchPhase::End, top)], &l, &v);
