@@ -74,13 +74,14 @@ impl EngineModel {
         self.say(format!("note repeat {}", d.name()));
     }
 
-    fn transport(&mut self, c: Control) {
+    pub(super) fn transport(&mut self, c: Control) {
         let t = self.t();
         let (now, off) = (self.now, self.rec_offset());
         let cmds = self
             .deck
             .control(c, true, now, &t, &mut self.session, &self.kit, off);
         if matches!(c, Control::Undo | Control::Redo) {
+            self.ui.erased = None;
             self.kit_from_project();
             let song = self.session.project.song.clone();
             self.send([Command::Song(song)]);
@@ -363,6 +364,8 @@ impl EngineModel {
             "save" => self.save_now(),
             "back" => self.go_back(),
             "inputpick" => self.set_screen(ScreenId::Settings),
+            "help" => super::menu::toggle(self),
+            "coach" => super::coach::tap(self),
             other => {
                 let label = by_id(other).map_or(other, |b| b.label);
                 self.say(format!("{label} is not in this app"));

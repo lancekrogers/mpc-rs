@@ -25,6 +25,8 @@ pub enum ScreenId {
     Browser,
     Name,
     Settings,
+    Menu,
+    ResamplePads,
 }
 
 impl ScreenId {
@@ -42,6 +44,8 @@ impl ScreenId {
                 | ScreenId::TimeCorrect
                 | ScreenId::Name
                 | ScreenId::Settings
+                | ScreenId::Menu
+                | ScreenId::ResamplePads
         )
     }
 }
@@ -112,6 +116,12 @@ pub struct UiState {
     pub settings: super::settings::SettingsUi,
     /// ERASE + knob asked to erase this pad's automation of this parameter.
     pub erase_auto: Option<(u8, mpc_core::project::AutoParam)>,
+    /// ERASE + a pad while armed asks to erase that pad's events in the sequence.
+    pub erase_events: Option<u8>,
+    /// The pad whose sample ERASE just removed, offered for undo until the next edit.
+    pub erased: Option<usize>,
+    pub menu: super::menu::MenuUi,
+    pub resample_pads: super::resample_pads::ResamplePadsUi,
     /// The coach line is turned off in Settings.
     pub coach_off: bool,
 }
@@ -196,6 +206,8 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::Browser => &super::browser::BROWSER,
         ScreenId::Name => &super::name::NAME,
         ScreenId::Settings => &super::settings::SETTINGS,
+        ScreenId::Menu => &super::menu::MENU,
+        ScreenId::ResamplePads => &super::resample_pads::RESAMPLE_PADS,
     }
 }
 

@@ -74,9 +74,21 @@ fn ask_for(m: &mut EngineModel, p: Option<P>) {
     ));
 }
 
+/// ERASE + a pad while SEQ REC is armed: asks, then erases every event of that pad in the
+/// current sequence.
+pub fn ask_events(m: &mut EngineModel, pad: usize) {
+    m.ui.erase_events = Some(pad as u8);
+    m.say(format!(
+        "Erase all events for pad {}? B3 Do It, B1 Cancel",
+        m.pad_label(pad)
+    ));
+}
+
 /// The function buttons while asking: B1 Cancel, B3 Do It.
 pub fn button(m: &EngineModel, b: usize) -> Option<Option<Button>> {
-    m.ui.erase_auto?;
+    if m.ui.erase_auto.is_none() && m.ui.erase_events.is_none() {
+        return None;
+    }
     Some(match b {
         0 => Some(Button::new("CANCEL", false)),
         2 => Some(Button::new("DO IT", true)),
@@ -86,6 +98,24 @@ pub fn button(m: &EngineModel, b: usize) -> Option<Option<Button>> {
 
 /// A function button while asking; false when not asking.
 pub fn press(m: &mut EngineModel, b: usize) -> bool {
+    if let Some(pad) = m.ui.erase_events.take() {
+        if b != 2 {
+            m.say("erase cancelled");
+            return true;
+        }
+        let i = current(m);
+        m.undo_point();
+        let seq = &mut m.session.project.sequences[i];
+        let before = seq.events.len();
+        seq.events.retain(|e| e.pad != pad);
+        let n = before - seq.events.len();
+        m.sequence_changed(i);
+        m.say(format!(
+            "{n} events of pad {} erased (SHIFT + - undoes)",
+            m.pad_label(pad as usize)
+        ));
+        return true;
+    }
     let Some((pad, param)) = m.ui.erase_auto.take() else {
         return false;
     };

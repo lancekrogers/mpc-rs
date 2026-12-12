@@ -57,11 +57,29 @@ fn popup(m: &EngineModel) -> Option<Popup> {
             Ink::Accent,
         );
     }
-    if m.holds.is_down("erase") {
-        return box_("Erase", "hold pads".into(), Icon::None, Ink::Red);
+    if let Some(pad) = m.ui.erase_events {
+        return box_(
+            "Erase Events",
+            format!("Erase all events for Pad {}?", m.pad_label(pad as usize)),
+            Icon::None,
+            Ink::Red,
+        );
     }
     if m.copy.is_some() {
-        return box_("Copy", "pick a pad".into(), Icon::None, Ink::Amber);
+        return box_(
+            "COPY",
+            format!("{} to the pads you tap", m.pad_label(m.sel)),
+            Icon::None,
+            Ink::Amber,
+        );
+    }
+    if m.holds.is_down("erase") {
+        return box_(
+            "ERASE",
+            super::coach::erase_what(m).into(),
+            Icon::None,
+            Ink::Red,
+        );
     }
     None
 }

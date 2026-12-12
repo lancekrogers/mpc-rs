@@ -10,7 +10,7 @@ fn seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take() {
     r.tap("seqrecord");
     r.run(0.02);
     assert_eq!(r.view().transport.state, TransportState::Armed);
-    assert_eq!(r.view().light("seqrecord"), Light::Lit);
+    assert_eq!(r.view().light("seqrecord"), Light::Blink, "armed blinks");
     r.hit(0, 100);
     assert!(
         r.status().contains("armed but not playing"),
@@ -24,10 +24,16 @@ fn seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take() {
         v.transport.state,
         TransportState::CountIn { beat: 2, of: 4 }
     );
+    assert_eq!(v.light("seqrecord"), Light::Blink, "count-in blinks");
     r.hit(0, 100);
     assert!(r.status().contains("count-in 2/4"), "{}", r.status());
     r.run(1.5);
     assert_eq!(r.view().transport.state, TransportState::Recording);
+    assert_eq!(
+        r.view().light("seqrecord"),
+        Light::Lit,
+        "recording is steady"
+    );
     r.hit(2, 110);
     r.run(0.3);
     assert!(

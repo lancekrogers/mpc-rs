@@ -356,6 +356,7 @@ pub fn resample(
     let dir = session
         .writable_dir()
         .ok_or("RESAMPLE needs a project folder it may write")?;
+    session.fx.store_in(&mut session.project);
     let r = resample_to_pad(kit.clone(), &mut session.project, &dir, index, pad)
         .map_err(|e| format!("RESAMPLE failed: {e}"))?;
     let seconds = r.sample.frames() as f64 / r.sample.rate as f64;

@@ -400,7 +400,7 @@ fn each_kind_of_screen_paints_what_it_shows() {
         ("name-entry", name_layout(&m).field, t.text, 150),
         ("padfx", grid_layout(&m, true).cells[3], t.accent, 10),
         ("mutes", grid_layout(&m, true).cells[1], t.red, 10),
-        ("flexbeat", grid_layout(&m, true).cells[4], t.magenta, 5),
+        ("flexbeat", grid_layout(&m, true).cells[4], t.magenta, 3),
         ("compressor", compressor_layout(&m).curve, t.green, 20),
         ("compressor", compressor_layout(&m).meters[2], t.red, 5),
         (

@@ -27,6 +27,8 @@ pub const PAD_NUMBER: Color32 = rgb(170, 170, 176);
 pub const SELECTED: Color32 = rgb(255, 214, 60);
 /// Notes on the status line: read-only, the touch path.
 pub const BADGE: Color32 = rgb(255, 170, 30);
+pub const COACH: Color32 = rgb(150, 230, 255);
+pub const COACH_BG: Color32 = rgb(14, 34, 44);
 
 /// SHIFT functions: readable even when SHIFT is off, glowing when it is on.
 pub const SHIFT_NAME: Color32 = rgb(190, 74, 70);
@@ -125,7 +127,7 @@ pub fn cap_for(id: &str, light: Light) -> Cap {
         _ => None,
     };
     let (mut c, i) = match light {
-        Light::Lit => (lit, 0),
+        Light::Lit | Light::Blink => (lit, 0),
         Light::On => (on, 1),
         Light::Dead => (dead, 2),
     };

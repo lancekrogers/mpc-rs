@@ -78,9 +78,9 @@ struct Design {
 const BTN_H: f32 = 8.0;
 
 /// App controls the panel draws although the shared binding table marks them off-panel:
-/// the input picker opens Settings.
+/// the input picker opens Settings, HELP is the MENU button, and the coach line.
 #[cfg(test)]
-pub const PANEL_EXTRAS: [&str; 1] = ["inputpick"];
+pub const PANEL_EXTRAS: [&str; 3] = ["inputpick", "help", "coach"];
 
 fn r(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
     [x, y, w, h]
@@ -120,7 +120,7 @@ fn landscape() -> Design {
     const R: f32 = 126.0;
     const SW: f32 = 32.0;
     let mut d = Design {
-        size: [160.0, 149.0],
+        size: [160.0, 154.0],
         controls: Vec::new(),
         wordmark: r(L, 2.0, 19.0, 4.5),
         bank: r(18.0, 7.0, 16.0, 14.0),
@@ -133,7 +133,7 @@ fn landscape() -> Design {
             (r(L, 48.0, SW, 3.0), "MODE"),
             (r(R, 48.0, SW, 3.0), "PAD PLAY"),
         ],
-        status: r(L, 144.5, 156.0, 3.5),
+        status: r(L, 150.0, 156.0, 3.5),
     };
     let bw = (CW - 4.0) / 3.0;
     for (i, id) in ["b1", "b2", "b3"].into_iter().enumerate() {
@@ -142,6 +142,9 @@ fn landscape() -> Design {
     }
     d.controls
         .push(("inputpick", Kind::Button, r(L + 20.0, 2.0, SW - 20.0, 4.5)));
+    d.controls.push(("help", Kind::Button, r(R, 1.5, SW, 6.0)));
+    d.controls
+        .push(("coach", Kind::Button, r(L, 144.5, 156.0, 5.0)));
     d.controls
         .push(("mainvolume", Kind::Dial, r(L, 7.0, 14.0, 14.0)));
     row(&mut d, &["sample", "seq"], L, 52.0, SW, 1.5);
@@ -169,7 +172,7 @@ fn landscape() -> Design {
 fn portrait() -> Design {
     const W: f32 = 96.0;
     let mut d = Design {
-        size: [100.0, 238.0],
+        size: [100.0, 242.0],
         controls: Vec::new(),
         wordmark: r(2.0, 2.0, 22.0, 5.0),
         bank: r(26.0, 2.0, 10.0, 10.5),
@@ -179,7 +182,7 @@ fn portrait() -> Design {
         grille: None,
         fader_info: None,
         headings: Vec::new(),
-        status: r(2.0, 232.5, W, 3.5),
+        status: r(2.0, 236.5, W, 3.5),
     };
     let bw = (W - 4.0) / 3.0;
     for (i, id) in ["b1", "b2", "b3"].into_iter().enumerate() {
@@ -187,7 +190,11 @@ fn portrait() -> Design {
         d.controls.push((id, Kind::Button, at));
     }
     d.controls
-        .push(("inputpick", Kind::Button, r(2.0, 7.5, 22.0, 5.0)));
+        .push(("inputpick", Kind::Button, r(2.0, 7.5, 11.0, 5.0)));
+    d.controls
+        .push(("help", Kind::Button, r(14.0, 7.5, 10.0, 5.0)));
+    d.controls
+        .push(("coach", Kind::Button, r(2.0, 134.0, 96.0, 4.0)));
     let dw = (W - 4.0 * 1.5) / 5.0;
     let dials = [
         ("mainvolume", Kind::Dial),
@@ -212,7 +219,7 @@ fn portrait() -> Design {
     for (i, ids) in rows.iter().enumerate() {
         row(&mut d, ids, 2.0, 87.0 + i as f32 * (BTN_H + 1.5), W, 1.5);
     }
-    pads(&mut d, 2.0, 135.0, W, 96.0, 2.0);
+    pads(&mut d, 2.0, 138.5, W, 96.0, 2.0);
     d
 }
 
@@ -369,7 +376,10 @@ pub(crate) mod tests {
     fn every_panel_control_is_placed_once() {
         for (w, h) in SIZES {
             let l = Layout::new(screen(w, h));
-            for b in BINDINGS.iter() {
+            for b in BINDINGS
+                .iter()
+                .chain(crate::panel::table::PANEL_ONLY.iter())
+            {
                 let n = l.controls.iter().filter(|c| c.id == b.id).count();
                 let on = b.panel || PANEL_EXTRAS.contains(&b.id);
                 assert_eq!(n, usize::from(on), "{} at {w}x{h}", b.id);

@@ -10,14 +10,14 @@ use crate::capture::Sampling;
 use crate::panel::engine::screen::ScreenId;
 use crate::panel::gfx;
 
-fn fake(rate: u32, channels: u16) -> (Sampling, FakeControl) {
+pub(super) fn fake(rate: u32, channels: u16) -> (Sampling, FakeControl) {
     let (host, ctl) = FakeInputs::new(&["Test In"], None, rate, channels);
     let mut sampling = Sampling::new(Box::new(host), RecConfig::default());
     sampling.select(&InputSpec::Index(0)).unwrap();
     (sampling, ctl)
 }
 
-fn feed(ctl: &FakeControl, frames: usize, level: f32) {
+pub(super) fn feed(ctl: &FakeControl, frames: usize, level: f32) {
     let data: Vec<f32> = (0..frames)
         .map(|i| level * (i as f32 * 0.05).sin())
         .collect();
@@ -26,7 +26,7 @@ fn feed(ctl: &FakeControl, frames: usize, level: f32) {
     }
 }
 
-fn wait(r: &mut Rig, done: impl Fn(&Rig) -> bool) {
+pub(super) fn wait(r: &mut Rig, done: impl Fn(&Rig) -> bool) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !done(r) && std::time::Instant::now() < until {
         std::thread::sleep(std::time::Duration::from_millis(2));

@@ -191,12 +191,16 @@ impl EngineModel {
             }
             _ => {}
         }
-        if t.playing || t.armed {
+        if t.armed && !t.playing {
+            super::erase_auto::ask_events(self, abs);
+            return Role::Nothing;
+        }
+        if t.playing {
             let cmds = self
                 .deck
                 .pad(PadAction::Hit { pad: abs, velocity }, &t, &mut self.session);
             self.send(cmds);
-            return if t.playing { Role::Play } else { Role::Nothing };
+            return Role::Play;
         }
         if self.kit.pads[abs].sample.is_none() {
             self.say(format!("pad {} is already empty", self.pad_label(abs)));
@@ -206,6 +210,7 @@ impl EngineModel {
         erase_sample(&mut self.session.project, abs);
         self.kit.pads[abs].sample = None;
         self.session.dirty = true;
+        self.ui.erased = Some(abs);
         self.say(format!(
             "pad {} sample erased (SHIFT + - undoes)",
             self.pad_label(abs)

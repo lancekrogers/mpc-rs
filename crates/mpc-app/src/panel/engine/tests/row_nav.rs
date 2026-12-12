@@ -187,7 +187,7 @@ fn input_id(n: &Nav) -> Option<String> {
         .map(|d| d.id)
 }
 
-const SETTINGS_ROWS: usize = 12;
+const SETTINGS_ROWS: usize = 13;
 
 #[test]
 fn settings_down_and_the_wheel_reach_every_row_and_leave_the_input_alone() {
@@ -263,9 +263,9 @@ fn tapping_a_settings_row_highlights_it_and_a_second_tap_uses_it() {
             n.key(Key::ArrowDown);
         }
         let top = n.rows().top;
-        let k = 7;
-        assert_eq!(settings::rows(n.m())[k].0, "Param Takeover");
-        let at = n.row_rect(k).expect("Param Takeover shown").center();
+        let k = 8;
+        assert_eq!(settings::rows(n.m())[k].0, "Knob FX Takeover");
+        let at = n.row_rect(k).expect("Knob FX Takeover shown").center();
         let mode = settings::rows(n.m())[k].1.clone();
         let got = n.tap_at(at);
         assert_eq!(got, vec![PanelAction::Row(RowAction::Tap(k))], "{size:?}");

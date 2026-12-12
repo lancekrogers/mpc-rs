@@ -192,6 +192,36 @@ fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
             None,
             false,
         ),
+        ScreenId::Menu => {
+            let rows = super::menu::rows(m)
+                .into_iter()
+                .map(|(label, combo)| Row::new(Icon::None, label, combo))
+                .collect();
+            let footer = Footer {
+                dim: "ESC or B1 closes  ".into(),
+                bright: "tap a row twice, or push".into(),
+            };
+            (rows, Some(m.ui.menu.at), Some(footer), false)
+        }
+        ScreenId::ResamplePads => {
+            let ui = &m.ui.resample_pads;
+            let pads: Vec<String> = ui.pads.iter().map(|&p| m.pad_label(p)).collect();
+            let rows = vec![
+                Row::new(Icon::None, "1 Pads to keep", pads.join(" ")),
+                Row::new(Icon::None, "2 Effect", super::resample_pads::fx_label(m)),
+                Row::new(
+                    Icon::None,
+                    "3 Destination pad",
+                    if ui.replace {
+                        "replace events"
+                    } else {
+                        "keep events"
+                    },
+                ),
+            ];
+            let at = ui.step as usize;
+            (rows, Some(at), None, false)
+        }
         _ => return None,
     };
     Some(ListScreen {

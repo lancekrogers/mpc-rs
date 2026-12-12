@@ -39,9 +39,10 @@ enum Row {
     Fader,
     MidiIn,
     MidiOut,
+    Coach,
 }
 
-const ROWS: [Row; 12] = [
+const ROWS: [Row; 13] = [
     Row::Input,
     Row::Channels,
     Row::Test,
@@ -54,6 +55,7 @@ const ROWS: [Row; 12] = [
     Row::Fader,
     Row::MidiIn,
     Row::MidiOut,
+    Row::Coach,
 ];
 
 fn row(m: &EngineModel) -> Row {
@@ -203,6 +205,10 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
                     .cloned()
                     .unwrap_or_else(|| "off (--midi-out <port>)".into()),
             ),
+            Row::Coach => (
+                "Coach Line".into(),
+                if m.ui.coach_off { "OFF" } else { "ON" }.into(),
+            ),
         })
         .collect()
 }
@@ -338,6 +344,14 @@ fn step(m: &mut EngineModel, dir: i32, round: bool) {
         }
         Row::MidiIn => m.say("MIDI In is read-only: it is chosen at launch (--midi <port>)"),
         Row::MidiOut => m.say("MIDI Out is read-only: it is chosen at launch (--midi-out <port>)"),
+        Row::Coach => {
+            m.ui.coach_off = if round { !m.ui.coach_off } else { dir < 0 };
+            m.say(if m.ui.coach_off {
+                "coach line off"
+            } else {
+                "coach line on: it says the next step"
+            });
+        }
     }
 }
 

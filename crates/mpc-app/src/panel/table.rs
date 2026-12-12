@@ -617,8 +617,20 @@ pub static BINDINGS: [Binding; 56] = [
     ),
 ];
 
+/// Controls only this panel has: the coach line, which a tap uses when it offers an undo.
+pub static PANEL_ONLY: [Binding; 1] = [app(
+    "coach",
+    "COACH",
+    NONE,
+    "coach",
+    "the next step in plain words; a tap undoes what it names",
+)];
+
 pub fn by_id(id: &str) -> Option<&'static Binding> {
-    BINDINGS.iter().find(|b| b.id == id)
+    BINDINGS
+        .iter()
+        .chain(PANEL_ONLY.iter())
+        .find(|b| b.id == id)
 }
 
 /// The binding for pad `i` (0 = pad 1).

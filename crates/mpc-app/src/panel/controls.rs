@@ -16,6 +16,7 @@ use super::table::{Group, by_id, pad_binding};
 pub fn cap_label(id: &str, label: &'static str) -> &'static str {
     match id {
         "inputpick" => "SETTINGS",
+        "help" => "MENU",
         _ => label,
     }
 }

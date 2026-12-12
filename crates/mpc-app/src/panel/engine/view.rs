@@ -23,6 +23,8 @@ pub fn build(m: &EngineModel) -> PanelView {
         transport: transport(m),
         bank: m.bank as u8,
         shift,
+        blink: blink_phase(m.now),
+        coach: super::coach::line(m),
         power: m.controller().is_some(),
         project: format!(
             "{}{}",
@@ -41,6 +43,18 @@ pub fn build(m: &EngineModel) -> PanelView {
         gfx: super::paint::screen(m, shift),
         display: Default::default(),
     }
+}
+
+/// Seconds a blinking light stays lit, then unlit.
+pub const BLINK: f64 = 0.25;
+
+pub fn blink_phase(now: f64) -> bool {
+    (now / BLINK).floor() as i64 % 2 == 0
+}
+
+/// Something on the panel blinks: the window keeps drawing.
+pub fn blinking(m: &EngineModel) -> bool {
+    lights(m, m.shift()).values().any(|l| *l == Light::Blink)
 }
 
 fn pad_look(m: &EngineModel, local: usize) -> PadLook {
@@ -111,9 +125,9 @@ fn lights(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, Light> {
     if let Some(mode) = mode {
         l.insert(mode, Light::Lit);
     }
-    if m.ui.seq.sample_seq {
-        l.insert("seq", Light::Lit);
-        l.insert("sample", Light::Lit);
+    if m.screen == ScreenId::Seq && super::seq::pads_play(m) {
+        l.insert("seq", Light::Blink);
+        l.insert("sample", Light::Blink);
     }
     let sample_mode = matches!(m.screen, ScreenId::Sample | ScreenId::Chop);
     for (id, on) in [
@@ -127,12 +141,24 @@ fn lights(m: &EngineModel, shift: bool) -> BTreeMap<&'static str, Light> {
         ("padbank", m.holds.is_down("padbank")),
         ("taptempo", m.holds.is_down("taptempo")),
         ("knobfx", super::fx::knob_fx_on(m)),
-        ("seqrecord", t.armed || t.count_in || t.recording),
+        ("seqrecord", t.recording && !t.count_in),
         ("play", t.playing),
     ] {
         if on {
             l.insert(id, Light::Lit);
         }
+    }
+    if t.count_in || (t.armed && !t.recording) {
+        l.insert("seqrecord", Light::Blink);
+    }
+    match super::record::state(m) {
+        mpc_core::record::RecState::Armed => {
+            l.insert("samplerecord", Light::Blink);
+        }
+        mpc_core::record::RecState::Recording => {
+            l.insert("samplerecord", Light::Lit);
+        }
+        _ => {}
     }
     if !sample_mode {
         for id in ["chop", "loop", "16levels"] {
@@ -249,7 +275,14 @@ pub fn position(m: &EngineModel) -> String {
 
 fn transport(m: &EngineModel) -> Transport {
     let t = m.t();
-    let state = if m.controller().is_none() {
+    let take = super::record::state(m);
+    let state = if take == mpc_core::record::RecState::Recording && !t.recording {
+        TransportState::Sampling {
+            seconds: super::record::take_seconds(m),
+        }
+    } else if take == mpc_core::record::RecState::Armed && !t.recording {
+        TransportState::SampleArmed
+    } else if m.controller().is_none() {
         TransportState::Stopped
     } else if t.count_in {
         let (beat, of) = m.count_in_beat();

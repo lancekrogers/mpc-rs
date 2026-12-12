@@ -73,11 +73,19 @@ fn no_input(m: &mut EngineModel) -> bool {
     false
 }
 
-fn state(m: &EngineModel) -> RecState {
+pub fn state(m: &EngineModel) -> RecState {
     m.sampling.as_ref().map_or(RecState::Idle, |s| s.state())
 }
 
-fn busy(m: &EngineModel) -> bool {
+/// Seconds the running take has recorded.
+pub fn take_seconds(m: &EngineModel) -> u32 {
+    m.sampling.as_ref().map_or(0, |s| {
+        let st = s.status();
+        (st.recorded_frames / st.rate.max(1) as usize) as u32
+    })
+}
+
+pub fn busy(m: &EngineModel) -> bool {
     matches!(state(m), RecState::Armed | RecState::Recording)
 }
 
@@ -626,7 +634,11 @@ impl Screen for RecordScreen {
             name: m.sample_name(pad).unwrap_or("").to_string(),
             color: if target { Tone::Red } else { Tone::Blue },
             lit: target || m.kit.pads[pad].sample.is_some(),
-            flash: if target { 0.9 } else { 0.0 },
+            flash: match (target, state(m)) {
+                (true, RecState::Armed) if !super::view::blink_phase(m.now) => 0.0,
+                (true, _) => 0.9,
+                _ => 0.0,
+            },
             selected: target,
             muted: false,
             tags: String::new(),

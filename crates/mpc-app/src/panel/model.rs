@@ -113,6 +113,8 @@ pub enum Light {
     On,
     /// Does nothing on this screen: drawn dim, a press only says so.
     Dead,
+    /// Waiting for the next step (armed, queued, a combined mode): lit and unlit in turn.
+    Blink,
 }
 
 /// Named colours; the panel's palette turns them into pixels.
@@ -241,6 +243,12 @@ pub enum TransportState {
         of: u8,
     },
     Recording,
+    /// Sample Record waits for sound above the threshold.
+    SampleArmed,
+    /// Sample Record is taking audio: seconds so far.
+    Sampling {
+        seconds: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -278,6 +286,10 @@ pub struct PanelView {
     /// 0 = bank A.
     pub bank: u8,
     pub shift: bool,
+    /// The phase of every blinking light: lit when true.
+    pub blink: bool,
+    /// The next step in plain words for the current state; None when the coach is off.
+    pub coach: Option<String>,
     /// The audio output runs (the LED under the bank letter).
     pub power: bool,
     pub project: String,
@@ -294,6 +306,15 @@ pub struct PanelView {
 impl PanelView {
     pub fn light(&self, id: &str) -> Light {
         self.lights.get(id).copied().unwrap_or_default()
+    }
+
+    /// The light as drawn now: a blinking one is lit or unlit by the phase.
+    pub fn shown(&self, id: &str) -> Light {
+        match self.light(id) {
+            Light::Blink if self.blink => Light::Lit,
+            Light::Blink => Light::On,
+            l => l,
+        }
     }
 
     pub fn dial(&self, id: &str) -> DialLook {

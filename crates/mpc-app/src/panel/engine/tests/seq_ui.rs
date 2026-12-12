@@ -160,7 +160,7 @@ fn seq_and_sample_held_together_keep_the_sequence_display_with_sample_pads() {
     assert_eq!(r.m.screen, ScreenId::Seq, "still the Sequence display");
     let v = r.view();
     assert_eq!(v.pads[1].name, "snare", "the pads are the samples");
-    assert_eq!(v.light("seq"), Light::Lit);
+    assert_eq!(v.light("seq"), Light::Blink);
     assert!(r.text().contains("Sequence"), "{}", r.text());
     r.hit(1, 120);
     assert!(peak(&r.run(0.05)) > 0.05, "the pad plays its sample");
@@ -194,8 +194,8 @@ fn both_buttons_flash_while_sample_seq_is_engaged() {
     r.release("seq");
     r.release("sample");
     assert!(r.m.ui.seq.sample_seq);
-    assert_eq!(r.view().light("seq"), Light::Lit);
-    assert_eq!(r.view().light("sample"), Light::Lit);
+    assert_eq!(r.view().light("seq"), Light::Blink);
+    assert_eq!(r.view().light("sample"), Light::Blink);
 }
 
 #[test]
@@ -607,7 +607,7 @@ fn sample_while_armed_goes_to_sample_mode_and_recording_stays_armed() {
     r.run(0.02);
     assert_eq!(r.m.screen, ScreenId::Sample);
     assert_eq!(r.view().transport.state, TransportState::Armed);
-    assert_eq!(r.view().light("seqrecord"), Light::Lit);
+    assert_eq!(r.view().light("seqrecord"), Light::Blink, "armed blinks");
     r.tap("play");
     r.run(0.3);
     assert_eq!(r.view().transport.state, TransportState::Recording);

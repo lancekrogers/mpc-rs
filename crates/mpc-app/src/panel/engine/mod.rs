@@ -4,11 +4,13 @@
 
 mod browser;
 mod chop;
+mod coach;
 mod controls;
 mod erase_auto;
 mod fx;
 mod holds;
 mod machine_sync;
+mod menu;
 mod menus;
 mod midi_config;
 mod midi_in;
@@ -19,6 +21,7 @@ mod paint_lists;
 mod params;
 mod project;
 mod record;
+mod resample_pads;
 mod rows;
 mod sample;
 mod sample_files;
@@ -327,6 +330,7 @@ impl EngineModel {
         }
         screen::get(self.screen).leave(self);
         self.ui.erase_auto = None;
+        self.ui.erase_events = None;
         if !id.is_menu() {
             self.back = id;
         } else if !self.screen.is_menu() {
@@ -344,6 +348,7 @@ impl EngineModel {
     }
 
     fn undo_point(&mut self) {
+        self.ui.erased = None;
         let p = self.session.project.clone();
         self.deck.push_undo(&p);
     }
@@ -588,5 +593,7 @@ impl PanelModel for EngineModel {
             || self.meter.level.0 > 0.001
             || self.meter.level.1 > 0.001
             || self.sampling.is_some() && self.screen == ScreenId::Record
+            || view::blinking(self)
+            || self.screen == ScreenId::Seq
     }
 }

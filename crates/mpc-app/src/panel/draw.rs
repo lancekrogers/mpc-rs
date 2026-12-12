@@ -109,10 +109,11 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
         heading(painter, *r, text);
     }
     for c in &layout.controls {
-        let light = view.light(c.id);
+        let light = view.shown(c.id);
         let held = input.held(c.id);
         match c.kind {
             Kind::Pad(i) => pad(painter, c, i, view, input.pad_held(i), u),
+            Kind::Button if c.id == "coach" => coach(painter, c.rect, view),
             Kind::Button => button(painter, c, light, held, view.shift, u),
             Kind::Dial => dial(painter, c, view, light, held, u),
             Kind::Encoder => encoder(painter, c, view, light, held, u),
@@ -205,6 +206,27 @@ fn transport(painter: &Painter, r: Rect, view: &PanelView, u: f32) {
             format!("COUNT-IN {beat}/{of}"),
         ),
         TransportState::Recording => (pal::REC, Color32::WHITE, pal::REC, "RECORDING".to_string()),
+        TransportState::SampleArmed => (
+            pal::REC_DIM,
+            Color32::WHITE,
+            pal::REC,
+            "SAMPLE ARMED".to_string(),
+        ),
+        TransportState::Sampling { seconds } => (
+            pal::REC,
+            Color32::WHITE,
+            pal::REC,
+            format!("SAMPLING {}:{:02}", seconds / 60, seconds % 60),
+        ),
+    };
+    let waiting = matches!(
+        t.state,
+        TransportState::Armed | TransportState::SampleArmed | TransportState::CountIn { .. }
+    );
+    let fill = if waiting && !view.blink {
+        pal::CHASSIS
+    } else {
+        fill
     };
     painter.rect(
         badge,
@@ -215,9 +237,19 @@ fn transport(painter: &Painter, r: Rect, view: &PanelView, u: f32) {
     );
     let dot = badge.height() * 0.18;
     let text_left = badge.left() + dot * 4.0;
-    if matches!(t.state, TransportState::Recording | TransportState::Armed) {
+    let rec_dot = matches!(
+        t.state,
+        TransportState::Recording
+            | TransportState::Armed
+            | TransportState::SampleArmed
+            | TransportState::Sampling { .. }
+    );
+    if rec_dot {
         let c = pos2(badge.left() + dot * 2.2, badge.center().y);
-        if t.state == TransportState::Recording {
+        if matches!(
+            t.state,
+            TransportState::Recording | TransportState::Sampling { .. }
+        ) {
             painter.circle_filled(c, dot, Color32::WHITE);
         } else {
             painter.circle_stroke(c, dot, Stroke::new(2.0, Color32::WHITE));
@@ -359,6 +391,22 @@ fn heading(painter: &Painter, r: Rect, text: &str) {
     painter.line_segment([pos2(r.left(), y), pos2(r.center().x - half, y)], stroke);
     painter.line_segment([pos2(r.center().x + half, y), pos2(r.right(), y)], stroke);
     painter.text(r.center(), Align2::CENTER_CENTER, text, font, pal::PRINT);
+}
+
+/// The next step in plain words, bright on the panel's edge so it is read at a glance.
+fn coach(painter: &Painter, r: Rect, view: &PanelView) {
+    let Some(text) = &view.coach else {
+        return;
+    };
+    let font = FontId::proportional((r.height() * 0.8).max(MIN_TEXT));
+    painter.rect_filled(r, r.height() * 0.2, pal::COACH_BG);
+    painter.with_clip_rect(r).text(
+        pos2(r.left() + r.height() * 0.4, r.center().y),
+        Align2::LEFT_CENTER,
+        format!("\u{25B6} {text}"),
+        font,
+        pal::COACH,
+    );
 }
 
 fn status(painter: &Painter, r: Rect, view: &PanelView) {
