@@ -66,7 +66,10 @@ fn quickstart() {
     w.tap("b3").step("rec-quantize");
     let bars = w.r.m.session.project.sequences[8].bars;
     w.turn("k1", 1).step("length");
-    assert!(w.r.m.session.project.sequences[8].bars > bars, "SEQ 9's length");
+    assert!(
+        w.r.m.session.project.sequences[8].bars > bars,
+        "SEQ 9's length"
+    );
     w.tap("seqrecord").run(0.02).step("rec-armed");
     assert_eq!(state(&w), TransportState::Armed);
     assert_eq!(w.r.view().light("seqrecord"), Light::Blink);
