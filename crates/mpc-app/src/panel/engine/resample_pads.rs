@@ -1,15 +1,15 @@
 //! Resample pads (MENU only): some pads of the current sequence onto one pad, optionally
 //! through a Knob FX. It runs the device's own steps for the user, as panel actions: MUTE the
-//! other pads, choose the Knob FX and the pads that feed it, engage it, SHIFT+PAD 11 and the
+//! other pads that play in the sequence, in every bank (PAD BANK to each and back), choose the Knob FX and the pads that feed it, engage it, SHIFT+PAD 11 and the
 //! destination pad, then unmute and disengage. Optionally the chosen pads' events in the
 //! sequence give way to one event of the new pad (an undoable edit).
 
 use std::collections::BTreeSet;
 
-use mpc_core::PADS;
 use mpc_core::fx::knob::knob_fx_names;
 use mpc_core::project::NoteEvent;
 use mpc_core::timing::ticks_per_bar;
+use mpc_core::{BANKS, PADS};
 
 use super::EngineModel;
 use super::screen::{Button, Knob, PadUse, Screen, ScreenId};
@@ -87,7 +87,8 @@ fn pad(local: usize, shift: bool) -> [PanelAction; 2] {
     ]
 }
 
-/// Pads of the current sequence that play and are not to be resampled: muted for the take.
+/// Pads of the current sequence, in any bank, that play and are not to be resampled: muted for
+/// the take.
 fn others(m: &EngineModel, keep: &BTreeSet<usize>) -> Vec<usize> {
     let seq = super::seq::current(m);
     let used: BTreeSet<usize> = m.session.project.sequences[seq]
@@ -96,7 +97,7 @@ fn others(m: &EngineModel, keep: &BTreeSet<usize>) -> Vec<usize> {
         .map(|e| e.pad as usize)
         .collect();
     used.into_iter()
-        .filter(|p| p / PADS == m.bank && !keep.contains(p) && !m.pad(*p).mute)
+        .filter(|p| !keep.contains(p) && !m.pad(*p).mute)
         .collect()
 }
 
@@ -109,14 +110,25 @@ pub fn script(
 ) -> Vec<PanelAction> {
     let mut out: Vec<PanelAction> = tap("sample").to_vec();
     let mute = others(m, keep);
+    let home = m.bank;
     let mute_taps = |out: &mut Vec<PanelAction>| {
-        if !mute.is_empty() {
-            out.extend(tap("mute"));
-            for p in &mute {
-                out.extend(pad(p % PADS, false));
-            }
-            out.extend(tap("mute"));
+        if mute.is_empty() {
+            return;
         }
+        out.extend(tap("mute"));
+        let mut bank = home;
+        let mut go = |out: &mut Vec<PanelAction>, to: usize| {
+            while bank != to {
+                out.extend(tap("padbank"));
+                bank = (bank + 1) % BANKS;
+            }
+        };
+        for p in &mute {
+            go(out, p / PADS);
+            out.extend(pad(p % PADS, false));
+        }
+        go(out, home);
+        out.extend(tap("mute"));
     };
     mute_taps(&mut out);
     let engage = fx > 0 && !super::fx::knob_fx_on(m);

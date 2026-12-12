@@ -161,3 +161,46 @@ fn by_menu_until_dest(r: &mut Rig) {
     r.tap("b3");
     r.tap("b3");
 }
+
+/// The beat with pad B01 playing pad 2's sound on every beat as well.
+fn beat_with_bank_b(name: &str) -> Rig {
+    let mut r = beat(name);
+    r.m.session.project.pads[16] = r.m.session.project.pads[1].clone();
+    r.m.kit.pads[16] = r.m.kit.pads[1].clone();
+    let q = &mut r.m.session.project.sequences[0];
+    for tick in [0, 960, 1920, 2880] {
+        q.events.push(NoteEvent::new(tick, 16, 110, 240));
+    }
+    r.m.sequence_changed(0);
+    r.m.flush();
+    r.run(0.02);
+    r
+}
+
+#[test]
+fn the_guided_resample_mutes_playing_pads_in_every_bank_and_comes_back_to_the_bank() {
+    let mut plain = beat("rs-bank-plain");
+    by_menu_with(&mut plain, false, 0);
+    let mut banked = beat_with_bank_b("rs-bank-b");
+    by_menu_with(&mut banked, false, 0);
+    assert_eq!(
+        take(&plain),
+        take(&banked),
+        "B01 was muted for the take like A03"
+    );
+    assert!(
+        !banked.m.session.project.pads[16].params.mute,
+        "and unmuted"
+    );
+    assert!(!banked.m.session.project.pads[2].params.mute);
+    assert_eq!(banked.m.bank, 0, "the bank is A again");
+    assert!(!banked.m.mute_mode, "MUTE is off again");
+
+    let mut loud = beat_with_bank_b("rs-bank-on");
+    loud.shift_pad(10);
+    loud.hit(12, 100);
+    let mut quiet = beat("rs-bank-off");
+    quiet.shift_pad(10);
+    quiet.hit(12, 100);
+    assert_ne!(take(&loud), take(&quiet), "B01 is heard when not muted");
+}

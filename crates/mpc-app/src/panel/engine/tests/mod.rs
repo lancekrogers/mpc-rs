@@ -23,11 +23,12 @@ mod sample;
 mod screens;
 mod seq;
 mod seq_ui;
-mod sheets;
+pub mod sheets;
 mod song;
 mod song_ui;
 mod term_mpc;
 mod transport;
+mod undo_rec;
 mod walk;
 mod workflows;
 

@@ -137,3 +137,51 @@ fn the_sequence_display_shows_tempo_time_signature_metronome_and_count_in() {
     assert_eq!(sequence_screen(&r).bpm, bpm);
     assert_eq!(bpm, r.m.session.project.bpm);
 }
+
+#[test]
+fn the_pads_dim_while_a_pop_up_asks_and_stay_lit_while_they_are_the_answer() {
+    let mut r = Rig::bundled();
+    assert!(!r.view().pads_dim);
+    r.tap("seqrecord");
+    r.run(0.02);
+    r.press("erase");
+    r.hit(1, 100);
+    r.release("erase");
+    assert!(r.m.ui.erase_events.is_some(), "{}", r.status());
+    let asking = r.view();
+    assert!(asking.pads_dim, "Erase Events? dims the pads");
+    r.tap("b1");
+    assert!(!r.view().pads_dim, "answered: lit again");
+    r.tap("seqrecord");
+    r.press("erase");
+    assert!(
+        !r.view().pads_dim,
+        "ERASE held: the pads are what it erases"
+    );
+    r.release("erase");
+    r.press("taptempo");
+    assert!(
+        !r.view().pads_dim,
+        "the tempo pop-up leaves the pads playable"
+    );
+    r.release("taptempo");
+
+    let size = [1280.0, 800.0];
+    let layout = crate::panel::layout::Layout::new(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(size[0], size[1]),
+    ));
+    let pad = layout.pad_rect(10);
+    let at = pad.left_top() + egui::vec2(pad.width() * 0.1, pad.height() * 0.45);
+    let lum = |v: crate::panel::model::PanelView| {
+        let mut panel = crate::panel::Panel::new(super::tests::sheets::Frozen(v));
+        let (c, _) = crate::panel::render::render(&mut panel, size, 1.0, &[]);
+        c.rgb(at.x as usize, at.y as usize)
+            .iter()
+            .map(|&x| u32::from(x))
+            .sum::<u32>()
+    };
+    let mut lit = asking.clone();
+    lit.pads_dim = false;
+    assert!(lum(asking) * 2 < lum(lit), "drawn dim");
+}
