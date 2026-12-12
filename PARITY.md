@@ -26,11 +26,11 @@ One status per row. When a row has both an engine part and a panel control that 
 
 | Status | term-mpc's rows | Rows added from the guide | Features chapter rows |
 | --- | --- | --- | --- |
-| done | 170 | 29 | 37 |
+| done | 172 | 31 | 37 |
 | reachable, untested | 0 | 0 | 0 |
 | engine only | 38 | 2 | 1 |
 | UI only | 0 | 0 | 0 |
-| approximated | 19 | 18 | 13 |
+| approximated | 17 | 16 | 13 |
 | missing | 6 | 4 | 0 |
 | needs hardware | 0 | 5 | 1 |
 | **total** | **233** | **58** | **52** |
@@ -61,7 +61,7 @@ The Features rows are counted one per table row (term-mpc counts some of them di
 | F23 | 23 | ERASE | erase sample / events / sequence / automation | COPY | **approximated** | panel `engine::pads`, `controls` (main) | held ERASE + pad erases a sample, a pad's events or a sequence (tests `erase_held_with_a_pad_erases_its_sample_and_undo_brings_it_back`, `half_double_erase_copy_and_time_correct_edit_the_sequence`); COPY completes on release (test `copy_completes_when_shift_and_erase_are_let_go`); erasing automation is missing (S34) |
 | F24 | 24 | NOTE REPEAT | repeat at the division, B1-B3 division, hold | TRIPLET | **done** | panel; mpc-core `Seq::note_repeat` (main) | a tap latches, a hold is momentary, B1-B3 pick the division, SHIFT the triplets (test `note_repeat_latches_holds_and_b_buttons_pick_divisions`) |
 | F25 | 25 | PAD BANK | next bank; hold + pad 1-8 jumps | previous bank | **done** | panel; mpc-core `kit` (main) | test `pad_banks_cycle_jump_by_hold_and_reach_all_128_pads` |
-| F26 | 26 | SAMPLE SELECT | browser | SAVE SAMPLE | **approximated** | panel `engine::menus` (main) | a flat list of the project's samples, no folders (J10; test `sample_select_puts_a_project_sample_on_the_pad`); SAVE SAMPLE has no name entry (J16) |
+| F26 | 26 | SAMPLE SELECT | browser | SAVE SAMPLE | **approximated** | panel `engine::menus` (main) | a flat list of the project's samples, no folders (J10; test `sample_select_puts_a_project_sample_on_the_pad`); SAVE SAMPLE asks for a name, then B3 Do It saves (J16) |
 | F27 | 27 | TAP TEMPO | tap a tempo; hold + ENCODER | METRO | **done** | panel; mpc-app `transport` (main) | taps set the tempo, SHIFT cycles the metronome, hold + ENCODER sets the BPM (test `tap_tempo_metronome_count_in_and_hold_tap_encoder`) |
 | F28 | 28 | PADS | velocity-sensitive pads with aftertouch | functions under each pad (below) | **approximated** | panel `input`, `expressive`; `touch`; MIDI (main) | velocity from touch force where the platform reports it, else from where the finger lands (top = loud); pressure from force or a mouse slide (tests `a_pressed_pad_reports_its_pressure_first_and_while_the_mouse_slides_up`, `pad_fx_takes_the_press_pressure_and_follows_it_until_release`); MIDI velocity and poly aftertouch (test `poly_aftertouch_presses_pad_fx_on_the_pad_its_note_holds`); force and contact area are unverified on a device; two fingers verified on one Linux laptop; on Linux the panel also reads the touchscreen directly, for three or more fingers on every control and for contact area (synthetic tests `three_and_four_fingers_play_four_pads_while_the_compositor_cancels_window_touches`, `contact_size_from_the_device_sets_velocity_and_pressure_on_the_panel`), not yet tried on a device |
 | F29 | 29 | SAMPLE | Sample Mode; hold + pad selects | INPUT CONFIG | **done** | panel Sample Mode (main) | Sample Mode pages (P4-P21); hold + pad selects (test `hold_sample_and_press_a_pad_selects_without_playing`); INPUT CONFIG (test `sample_record_takes_a_fake_input_onto_a_tapped_pad`) |
@@ -240,7 +240,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S2 | p.40 | Lit pad = sequence has events | **done** | panel `engine::seq` (main) | test `sequence_pads_light_with_events_and_queue_while_playing` | — |
 | S3 | p.40 | Selecting while playing queues for the end of the current sequence | **done** | panel `engine::seq`, mpc-core `seq` (main) | session `tempo_queue_seq_bpm_locate`; test `sequence_pads_light_with_events_and_queue_while_playing` | a pad picks the next sequence; it plays at the end of the current one |
 | S4 | p.40 | Queued pad blinks | **done** | panel `engine::seq` (main) | none | a queued sequence pad blinks |
-| S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **done** | panel `engine::controls`, `engine::view` (main) | tests `both_buttons_flash_while_sample_seq_is_engaged`, `seq_and_sample_held_together_keep_the_sequence_display_with_sample_pads` | both buttons are lit while Sample/Seq is engaged; the panel's buttons have no flashing state, so they stay lit rather than flash |
+| S5 | p.40 | Sample/Seq: hold SEQ + SAMPLE keeps the Sequence display while pads play samples | **done** | panel `engine::controls`, `engine::view` (main) | tests `both_buttons_flash_while_sample_seq_is_engaged`, `seq_and_sample_held_together_keep_the_sequence_display_with_sample_pads` | both buttons flash while Sample/Seq is engaged, also while SEQ REC is armed or recording |
 | S6 | p.39 | K1 length 1,2,4…128 (stepped) | **done** | panel `engine::seq`; mpc-core `seqtools` (main) | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | 1, 2, 4 … bars |
 | S7 | p.39 | SHIFT+K1 any 1-128 | **done** | as S6 | test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
 | S8 | p.39 | K2 Q | **done** | panel `engine::seq`; mpc-core `seq`, `timing` (main) | session `off_rt_swing_triplet_q`, `rec_quantize_edges`; test `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing` | — |
@@ -301,7 +301,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | S63 | p.17 | REDO (SHIFT + +) | **done** | as S62 | test `play_continue_and_undo_redo_of_a_take` | — |
 | S64 | p.41 | SHIFT+UNDO removes everything recorded since recording began | **approximated** | as S62 | test `a_second_take_overdubs_and_undo_removes_only_it` | UNDO after a take removes the whole take; no SHIFT+UNDO during recording |
 | S65 | p.39-40 | Sequence display: sequence name and tempo, time signature, metronome state, count-in 1234 icon red when on, grey when off | **done** | panel Sequence screen, `engine::paint` (main) | tests `sequence_mode_pads_pick_sequences_and_knobs_set_length_q_swing`, `the_sequence_display_shows_tempo_time_signature_metronome_and_count_in` | drawn from the project and the engine (name, tempo, time signature, metronome, count-in, playhead) |
-| S66 | p.41 | SEQ RECORD flashes while armed | **approximated** | panel; mpc-app `transport` (main) | tests `the_banner_tells_armed_count_in_and_recording_apart`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | SEQ RECORD is lit while armed, not flashing |
+| S66 | p.41 | SEQ RECORD flashes while armed | **done** | panel `engine::view`; mpc-app `transport` (main) | tests `the_banner_tells_armed_count_in_and_recording_apart`, `seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take` | SEQ RECORD flashes while armed and during the count-in, and is steady while recording; SAMPLE RECORD flashes while a take waits for the threshold and is steady while it records |
 | S67 | p.41 | SAMPLE while armed returns to Sample Mode and keeps recording armed | **done** | — | none | SAMPLE goes to Sample Mode and leaves recording armed |
 | S68 | p.43 | Step Edit: K1 length, K2 Q, SHIFT+K2 time signature, hold B1 for BPM | **done** | panel `engine::stepedit` (main) | none | K1, K2, SHIFT+K2 and held B1 work as in Sequence Mode |
 | S69 | p.40 | Selected sequence flashes bright green while stopped and is solid while playing | **done** | panel `engine::seq` (main) | none | the selected sequence pad flashes while stopped and is lit while playing |
@@ -383,7 +383,7 @@ Row IDs: P = pads and Sample Mode, C = Chop, R = Sample Record, S = Sequence Mod
 | J13 | p.36 | B1 Back | **done** | panel `engine::browser` (main) | tests `folders_come_first_open_with_a_push_and_b1_goes_up_then_closes`, `sample_select_puts_a_project_sample_on_the_pad` | B1 goes up a folder, and closes at `samples/` |
 | J14 | p.36 | B2 switches between internal storage and the card | **missing** | — | none | SAMPLE SELECT lists one project's samples; there is no storage switch |
 | J15 | p.36 | B3 auto-preview on/off | **missing** | — | none | SAMPLE SELECT has no preview: the engine has no voice for a sample that is not on a pad |
-| J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **approximated** | panel SHIFT+SAMPLE SELECT; mpc-core `sample_file::save_sample` (main) | test `wav_bytes_match_and_save_never_replaces` | writes the selected pad's sample under its own name, never replacing a file; no name entry; no model test drives it |
+| J16 | p.36 | SHIFT+SAMPLE SELECT saves a sample under a name | **done** | panel SHIFT+SAMPLE SELECT, `engine::name`; mpc-core `sample_file::save_sample` (main) | tests `resample_and_save`, `wav_bytes_match_and_save_never_replaces` | name entry with the sample's name filled in; B3 Do It writes `samples/<name>.wav`, never replacing a file; B1 Cancel |
 | J17 | p.60 | SHIFT+PAD 8 MIDI Config shows takeover settings | **done** | panel `engine::midi_config`; mpc-core `midi_sync` (main) | tests `midi_config_rows_change_and_are_kept_in_the_project`, `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | every MIDI row and the three takeover rows; the resets are missing (J19, J20); the CV rows need hardware (M10) |
 | J18 | p.61 | Takeover modes Pickup / Scaled / Instant with the guide's defaults | **done** | panel `engine::midi_config`, `takeover` (main) | test `midi_config_sets_the_takeover_modes_and_the_project_keeps_them` | Scaled for Parameter and Knob FX takeover, Pickup for the fader |
 | J19 | p.61 | Reset Settings with B3 YES / B1 NO | **done** | panel `engine::midi_config` (main) | test `reset_factory_settings_asks_then_restores_midi_and_takeover` | the last MIDI Config row; B3 YES returns every MIDI row, takeover mode, the FADER's target, REC GAIN, Monitor and Threshold to their defaults and forgets the chosen input (the system default is used from the next launch); B1 NO keeps them; touch calibration and projects are kept, and nothing restarts |
@@ -476,7 +476,7 @@ Every row term-mpc marks approximated or not possible in a terminal: what the gu
 | R2 | K2 Free (no set length) or Seq; at most 20 minutes per sample (p.37, 65) | Free stops at 30 s | Free up to the device's 20 minutes (R24); Seq is missing (R12) | **decision** |
 | R6 | the meters show the input source level while recording (p.17) | one IN meter | stereo input meters on the graphical display | **do it** |
 | R13 | SHIFT+SAMPLE RECORD retrieves the last 25 s of the selected source to the next free pad (p.23, 38); the specifications say 30 s (p.65) | only while Sample Record or Input Config is open, monitoring, or a take runs | a ring of the chosen input; keeping it always means the input is open whenever the app runs | **decision** |
-| S5 | hold SEQ and press SAMPLE (or the reverse); both buttons flash; either button exits (p.40) | lit, not flashing; held only with key releases | true hold and flashing lights | **do it** |
+| S5 | hold SEQ and press SAMPLE (or the reverse); both buttons flash; either button exits (p.40) | lit, not flashing; held only with key releases | true hold and flashing lights | **done** |
 | S12 | hold B1: the ENCODER sets BPM, a push switches whole numbers and decimals, letting go closes the window (p.39) | B1 opens a window, B1 again closes it | true hold | **do it** |
 | S20 | a Note On pad plays while held (p.22) | only where releases are reported | already true on main | **do it** |
 | S27 | the count-in is heard only with the metronome On or Record (p.40) | clicks even with the metronome Off | follow the metronome; this departs from the term-mpc goldens, so add a case | **do it** |
@@ -564,7 +564,7 @@ Sections run in order; each line names the rows it closes.
 
 ### 4. Device-vs-terminal upgrades on the screens
 
-1. Partly built: Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67). Not built: SEQ RECORD flashing.
+1. Built: Transport on the panel as the device has it: PLAY from start, SHIFT+PLAY continue, SHIFT+SEQ REC Recall, SHIFT+TAP metronome, SHIFT+PAD 4 count-in following the metronome, SHIFT+−/+ UNDO/REDO, SEQ + pad selects (queued while playing), SEQ RECORD flashing, SAMPLE while armed. (F39 S25 S60 S26 S27 FP4 S62-S64 F19 S1 S3 S12 S66 S67).
 2. Partly built: Per-pad Pad FX latch, KNOB FX toggle with flash, B2 All Pads, Flex Beat quantize to the sequence's Q. (E5 E12 E13 E19) Not built: a per-pad latch as the guide describes it; Flex Beat quantize to the sequence's Q.
 3. Partly built: Audio I/O: input and output pickers, single channels and pairs, digital input trim, output mute while monitoring the built-in mic, quit that saves; stream long samples from disk. (F1 F2 F3 F4 F5 F15-16 R1 R17 R20 R22 H5 H6 H11 H15) Built: single channels and pairs, quit that saves. Not built: input and output pickers in the app, digital input trim, output mute while monitoring, streaming samples from disk for playback.
 

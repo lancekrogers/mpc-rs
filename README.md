@@ -16,6 +16,7 @@
 
 <p>
   <a href="#status">Status</a> ·
+  <a href="#first-beat">First beat</a> ·
   <a href="#install-and-run">Install</a> ·
   <a href="#the-pads">Pads</a> ·
   <a href="#workspace">Workspace</a> ·
@@ -124,10 +125,35 @@ that name is taken), clears the pads that used it (SHIFT + − undoes that), and
 files in `samples/.trash/` yourself when you no longer want them. An empty
 folder can be deleted; a folder with files in it cannot.
 
+## First beat
+
+A plain launch opens the last project; the very first one makes `Basic Kit`,
+which has four sequences to play. The blue line under the pads (the coach
+line) always says the next step, and MENU (top right, or `?`) lists every page
+with the buttons that reach it.
+
+1. Tap pads to hear them. PLAY plays sequence 1; STOP stops.
+2. Press SEQ. Lit pads hold sequences; tap a dim one (PAD 9) for an empty one.
+3. Turn K1 for the length in bars. B3 turns Rec Quantize on or off. SHIFT +
+   PAD 4 turns the one-bar count-in on.
+4. Press SEQ REC. It flashes: armed, not recording yet. The pads play samples
+   now.
+5. Press PLAY. COUNT-IN flashes for a bar, then SEQ REC stays lit while you
+   record. Tap pads. At the end of the loop it keeps recording on top
+   (overdub).
+6. Press SEQ REC to stop recording and keep playing, or STOP to stop both.
+7. A wrong note: SHIFT + − undoes the take. To remove one pad's notes, press
+   SAMPLE, PLAY, then hold ERASE and hold that pad for a loop.
+8. Record a sound of your own: SAMPLE REC, tap a pad, make the sound, tap the
+   pad again (or STOP). SAMPLE REC flashes while it waits for sound over the
+   threshold (K3) and stays lit while it records.
+
+Everything saves on its own a couple of seconds after a change.
+
 ## Lists on the display
 
-Settings, MIDI Config, Project, Song, FX SELECT, SAMPLE SELECT and the Fader
-menu show rows. They all move the same way:
+Settings, MIDI Config, Project, Song, FX SELECT, SAMPLE SELECT, MENU and the
+Fader menu show rows. They all move the same way:
 
 | Input | On a list of settings (Settings, MIDI Config) | On a list to pick from |
 | --- | --- | --- |
