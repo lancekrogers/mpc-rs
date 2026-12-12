@@ -282,6 +282,30 @@ fn every_message_fits_the_smallest_window_and_the_hardware_layout() {
         "recording a take",
         "Recording 0:12 to A13 - tap it, STOP or SAMPLE REC to end".into(),
     ));
+    for (what, text) in [
+        (
+            "resample one pad, a full bank",
+            "No empty pad in this bank: PAD BANK for another, tap a pad twice to replace it, or B3 replaces A13",
+        ),
+        (
+            "project page",
+            "Push or B3 does LOAD untitled-12; turn or tap a row for another; SAMPLE leaves",
+        ),
+        (
+            "new project asks",
+            "Start a new project? B3 Do It, B1 Cancel (this one is saved first)",
+        ),
+        (
+            "a take waits for the loop's end",
+            "Waiting for the loop's end to record A13 - tap it or STOP to cancel",
+        ),
+        (
+            "erase mutes asks",
+            "Erase the recorded mutes? B3 Do It, B1 Cancel",
+        ),
+    ] {
+        all.push((what, text.into()));
+    }
     for word in [
         "LOAD", "OPEN", "SELECT", "GO", "CHOOSE", "INSERT", "- or +", "B3",
     ] {

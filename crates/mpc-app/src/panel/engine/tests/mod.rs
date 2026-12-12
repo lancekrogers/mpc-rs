@@ -14,7 +14,6 @@ mod menus_ui;
 mod midi;
 mod mute_rec;
 mod navigation;
-mod new_user;
 mod pad_fx;
 mod pad_params;
 mod pads;
