@@ -573,7 +573,7 @@ impl PanelModel for EngineModel {
             } => self.turn(control, steps, shift),
             PanelAction::Set { control, value } => self.set(control, value),
             PanelAction::Dead { control, shift } => self.dead(control, shift),
-            PanelAction::Row(super::model::RowAction::Move(n)) if knob_pick::held(self) => {
+            PanelAction::Row(super::model::RowAction::Move(n)) if knob_pick::picking(self) => {
                 knob_pick::step(self, n)
             }
             PanelAction::Row(a) => rows::act(self, a),

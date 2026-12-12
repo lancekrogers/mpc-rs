@@ -1,5 +1,6 @@
 //! KNOB FX held and the encoder, arrows or wheel turned picks the effect from any screen; a
-//! tap still engages and disengages; SHIFT + KNOB FX still opens FX SELECT.
+//! tap still engages and disengages, and one that engages leaves a few seconds to choose with
+//! one finger; SHIFT + KNOB FX still opens FX SELECT.
 
 use mpc_core::fx::knob::knob_fx_names;
 
@@ -50,6 +51,56 @@ fn holding_knob_fx_and_turning_picks_the_effect_and_leaves_on_or_off_as_it_was()
     assert_eq!(r.m.screen, ScreenId::Seq);
     r.tap("knobfx");
     assert!(!knob_fx_on(&r.m), "a tap disengages");
+}
+
+#[test]
+fn a_tap_that_engages_leaves_a_few_seconds_to_choose_with_one_finger() {
+    let mut r = Rig::bundled();
+    let names = knob_fx_names();
+    let start = at(&r);
+    r.tap("seq");
+    r.tap("knobfx");
+    assert!(knob_fx_on(&r.m));
+    assert!(
+        r.status().contains("turn the encoder or press Up/Down now"),
+        "{}",
+        r.status()
+    );
+    r.turn("encoder", 1);
+    assert_eq!(kind(&r), names[(start + 1) % names.len()]);
+    assert!(knob_fx_on(&r.m), "choosing after a tap keeps it on");
+    assert!(!r.status().contains("let go"), "{}", r.status());
+    r.run(crate::panel::engine::knob_pick::WINDOW - 1.0);
+    r.turn("arrows", -1);
+    assert_eq!(
+        kind(&r),
+        names[(start + 2) % names.len()],
+        "each turn keeps it open"
+    );
+    r.run(crate::panel::engine::knob_pick::WINDOW + 0.5);
+    r.turn("encoder", 1);
+    assert_eq!(
+        kind(&r),
+        names[(start + 2) % names.len()],
+        "then the encoder is its own again"
+    );
+
+    r.tap("knobfx");
+    assert!(!knob_fx_on(&r.m));
+    r.turn("encoder", 1);
+    assert_eq!(
+        kind(&r),
+        names[(start + 2) % names.len()],
+        "a tap that disengages leaves none"
+    );
+    r.tap("knobfx");
+    r.tap("play");
+    r.turn("encoder", 1);
+    assert_eq!(
+        kind(&r),
+        names[(start + 2) % names.len()],
+        "another control ends it"
+    );
 }
 
 #[test]
