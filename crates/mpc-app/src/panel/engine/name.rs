@@ -16,6 +16,7 @@ pub enum NameFor {
     SaveProject,
     NewFolder,
     RenameSample,
+    SaveSample,
 }
 
 impl NameFor {
@@ -83,6 +84,7 @@ fn done(m: &mut EngineModel) {
     match purpose {
         NameFor::SongAudio => super::song::export_audio(m, &name),
         NameFor::SaveProject => super::project::save_as(m, &name),
+        NameFor::SaveSample => super::sample::save_sample_as(m, &name),
         NameFor::NewFolder | NameFor::RenameSample => super::browser::named(m, purpose, &name),
     }
 }

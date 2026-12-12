@@ -38,6 +38,7 @@ fn try_every_write(r: &mut Rig) {
     r.run(3.0);
     r.m.save_now();
     sample::save_sample(&mut r.m);
+    sample::save_sample_as(&mut r.m, "kept");
     song::export_audio(&mut r.m, "song");
     r.m.closing();
 }

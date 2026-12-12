@@ -324,7 +324,32 @@ pub fn no_folder(m: &EngineModel, what: &str) -> String {
 }
 
 /// SHIFT+SAMPLE SELECT: the selected pad's sample as a new file in the project.
+/// SHIFT + SAMPLE SELECT: names the selected pad's sample, then B3 Do It saves it.
 pub fn save_sample(m: &mut EngineModel) {
+    let sel = m.sel;
+    if sel_audio(m).is_none() {
+        m.say(format!(
+            "SAVE SAMPLE: pad {} has no sample",
+            m.pad_label(sel)
+        ));
+        return;
+    }
+    if m.session.writable_dir().is_none() {
+        m.say(no_folder(m, "SAVE SAMPLE"));
+        return;
+    }
+    let name = m.sample_name(sel).unwrap_or("sample").to_string();
+    let hint = "to samples/<name>.wav".to_string();
+    super::name::open(
+        m,
+        "SAVE SAMPLE",
+        &name,
+        hint,
+        super::name::NameFor::SaveSample,
+    );
+}
+
+pub fn save_sample_as(m: &mut EngineModel, name: &str) {
     let sel = m.sel;
     let Some(audio) = sel_audio(m) else {
         m.say(format!(
@@ -337,8 +362,7 @@ pub fn save_sample(m: &mut EngineModel) {
         m.say(no_folder(m, "SAVE SAMPLE"));
         return;
     };
-    let name = m.sample_name(sel).unwrap_or("sample").to_string();
-    match write_sample(&dir.join("samples"), &name, &audio) {
+    match write_sample(&dir.join("samples"), name, &audio) {
         Ok(path) => m.say(format!(
             "SAVE SAMPLE: {}",
             path.file_name().unwrap_or_default().to_string_lossy()
