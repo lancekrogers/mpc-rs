@@ -323,6 +323,7 @@ impl Screen for ChopScreen {
             selected: slice == Some(m.ui.chop.slice),
             muted: false,
             tags: String::new(),
+            level: None,
         })
     }
 

@@ -314,6 +314,7 @@ impl Screen for ResamplePadsScreen {
             selected: chosen,
             muted: false,
             tags: String::new(),
+            level: None,
         })
     }
 }

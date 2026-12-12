@@ -198,7 +198,10 @@ fn no_touch_ever_plays_below_the_audible_floor() {
                                 h.velocity >= AUDIBLE_FLOOR && h.velocity <= 127,
                                 "{mode:?} {curve:?} {sensitivity} {s:?}: {h:?}"
                             );
-                            assert!(h.pressure.is_finite(), "{s:?}: {h:?}");
+                            assert!((0.0..=1.0).contains(&h.pressure), "{s:?}: {h:?}");
+                            if mode == TouchVelocity::Full {
+                                assert_eq!(h.pressure, 1.0, "full amount: {s:?}");
+                            }
                             e.up(key(id));
                         }
                     }
@@ -261,8 +264,27 @@ fn the_modes_round_trip_by_key() {
 }
 
 #[test]
+fn a_full_touch_holds_a_full_amount_and_a_pressure_touch_slides_until_proven() {
+    let mut e = engine(TouchVelocity::Full);
+    let h = e.down(key(1), 2, area(0.0, 0.1, 0.004));
+    assert_eq!(h.pressure, 1.0);
+    assert_eq!(e.moved(key(1), area(0.1, 0.9, 0.004)), None);
+    let mut e = engine(TouchVelocity::Pressure);
+    for i in 0..8 {
+        let a = [0.004, 0.012][i % 2];
+        let h = e.down(key(10 + i as u64), 2, area(0.0, 0.7, a));
+        assert!((h.pressure - 0.7).abs() < 1e-6, "by height: {h:?}");
+        e.up(key(10 + i as u64));
+    }
+    let k = key(99);
+    e.down(k, 2, area(0.0, 0.7, 0.004));
+    let u = e.moved(k, area(0.1, 0.2, 0.004)).unwrap();
+    assert!((u.pressure - 0.2).abs() < 1e-6, "follows the finger: {u:?}");
+}
+
+#[test]
 fn sliding_up_raises_the_pressure_from_where_it_went_down() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Position);
     let h = e.down(key(1), 5, at(0.0, 0.3));
     assert!((h.pressure - 0.3).abs() < 1e-6);
     let u = e.moved(key(1), at(0.1, 0.8)).unwrap();
@@ -278,7 +300,7 @@ fn sliding_up_raises_the_pressure_from_where_it_went_down() {
 
 #[test]
 fn smoothing_has_a_five_millisecond_time_constant() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Position);
     e.down(key(1), 0, at(0.0, 0.0));
     let u = e.moved(key(1), at(PRESSURE_TAU, 1.0)).unwrap();
     assert!((u.pressure - (1.0 - (-1.0f64).exp())).abs() < 1e-9, "{u:?}");
@@ -289,7 +311,7 @@ fn smoothing_has_a_five_millisecond_time_constant() {
 
 #[test]
 fn readings_at_one_instant_replace_each_other() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Position);
     e.down(key(1), 0, at(0.0, 0.0));
     e.moved(key(1), at(0.0, 0.9));
     e.moved(key(1), at(0.0, 0.4));
@@ -308,7 +330,7 @@ fn readings_at_one_instant_replace_each_other() {
 
 #[test]
 fn updates_are_rate_limited_and_the_rest_flushed_by_tick() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Position);
     e.down(key(1), 2, at(0.0, 0.0));
     let first = e.moved(key(1), at(0.010, 0.5));
     assert!(first.is_some());
@@ -359,7 +381,7 @@ fn force_pressure_follows_the_held_range_once_learned() {
 
 #[test]
 fn pressure_reaches_pad_fx_as_commands() {
-    let mut e = ExpressionEngine::default();
+    let mut e = engine(TouchVelocity::Position);
     let h = e.down(key(1), 3, at(0.0, 0.5));
     assert_eq!(
         h.pad_fx_down(),

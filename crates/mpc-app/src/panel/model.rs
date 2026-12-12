@@ -279,6 +279,8 @@ pub struct PadLook {
     pub muted: bool,
     /// Short flags drawn in a corner (M, L, R, H).
     pub tags: String,
+    /// 0..1, a bar up the pad's side (a Pad FX amount).
+    pub level: Option<f32>,
 }
 
 /// A knob, the fader, MAIN VOLUME or the encoder.

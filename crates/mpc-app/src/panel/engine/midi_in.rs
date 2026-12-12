@@ -58,7 +58,7 @@ pub fn tick(m: &mut EngineModel) {
         }
     }
     for u in pressure {
-        super::fx::pressure(m, u.pad % PADS, u.pressure);
+        super::pad_fx::pressure(m, u.pad % PADS, u.pressure);
     }
 }
 
@@ -72,7 +72,7 @@ fn event(m: &mut EngineModel, e: &MidiEvent, pressure: &mut Vec<PressureUpdate>)
                 .expr
                 .press(key(pad), pad as usize, velocity, VelocitySource::Midi, now);
             if fx {
-                super::fx::pressure(m, pad as usize % PADS, p.pressure);
+                super::pad_fx::pressure(m, pad as usize % PADS, p.pressure);
                 screen::get(ScreenId::PadFx).pad(m, pad as usize % PADS, velocity);
             }
             return;

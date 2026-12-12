@@ -29,7 +29,8 @@ fn pad_fx_takes_the_press_pressure_and_follows_it_until_release() {
         pressure: 0.8,
     });
     r.pad_up(2, c);
-    let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let amount = crate::panel::engine::pad_fx::amount;
+    let near = |a: f64, b: f64| (a - amount(b)).abs() < 1e-6;
     let sent = &r.m.sent_fx;
     assert!(
         matches!(sent[0], FxCommand::PadFxDown { pad: 2, pressure } if near(pressure, 0.3)),

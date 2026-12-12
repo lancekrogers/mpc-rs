@@ -75,6 +75,11 @@ pub enum FxCommand {
         value: f64,
     },
     PadFxLatch(bool),
+    /// Keeps one pad's effect on at this amount until unlatched.
+    PadFxLatchPad {
+        pad: usize,
+        pressure: f64,
+    },
     PadFxUnlatch {
         pad: usize,
     },
@@ -255,6 +260,9 @@ impl Fx {
                 self.pad.set_param(pad, index, value);
             }
             FxCommand::PadFxLatch(on) => self.pad.set_latch(on),
+            FxCommand::PadFxLatchPad { pad, pressure } => {
+                self.pad.latch_pad(pad, pressure);
+            }
             FxCommand::PadFxUnlatch { pad } => {
                 self.pad.unlatch(pad);
             }

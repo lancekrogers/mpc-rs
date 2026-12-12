@@ -293,9 +293,18 @@ impl ExpressionEngine {
             _ => (VelocitySource::Position, s.up),
         };
         let fallback = mode == TouchVelocity::Pressure && source == VelocitySource::Position;
-        let (measure, m) = match (force, area) {
-            (Some(f), _) if r.hit_force.trusted() || r.hold_force.trusted() => (Measure::Force, f),
-            (_, Some(a)) if r.hit_area.trusted() || r.hold_area.trusted() => (Measure::Area, a),
+        let (measure, m) = match (mode, force, area) {
+            (TouchVelocity::Full, _, _) => (Measure::Fixed, 0.0),
+            (TouchVelocity::Pressure, Some(f), _)
+                if proven(&r.hit_force) || proven(&r.hold_force) =>
+            {
+                (Measure::Force, f)
+            }
+            (TouchVelocity::Pressure, _, Some(a))
+                if proven(&r.hit_area) || proven(&r.hold_area) =>
+            {
+                (Measure::Area, a)
+            }
             _ => (Measure::Slide, 0.0),
         };
         let learned = match (source, force, area) {
@@ -317,6 +326,7 @@ impl ExpressionEngine {
         };
         let raw = match measure {
             Measure::Slide => height(s.up),
+            Measure::Fixed => 1.0,
             _ => self.pressure_of(key.device, measure, m),
         };
         self.live.push(Live {
@@ -408,6 +418,19 @@ impl ExpressionEngine {
         } else {
             hit.norm(m)
         }
+    }
+
+    /// A held contact's pressure follows its height on the pad from now on, whatever the
+    /// touch mode (a mouse has nothing else). The pressure it starts with.
+    pub fn follow_height(&mut self, key: ContactKey, up: f32) -> Option<f64> {
+        let l = self.live.iter_mut().find(|l| l.key == key)?;
+        let raw = height(up);
+        l.measure = Measure::Slide;
+        (l.raw, l.prev, l.smooth, l.value, l.sent) = (raw, raw, raw, raw, raw);
+        if let Some(r) = self.last.as_mut().filter(|r| r.pad == l.pad) {
+            r.pressure = raw;
+        }
+        Some(raw)
     }
 
     /// A new reading for a held contact. The pressure to send, if it is due.

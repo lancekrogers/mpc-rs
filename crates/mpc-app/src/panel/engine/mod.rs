@@ -17,6 +17,7 @@ mod menus;
 mod midi_config;
 mod midi_in;
 mod name;
+mod pad_fx;
 mod pads;
 mod paint;
 mod paint_lists;
@@ -179,6 +180,7 @@ impl EngineModel {
         };
         takeover::reset(&mut m);
         m.recover_takes();
+        pad_fx::no_global_latch(&mut m);
         if m.controller().is_none() {
             m.say("no audio device: pads and the transport make no sound");
         }
@@ -254,6 +256,8 @@ impl EngineModel {
                     FxCommand::PadFxDown { .. }
                         | FxCommand::PadFxPressure { .. }
                         | FxCommand::PadFxUp { .. }
+                        | FxCommand::PadFxLatchPad { .. }
+                        | FxCommand::PadFxUnlatch { .. }
                 ) {
                     self.session.dirty = true;
                 }
@@ -556,7 +560,7 @@ impl PanelModel for EngineModel {
                 shift,
             } => self.pad_down(pad, velocity, contact, shift),
             PanelAction::PadUp { contact, .. } => self.pad_up(contact),
-            PanelAction::Pressure { pad, pressure } => fx::pressure(self, pad, pressure as f64),
+            PanelAction::Pressure { pad, pressure } => pad_fx::pressure(self, pad, pressure as f64),
             PanelAction::Press { control, shift, .. } => self.press(control, shift),
             PanelAction::Release { control, .. } => self.release(control),
             PanelAction::Turn {

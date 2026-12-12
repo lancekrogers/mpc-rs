@@ -1,9 +1,8 @@
-//! Effects: Pad FX (hold a pad, K1-K3 its parameters, B1 latch), Flex Beat (pads pick the
-//! effect, K1 mode, K3 mix, B3 quantize), KNOB FX (engages the loaded effect; while it is on
+//! Effects: Flex Beat (pads pick the effect, K1 mode, K3 mix, B3 quantize), KNOB FX (engages the loaded effect; while it is on
 //! K1-K3 and SHIFT+K1-K3 edit it on every screen), FX SELECT (the list, the feeding pads, B2 all
 //! pads, B3 bypass) and the Compressor.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mpc_audio::Command;
 use mpc_core::PADS;
@@ -12,7 +11,6 @@ use mpc_core::fx::compressor::{CompressorPatch, compressor_spec};
 use mpc_core::fx::flex_beat::{FlexMode, flex_pads};
 use mpc_core::fx::knob::specs::knob_fx_specs;
 use mpc_core::fx::knob::{KnobFx, knob_fx_names};
-use mpc_core::fx::pad_specs::pad_fx_specs;
 use mpc_core::fx::params::{EffectSpec, format_param};
 
 use super::EngineModel;
@@ -20,7 +18,7 @@ use super::screen::{Button, Knob, PadUse, Screen};
 use crate::panel::model::RowKind;
 use crate::panel::model::{PadLook, Tone};
 
-const STEP: f64 = 0.01;
+pub(super) const STEP: f64 = 0.01;
 
 #[derive(Debug, Default)]
 pub struct FxUi {
@@ -32,9 +30,22 @@ pub struct FxUi {
     pub at: usize,
     /// The latest pressure on each pad of the bank, 0..1.
     pub pressure: [f64; 16],
+    /// Each Pad FX's amount as last applied, 0..1.
+    pub amount: [f64; 16],
+    /// Pad FX kept on by B1, with their amounts.
+    pub latched: BTreeMap<usize, f64>,
+    /// Pad FX engaged, oldest first; the newest four are heard.
+    pub order: Vec<usize>,
+    /// The Pad FX pad touched last, which B1 acts on when none is held.
+    pub touched: Option<usize>,
 }
 
-fn knob_of(spec: &EffectSpec, index: usize, norm: f64, all: Option<&[f64]>) -> Option<Knob> {
+pub(super) fn knob_of(
+    spec: &EffectSpec,
+    index: usize,
+    norm: f64,
+    all: Option<&[f64]>,
+) -> Option<Knob> {
     let p = spec.params.get(index)?.as_ref()?;
     Some(Knob::new(p.label, format_param(p, norm, all), norm))
 }
@@ -44,20 +55,6 @@ fn slot(k: usize, shift: bool) -> usize {
 }
 
 // ---- Knob FX ----
-
-/// A pad's pressure changed: kept for its next press, and sent to a Pad FX it holds.
-pub fn pressure(m: &mut EngineModel, local: usize, pressure: f64) {
-    let Some(slot) = m.ui.fx.pressure.get_mut(local) else {
-        return;
-    };
-    *slot = pressure.clamp(0.0, 1.0);
-    if m.screen == super::screen::ScreenId::PadFx && m.ui.fx.held.contains(&local) {
-        m.send([Command::Fx(FxCommand::PadFxPressure {
-            pad: local,
-            pressure: pressure.clamp(0.0, 1.0),
-        })]);
-    }
-}
 
 pub fn knob_fx_on(m: &EngineModel) -> bool {
     m.session.fx.knob_fx.on
@@ -105,7 +102,10 @@ pub fn knob_fx_button(m: &mut EngineModel) {
     let on = !knob_fx_on(m);
     m.send([Command::Fx(FxCommand::KnobFxOn(on))]);
     let kind = m.session.fx.knob_fx.kind.clone();
-    m.say(if on {
+    let none = !m.session.fx.knob_fx.pads.iter().any(|p| *p);
+    m.say(if on && none {
+        format!("KNOB FX {kind} on, but no pads feed it: SHIFT + KNOB FX, tap pads or B2 for all")
+    } else if on {
         format!("KNOB FX {kind} on: K1-K3 edit it")
     } else {
         format!("KNOB FX {kind} off")
@@ -133,7 +133,13 @@ pub fn sync_all(m: &mut EngineModel) {
             cmds.push(FxCommand::PadFxParam { pad, index, value });
         }
     }
-    cmds.push(FxCommand::PadFxLatch(fx.pad_fx.latch));
+    let engaged = std::mem::take(&mut m.ui.fx.order);
+    m.ui.fx.held.clear();
+    m.ui.fx.latched.clear();
+    for pad in engaged {
+        cmds.push(FxCommand::PadFxUnlatch { pad });
+        cmds.push(FxCommand::PadFxUp { pad });
+    }
     cmds.push(FxCommand::KnobFxAll(false));
     for (pad, on) in fx.knob_fx.pads.iter().enumerate() {
         if *on {
@@ -172,115 +178,7 @@ pub fn sync_all(m: &mut EngineModel) {
             .map(|(index, &value)| Command::Fx(FxCommand::KnobFxParam { index, value })),
     );
     m.backlog.extend(out);
-}
-
-// ---- Pad FX ----
-
-pub struct PadFxScreen;
-pub static PAD_FX: PadFxScreen = PadFxScreen;
-
-pub(super) fn pad_spec(i: usize) -> EffectSpec {
-    pad_fx_specs().swap_remove(i.min(15))
-}
-
-impl Screen for PadFxScreen {
-    fn title(&self, m: &EngineModel) -> String {
-        let i = m.ui.fx.pad_sel;
-        format!("PAD FX  {:02} {}", i + 1, pad_spec(i).name)
-    }
-
-    fn knob(&self, m: &EngineModel, k: usize, shift: bool) -> Option<Knob> {
-        if shift {
-            return None;
-        }
-        let params = m.session.fx.pad_fx.params[m.ui.fx.pad_sel];
-        knob_of(&pad_spec(m.ui.fx.pad_sel), k, params[k], Some(&params))
-    }
-
-    fn turn(&self, m: &mut EngineModel, k: usize, dir: i32, _shift: bool) {
-        let pad = m.ui.fx.pad_sel;
-        let v = (m.session.fx.pad_fx.params[pad][k] + dir as f64 * STEP).clamp(0.0, 1.0);
-        m.send([Command::Fx(FxCommand::PadFxParam {
-            pad,
-            index: k,
-            value: v,
-        })]);
-    }
-
-    fn set_knob(&self, m: &mut EngineModel, k: usize, v: f64, _shift: bool) -> bool {
-        let pad = m.ui.fx.pad_sel;
-        m.send([Command::Fx(FxCommand::PadFxParam {
-            pad,
-            index: k,
-            value: v.clamp(0.0, 1.0),
-        })]);
-        true
-    }
-
-    fn button(&self, m: &EngineModel, b: usize, _shift: bool) -> Option<Button> {
-        (b == 0).then(|| Button::new("LATCH", m.session.fx.pad_fx.latch))
-    }
-
-    fn press(&self, m: &mut EngineModel, _b: usize, _shift: bool) {
-        let on = !m.session.fx.pad_fx.latch;
-        m.send([Command::Fx(FxCommand::PadFxLatch(on))]);
-        if !on {
-            m.ui.fx.held.clear();
-        }
-        m.say(if on {
-            "Pad FX latch on"
-        } else {
-            "Pad FX latch off"
-        });
-    }
-
-    fn pad(&self, m: &mut EngineModel, local: usize, _velocity: u8) -> PadUse {
-        m.ui.fx.pad_sel = local;
-        if m.session.fx.pad_fx.latch && m.ui.fx.held.remove(&local) {
-            m.send([Command::Fx(FxCommand::PadFxUnlatch { pad: local })]);
-            m.say(format!("{} released", pad_spec(local).name));
-            return PadUse::Used;
-        }
-        m.ui.fx.held.insert(local);
-        m.send([Command::Fx(FxCommand::PadFxDown {
-            pad: local,
-            pressure: m.ui.fx.pressure[local.min(15)],
-        })]);
-        m.say(format!("{} on", pad_spec(local).name));
-        PadUse::Held
-    }
-
-    fn pad_up(&self, m: &mut EngineModel, pad: usize) {
-        let local = pad % PADS;
-        if m.session.fx.pad_fx.latch {
-            return;
-        }
-        m.ui.fx.held.remove(&local);
-        m.send([Command::Fx(FxCommand::PadFxUp { pad: local })]);
-    }
-
-    fn pad_look(&self, m: &EngineModel, local: usize) -> Option<PadLook> {
-        let on = m.ui.fx.held.contains(&local);
-        Some(PadLook {
-            name: pad_spec(local).name.to_string(),
-            color: Tone::Orange,
-            lit: true,
-            flash: if on { 0.9 } else { 0.0 },
-            selected: local == m.ui.fx.pad_sel,
-            muted: false,
-            tags: String::new(),
-        })
-    }
-
-    fn leave(&self, m: &mut EngineModel) {
-        if !m.session.fx.pad_fx.latch {
-            let held: Vec<usize> = std::mem::take(&mut m.ui.fx.held).into_iter().collect();
-            m.send(
-                held.into_iter()
-                    .map(|pad| Command::Fx(FxCommand::PadFxUp { pad })),
-            );
-        }
-    }
+    super::pad_fx::no_global_latch(m);
 }
 
 // ---- Flex Beat ----
@@ -367,6 +265,7 @@ impl Screen for FlexScreen {
             selected: local == m.ui.fx.flex_pad,
             muted: false,
             tags: String::new(),
+            level: None,
         })
     }
 
@@ -460,6 +359,7 @@ impl Screen for FxSelectScreen {
             selected: false,
             muted: false,
             tags: String::new(),
+            level: None,
         })
     }
 

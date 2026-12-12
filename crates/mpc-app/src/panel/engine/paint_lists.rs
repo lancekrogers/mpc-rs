@@ -238,20 +238,34 @@ pub(super) fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
 
 fn grid(m: &EngineModel, shift: bool) -> GridScreen {
     let cells = match m.screen {
-        ScreenId::PadFx => (0..16)
-            .map(|i| Cell {
-                label: super::fx::pad_spec(i).name.to_string(),
-                state: if m.ui.fx.held.contains(&i) {
-                    CellState::On
-                } else if i == m.ui.fx.pad_sel {
-                    CellState::Selected
-                } else {
-                    CellState::Off
-                },
-                ink: Ink::Amber,
-                ..Cell::default()
-            })
-            .collect(),
+        ScreenId::PadFx => {
+            let on = super::pad_fx::engaged(m);
+            (0..16)
+                .map(|i| {
+                    let e = on.iter().find(|e| e.0 == i);
+                    let name = super::pad_fx::pad_spec(i).name;
+                    Cell {
+                        label: match e {
+                            Some((_, a, _)) => format!("{name} {:.0}%", a * 100.0),
+                            None => name.to_string(),
+                        },
+                        state: match e {
+                            Some((_, _, false)) => CellState::Muted,
+                            Some(_) => CellState::On,
+                            None if i == m.ui.fx.pad_sel => CellState::Selected,
+                            None => CellState::Off,
+                        },
+                        ink: if m.ui.fx.latched.contains_key(&i) {
+                            Ink::Green
+                        } else {
+                            Ink::Amber
+                        },
+                        level: e.map(|e| e.1 as f32),
+                        ..Cell::default()
+                    }
+                })
+                .collect()
+        }
         ScreenId::FlexBeat => flex_pads()
             .iter()
             .enumerate()

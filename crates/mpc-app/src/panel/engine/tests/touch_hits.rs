@@ -114,7 +114,10 @@ pub struct TouchRig {
 impl TouchRig {
     /// The bundled kit, with a calibration saved for this window so the device plays at once.
     pub fn new() -> TouchRig {
-        let mut r = Rig::bundled();
+        TouchRig::with(Rig::bundled())
+    }
+
+    pub fn with(mut r: Rig) -> TouchRig {
         let truth = crate::touch::fit::Affine {
             row_x: [f64::from(W), 0.0, 0.0],
             row_y: [0.0, f64::from(H), 0.0],

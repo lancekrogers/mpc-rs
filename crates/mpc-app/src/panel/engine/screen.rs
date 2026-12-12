@@ -202,7 +202,7 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::Seq => &super::seq::SEQ,
         ScreenId::StepEdit => &super::stepedit::STEP_EDIT,
         ScreenId::TimeCorrect => &super::seq::TIME_CORRECT,
-        ScreenId::PadFx => &super::fx::PAD_FX,
+        ScreenId::PadFx => &super::pad_fx::PAD_FX,
         ScreenId::FlexBeat => &super::fx::FLEX_BEAT,
         ScreenId::FxSelect => &super::fx::FX_SELECT,
         ScreenId::Compressor => &super::fx::COMPRESSOR,

@@ -492,6 +492,7 @@ impl PanelModel for DemoModel {
                 selected: i == self.selected,
                 muted: self.muted[i],
                 tags,
+                level: None,
             }
         });
         let names = self.knob_names();

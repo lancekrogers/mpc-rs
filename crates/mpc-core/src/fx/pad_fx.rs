@@ -189,6 +189,21 @@ impl PadFx {
         self.changed();
     }
 
+    /// One pad's effect stays on at `pressure`, held or not; engaging it if it was off.
+    pub fn latch_pad(&mut self, pad: usize, pressure: f64) -> bool {
+        let Some(p) = self.pads.get_mut(pad) else {
+            return false;
+        };
+        if !p.held && !p.latched {
+            self.stamp += 1;
+            p.stamp = self.stamp;
+        }
+        p.pressure = unit01(pressure).unwrap_or(1.0);
+        p.latched = true;
+        self.changed();
+        true
+    }
+
     pub fn unlatch(&mut self, pad: usize) -> bool {
         let Some(p) = self.pads.get_mut(pad) else {
             return false;
@@ -384,5 +399,39 @@ impl PadFx {
             }
         }
         self.order_len = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_latched_pad_stays_on_alone_and_five_bypass_the_first_until_the_fifth_goes() {
+        let mut fx = PadFx::new(8000.0);
+        fx.down(2, 0.4);
+        fx.latch_pad(2, 0.4);
+        fx.up(2);
+        fx.down(5, 1.0);
+        fx.up(5);
+        let s = fx.state();
+        assert_eq!(s.engaged, vec![2], "only the latched one stays");
+        assert_eq!(s.latched, vec![2]);
+        assert!(!s.latch, "no global latch");
+        for pad in [7, 9, 11] {
+            fx.latch_pad(pad, 1.0);
+        }
+        assert_eq!(fx.state().active, vec![2, 7, 9, 11]);
+        fx.down(13, 1.0);
+        assert_eq!(
+            fx.state().active,
+            vec![7, 9, 11, 13],
+            "the first is bypassed"
+        );
+        fx.up(13);
+        assert_eq!(fx.state().active, vec![2, 7, 9, 11], "and comes back");
+        fx.unlatch(9);
+        assert_eq!(fx.state().latched, vec![2, 7, 11]);
+        assert!(!fx.latch_pad(16, 1.0));
     }
 }

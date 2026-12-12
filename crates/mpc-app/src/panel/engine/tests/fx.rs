@@ -55,7 +55,11 @@ fn pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save() {
     r.pad_up(3, c);
     assert!(r.m.ui.fx.held.is_empty());
     r.tap("b1");
-    assert!(r.m.session.fx.pad_fx.latch);
+    assert!(
+        r.m.ui.fx.latched.contains_key(&3),
+        "B1 latches the pad touched last"
+    );
+    assert!(!r.m.session.fx.pad_fx.latch, "no global latch");
     r.shift_tap("padfx");
     assert_eq!(r.m.screen, ScreenId::FlexBeat);
     r.hit(4, 100);
@@ -72,7 +76,7 @@ fn pad_fx_holds_compressor_and_flex_beat_reach_the_engine_and_save() {
     r.m.closing();
     let (again, _) = Session::open(&dir).unwrap();
     assert!(!again.fx.compressor.bypass, "effect settings are saved");
-    assert!(again.fx.pad_fx.latch);
+    assert!(!again.fx.pad_fx.latch);
     r.healthy();
     std::fs::remove_dir_all(&dir).unwrap();
 }

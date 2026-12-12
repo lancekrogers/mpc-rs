@@ -74,7 +74,11 @@ impl PadExpression {
             force,
             area,
         };
-        self.engine.down(key, pad, s)
+        let mut hit = self.engine.down(key, pad, s);
+        if key.device == MOUSE_DEVICE {
+            hit.pressure = self.engine.follow_height(key, s.up).unwrap_or(hit.pressure);
+        }
+        hit
     }
 
     pub fn set_touch(&mut self, mode: TouchVelocity) {

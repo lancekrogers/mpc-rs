@@ -114,6 +114,7 @@ fn pad_look(m: &EngineModel, local: usize) -> PadLook {
         selected: abs == m.sel,
         muted: p.mute,
         tags,
+        level: None,
     }
 }
 

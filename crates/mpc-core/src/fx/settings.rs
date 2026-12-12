@@ -207,6 +207,7 @@ impl FxSettings {
             | FxCommand::PadFxPressure { .. }
             | FxCommand::PadFxUp { .. }
             | FxCommand::PadFxUnlatch { .. }
+            | FxCommand::PadFxLatchPad { .. }
             | FxCommand::FlexPad(_) => {}
         }
     }

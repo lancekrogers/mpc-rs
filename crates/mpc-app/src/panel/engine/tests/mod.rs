@@ -11,6 +11,7 @@ mod menus;
 mod menus_ui;
 mod midi;
 mod navigation;
+mod pad_fx;
 mod pad_params;
 mod pads;
 pub(super) mod persist;

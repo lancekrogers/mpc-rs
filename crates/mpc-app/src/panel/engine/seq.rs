@@ -254,6 +254,7 @@ pub fn seq_pad_look(m: &EngineModel, local: usize, current: usize) -> PadLook {
         selected: i == current,
         muted: false,
         tags: String::new(),
+        level: None,
     }
 }
 
@@ -569,6 +570,7 @@ impl Screen for TcScreen {
             selected: picked,
             muted: false,
             tags: String::new(),
+            level: None,
         })
     }
 

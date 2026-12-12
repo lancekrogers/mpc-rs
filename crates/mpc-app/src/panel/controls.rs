@@ -389,6 +389,15 @@ pub(super) fn pad(painter: &Painter, c: &Placed, i: usize, view: &PanelView, hel
     painter.rect_stroke(r, round, outline, StrokeKind::Inside);
 
     let pad_in = r.shrink(u * 1.2);
+    if let Some(level) = look.level {
+        let w = (u * 0.9).max(3.0);
+        let h = pad_in.height() * level.clamp(0.0, 1.0);
+        let bar = Rect::from_min_max(
+            pos2(r.right() - u * 0.5 - w, pad_in.bottom() - h),
+            pos2(r.right() - u * 0.5, pad_in.bottom()),
+        );
+        painter.rect_filled(bar, 0.0, colour);
+    }
     let line = (r.height() * 0.17).clamp(MIN_TEXT, 22.0);
     let top = Rect::from_min_size(pad_in.min, vec2(pad_in.width(), line));
     let text_on_flash = |base: Color32| {

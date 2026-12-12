@@ -656,6 +656,7 @@ impl Screen for RecordScreen {
             selected: target,
             muted: false,
             tags: String::new(),
+            level: None,
         })
     }
 }

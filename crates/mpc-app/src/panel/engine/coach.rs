@@ -177,6 +177,14 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
             pad(m.sel)
         ),
         ScreenId::Resample => format!("Tap the pad to put SEQ {seq} on; B1 cancels"),
+        ScreenId::PadFx => super::pad_fx::coach(m),
+        ScreenId::FlexBeat if !t.playing => {
+            "PLAY first - Flex Beat acts on the playing sequence".into()
+        }
+        ScreenId::FlexBeat => "Tap pads 2-16 for an effect, pad 1 for none; K1 One Shot or Loop".into(),
+        ScreenId::FxSelect => {
+            "turn encoder: choose effect · tap pads: which pads it affects (lit = affected) · B2 all pads · B3 bypass".into()
+        }
         ScreenId::Menu => "Tap an entry to go there; CLOSE, MENU or Esc closes".into(),
         ScreenId::ResamplePads => super::resample_pads::coach(m).into(),
         ScreenId::Name => "Turn for a letter, push for the next; B3 Do It, B1 Cancel".into(),
