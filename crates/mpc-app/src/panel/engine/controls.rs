@@ -260,7 +260,7 @@ impl EngineModel {
             self.ui.erase_auto = None;
         }
         let shifted = shift || self.shift();
-        super::knob_pick::other(self, id);
+        super::knob_pick::other(self, id, shifted);
         self.holds.press(id, self.now);
         let erase_armed = super::latch::armed(self) == Some(super::latch::Armed::Erase);
         if id == "mute" && (self.holds.is_down("erase") || erase_armed) {

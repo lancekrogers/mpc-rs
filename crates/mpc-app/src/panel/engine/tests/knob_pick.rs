@@ -101,6 +101,18 @@ fn a_tap_that_engages_leaves_a_few_seconds_to_choose_with_one_finger() {
         names[(start + 2) % names.len()],
         "another control ends it"
     );
+    r.tap("stop");
+    r.tap("knobfx");
+    r.tap("knobfx");
+    assert!(knob_fx_on(&r.m));
+    r.shift_tap("knobfx");
+    assert_eq!(r.m.screen, ScreenId::FxSelect);
+    r.turn("encoder", 1);
+    assert_eq!(
+        kind(&r),
+        names[(start + 2) % names.len()],
+        "on FX SELECT the encoder moves the list, as before"
+    );
 }
 
 #[test]

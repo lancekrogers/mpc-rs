@@ -49,9 +49,9 @@ pub fn picking(m: &EngineModel) -> bool {
     m.ui.knob_pick.held || m.now < m.ui.knob_pick.until
 }
 
-/// Any other control ends the choosing a tap left open.
-pub fn other(m: &mut EngineModel, id: &str) {
-    if !matches!(id, "knobfx" | "shift") {
+/// Any other control, or SHIFT + KNOB FX, ends the choosing a tap left open.
+pub fn other(m: &mut EngineModel, id: &str, shifted: bool) {
+    if id != "shift" && (id != "knobfx" || shifted) {
         m.ui.knob_pick.until = 0.0;
     }
 }
