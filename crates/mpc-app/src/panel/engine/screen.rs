@@ -112,6 +112,8 @@ pub struct UiState {
     pub settings: super::settings::SettingsUi,
     /// ERASE + knob asked to erase this pad's automation of this parameter.
     pub erase_auto: Option<(u8, mpc_core::project::AutoParam)>,
+    /// The coach line is turned off in Settings.
+    pub coach_off: bool,
 }
 
 #[allow(unused_variables)]

@@ -8,6 +8,7 @@ mod controls;
 mod erase_auto;
 mod fx;
 mod holds;
+mod machine_sync;
 mod menus;
 mod midi_config;
 mod midi_in;
@@ -125,6 +126,10 @@ pub struct EngineModel {
     backlog: VecDeque<Command>,
     pub quit: bool,
     link: Option<crate::midi_link::MidiLink>,
+    /// This computer's settings, kept apart from the project.
+    machine: crate::machine::Machine,
+    /// When the machine settings were last compared with the model.
+    machine_at: f64,
     #[cfg(test)]
     pub sent_fx: Vec<mpc_core::fx::FxCommand>,
 }
@@ -160,6 +165,8 @@ impl EngineModel {
             backlog: VecDeque::new(),
             quit: false,
             link: None,
+            machine: Default::default(),
+            machine_at: f64::NEG_INFINITY,
             #[cfg(test)]
             sent_fx: Vec::new(),
         };
@@ -169,6 +176,13 @@ impl EngineModel {
             m.say("no audio device: pads and the transport make no sound");
         }
         m
+    }
+
+    /// This computer's settings: the monitor and threshold come back, and changes are kept.
+    pub fn with_machine(mut self, machine: crate::machine::Machine) -> Self {
+        self.machine = machine;
+        machine_sync::restore(&mut self);
+        self
     }
 
     pub fn with_sampling(mut self, sampling: Sampling) -> Self {
@@ -369,6 +383,7 @@ impl EngineModel {
         self.send([Command::Stop, Command::StopAll]);
         let mut session = session;
         session.read_only = self.session.read_only;
+        self.machine.apply(&mut session.project);
         let old = std::mem::replace(&mut self.session, session);
         self.kit = kit;
         self.deck = Deck::default();
@@ -475,11 +490,12 @@ impl EngineModel {
         let _ = self.session.save();
     }
 
-    /// The app is closing: save what changed into the project folder.
+    /// The app is closing: save what changed into the project folder and the settings file.
     pub fn closing(&mut self) {
         if self.session.dirty && self.session.dir.is_some() && !self.session.read_only {
             let _ = self.session.save();
         }
+        machine_sync::sync(self);
     }
 
     #[cfg(test)]
@@ -556,6 +572,10 @@ impl PanelModel for EngineModel {
             self.flash[pad] = now;
         }
         self.autosave();
+        if now - self.machine_at >= machine_sync::EVERY {
+            self.machine_at = now;
+            machine_sync::sync(self);
+        }
         midi_in::tick(self);
         takeover::follow(self);
         let t = self.t();

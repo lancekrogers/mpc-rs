@@ -1,16 +1,19 @@
 mod app;
 mod buttons;
 mod capture;
+mod dirs;
 mod expressive;
 mod icon;
 mod input;
 mod kit;
 mod layout;
 mod live;
+mod machine;
 mod midi;
 mod midi_link;
 mod panel;
 mod session;
+mod startup;
 mod touch;
 mod transport;
 
@@ -20,17 +23,20 @@ use std::process::ExitCode;
 use app::{Audio, PadApp};
 use mpc_audio::{CpalInputs, OutputOptions, clock_pair, start_output_prepared};
 use mpc_core::record::RecConfig;
-use session::Session;
 
 const USAGE: &str =
-    "usage: mpc-rs [--project <dir> [--read-only] | --kit <dir>] [--simple | --probe] [--buffer <frames>]
+    "usage: mpc-rs [--project <dir> | --kit <dir> | --no-project] [--read-only] [--simple | --probe]
+              [--buffer <frames>]
               [--fullscreen] [--touch window|direct|auto] [--touch-device <path>]
               [--input <name|default|index> | --input list]
        mpc-rs --panel-demo [--fullscreen]
 
+  (no project flag)   open the project open last time; the first time, a project made from
+                     the bundled kit in the data folder. Changes are saved by themselves
   --project <dir>    open a term-mpc project folder and save into it (created on first save);
                      changes are saved by themselves, without asking
-  --read-only        write nothing: no saves, takes, exports or imports
+  --no-project       the bundled kit, and nothing is written anywhere (settings included)
+  --read-only        write nothing: no saves, takes, exports, imports or settings
   --kit <dir>        play a folder with a term-mpc project.json, or a folder of WAVs (not saved)
   --panel            the full panel (the default)
   --simple           the simple pad grid with a transport bar instead of the panel
@@ -50,6 +56,7 @@ const USAGE: &str =
 struct Args {
     project: Option<PathBuf>,
     kit: Option<PathBuf>,
+    no_project: bool,
     probe: bool,
     read_only: bool,
     /// The simple pad grid instead of the panel.
@@ -64,6 +71,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut out = Args {
         project: None,
         kit: None,
+        no_project: false,
         probe: false,
         read_only: false,
         grid: false,
@@ -83,6 +91,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--simple" => out.grid = true,
             "--read-only" => out.read_only = true,
+            "--no-project" => out.no_project = true,
             "--panel" => out.grid = false,
             "--fullscreen" => out.fullscreen = true,
             "--touch" => {
@@ -103,8 +112,13 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    if out.project.is_some() && out.kit.is_some() {
-        return Err("--project and --kit cannot be used together".into());
+    if [out.project.is_some(), out.kit.is_some(), out.no_project]
+        .iter()
+        .filter(|&&x| x)
+        .count()
+        > 1
+    {
+        return Err("--project, --kit and --no-project cannot be used together".into());
     }
     Ok(out)
 }
@@ -149,37 +163,43 @@ fn main() -> ExitCode {
             }
         };
     }
-    let opened = match (&args.project, &args.kit) {
-        (Some(dir), _) => Session::open(dir).map_err(|e| format!("project: {e}")),
-        (None, Some(dir)) => Session::kit_folder(dir).map_err(|e| format!("kit: {e}")),
-        (None, None) => Session::bundled().map_err(|e| format!("kit: {e}")),
+    let open = match (&args.project, &args.kit, args.no_project) {
+        (Some(dir), _, _) => startup::Open::Dir(dir.clone()),
+        (None, Some(dir), _) => startup::Open::Kit(dir.clone()),
+        (None, None, true) => startup::Open::Nothing,
+        (None, None, false) => startup::Open::Default,
     };
-    let (mut session, kit) = match opened {
+    let dirs = dirs::from_env();
+    if dirs.is_none() {
+        eprintln!("no home folder: settings and projects are not saved");
+    }
+    let mut launch = match startup::open(&open, args.read_only, dirs.as_ref()) {
         Ok(x) => x,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(1);
         }
     };
-    if args.read_only {
-        session.read_only = true;
-        session.message = "read-only: nothing is saved or written".into();
-    }
-    for (id, why) in &kit.missing {
+    for (id, why) in &launch.kit.missing {
         eprintln!("sample {id}: {why}");
     }
     let mut sampling = capture::Sampling::new(Box::new(CpalInputs), RecConfig::default());
-    let (spec, source) = capture::chosen_input(args.input.as_deref(), &session.project);
-    let _ = sampling.set_source(source);
-    if let Some(spec) = spec {
-        match sampling.select(&spec) {
-            Ok(name) => eprintln!("input: {name} (opened when sampling starts)"),
-            Err(e) => match sampling.select(&mpc_audio::InputSpec::Default) {
-                Ok(name) => eprintln!("input: {e}; using the default, {name}"),
-                Err(_) => eprintln!("input: {e}; nothing opened"),
-            },
-        }
+    if let Some(note) = startup::restore_input(&mut sampling, args.input.as_deref(), &launch) {
+        eprintln!("{note}");
+        launch.session.message = note;
     }
+    let given = |flag: &str| std::env::args().any(|a| a == flag);
+    let midi_args = startup::midi_ports(
+        midi_args,
+        given("--midi"),
+        given("--midi-out"),
+        &mut launch.machine,
+    );
+    let startup::Launch {
+        session,
+        kit,
+        machine,
+    } = launch;
     let midi_settings = mpc_core::midi_sync::MidiSettings::from_settings(
         &session.project.app.clone().unwrap_or_default(),
         midi_link::SETTINGS_KEY,
@@ -221,6 +241,7 @@ fn main() -> ExitCode {
             _ => 44_100,
         };
         let model = panel::EngineModel::new(session, kit, audio, rate)
+            .with_machine(machine)
             .with_sampling(sampling)
             .with_midi(midi)
             .with_link(link);
@@ -266,6 +287,7 @@ mod tests {
             Args {
                 project: None,
                 kit: Some("/k".into()),
+                no_project: false,
                 probe: true,
                 read_only: false,
                 grid: true,
@@ -299,6 +321,8 @@ mod tests {
         assert!(parse("--nope").unwrap_err().contains("unknown"));
         assert!(parse("--project").is_err());
         assert!(parse("--project /a --kit /b").is_err());
+        assert!(parse("--project /a --no-project").is_err());
+        assert!(parse("--no-project --read-only").unwrap().no_project);
         assert_eq!(parse("--project /a").unwrap().project, Some("/a".into()));
         assert!(parse("--project /a --read-only").unwrap().read_only);
         assert!(!parse("--project /a").unwrap().read_only);

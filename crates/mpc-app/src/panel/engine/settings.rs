@@ -251,7 +251,9 @@ pub fn choose(m: &mut EngineModel, device: &InputDevice) {
         o.insert("source".into(), device.label.clone().into());
     }
     m.session.dirty = true;
-    let kept = if m.session.writable_dir().is_some() {
+    let kept = if m.machine.writes() {
+        "kept for the next launch"
+    } else if m.session.writable_dir().is_some() {
         "kept in the project"
     } else {
         "for this session (no project folder)"

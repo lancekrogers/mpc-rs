@@ -10,6 +10,7 @@ mod menus_ui;
 mod midi;
 mod pad_params;
 mod pads;
+mod persist;
 mod project;
 mod record;
 mod record_ui;
