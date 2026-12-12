@@ -339,7 +339,7 @@ fn midi_sync_out_mtc_sends_a_full_frame_then_quarter_frames_while_playing() {
     r.tap("play");
     r.run(0.5);
     r.tap("stop");
-    let got = wait_for(&wire, 50);
+    let got = wait_for(&wire, 1 + 50);
     assert_eq!(
         got[0],
         mpc_core::midi_sync::full_frame(0.0).to_vec(),
