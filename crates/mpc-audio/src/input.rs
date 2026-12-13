@@ -273,19 +273,19 @@ pub trait InputHost: Send {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct CpalInputs;
 
-fn device_name(d: &cpal::Device) -> String {
+pub(crate) fn device_name(d: &cpal::Device) -> String {
     d.description()
         .map(|x| x.name().to_string())
         .unwrap_or_else(|_| "unknown".into())
 }
 
-fn device_id(d: &cpal::Device) -> String {
+pub(crate) fn device_id(d: &cpal::Device) -> String {
     d.id()
         .map(|i| i.to_string())
         .unwrap_or_else(|_| device_name(d))
 }
 
-fn listing() -> Result<Vec<(cpal::Device, InputDevice)>, CaptureError> {
+pub(crate) fn listing() -> Result<Vec<(cpal::Device, InputDevice)>, CaptureError> {
     let host = cpal::default_host();
     let all: Vec<cpal::Device> = host
         .input_devices()
