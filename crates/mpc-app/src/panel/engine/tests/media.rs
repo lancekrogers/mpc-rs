@@ -116,6 +116,12 @@ impl Film {
         if !self.rolling {
             return;
         }
+        let tmp = std::env::temp_dir();
+        let msg = &self.panel.model.session.message;
+        assert!(
+            !msg.contains(tmp.to_string_lossy().trim_end_matches('/')),
+            "a temp path on screen: {msg}"
+        );
         self.audio.extend(block);
         self.t += 1.0 / FPS;
         let png = self.dir.join(format!("{:04}.png", self.n));

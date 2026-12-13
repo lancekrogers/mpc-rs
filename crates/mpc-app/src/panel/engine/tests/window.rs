@@ -207,6 +207,28 @@ fn a_click_on_the_fader_moves_its_target_and_its_drawn_cap() {
 }
 
 #[test]
+fn one_click_far_from_the_fader_cap_moves_it_either_way() {
+    for at in [0.1, 0.9, 0.5] {
+        let mut w = Window::new(Rig::bundled(), 1.0);
+        w.click("pad1");
+        let was = w.m().pad(0).volume_db;
+        let before = w.shot("fader");
+        let f = w.rect("fader");
+        w.drag(
+            pos2(f.center().x, f.bottom() - f.height() * at),
+            vec2(0.0, 0.0),
+        );
+        let now = w.m().pad(0).volume_db;
+        assert!(
+            (now - was).abs() > 0.1,
+            "a click at {at}: {was} -> {now}: {}",
+            w.m().session.message
+        );
+        assert!(changed(&before, &w.shot("fader")) > 20, "redrawn at {at}");
+    }
+}
+
+#[test]
 fn pad_fx_latch_by_mouse_turns_the_pad_green_and_keeps_the_effect() {
     let (mut s, kit) = Session::bundled().unwrap();
     s.project.bpm = 120.0;
