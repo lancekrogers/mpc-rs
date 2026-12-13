@@ -249,7 +249,7 @@ pub fn engine_table(reports: &[EngineReport], seconds: f64, knob_fx: &str) -> St
         ));
     }
     out.push_str(
-        "\nallocs: - means not counted here; `just bench-alloc` counts them in a test build.\n\
+        "\nallocs: - means not counted here; `just bench alloc` counts them in a test build.\n\
          The engine renders 256 frames at a time, so below 256 most callbacks only copy and \
          one in 256/block renders a whole block: p99 and max show that one.\n",
     );

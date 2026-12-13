@@ -9,6 +9,9 @@ mod check '.justfiles/check.just'
 [doc('Song and export parity with term-mpc')]
 mod song '.justfiles/song.just'
 
+[doc('Latency benches: engine (no device), device and loopback (at the machine)')]
+mod bench '.justfiles/bench.just'
+
 import '.justfiles/dev.just'
 import '.justfiles/chop.just'
 import '.justfiles/desktop.just'
