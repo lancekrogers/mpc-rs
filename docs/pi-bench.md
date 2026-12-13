@@ -263,7 +263,7 @@ just install-desktop --fullscreen         # a menu entry that does the same
 The app opens the system default output, which on the desktop is PipeWire.
 `--buffer` is the frame count it asks for. Under PipeWire, set the quantum
 as above to get it. Use the block size that passed the device bench. The
-status line shows how touch is read (see the README's Direct touch section).
+status line shows how touch is read (see Direct touch in [running.md](running.md)).
 
 ## 6. Results to send back
 
