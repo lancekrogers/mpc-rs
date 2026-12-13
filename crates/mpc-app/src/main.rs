@@ -1,4 +1,5 @@
 mod app;
+mod bench;
 mod buttons;
 mod capture;
 mod dirs;
@@ -31,6 +32,7 @@ const USAGE: &str =
               [--touch-log <file>]
               [--input <name|default|index> | --input list]
        mpc-rs --panel-demo [--fullscreen]
+       mpc-rs bench engine|device|loopback ... (mpc-rs bench --help)
 
   (no project flag)   open the project open last time; the first time, a project made from
                      the bundled kit in the data folder. Changes are saved by themselves
@@ -130,6 +132,10 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().is_some_and(|a| a == "bench") {
+        return bench::run(&argv[1..]);
+    }
     if let Some(code) = panel::run_from_args(std::env::args().skip(1)) {
         return code;
     }
