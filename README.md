@@ -95,7 +95,8 @@ What works from the panel:
 Never run on a real device: three or more fingers, contact size and the
 saved touch calibration on Linux; MIDI with a controller (and, on Linux, ALSA
 MIDI and the app's own MIDI port); sampling from a real microphone; touch on
-macOS or Windows. Latency has not been measured; Windows has not been built.
+macOS or Windows. Latency has not been measured on real hardware yet;
+[docs/pi-bench.md](docs/pi-bench.md) has the benches for it (`just bench`). Windows has not been built.
 The current code was built and tested on macOS only. Code that only builds on
 Linux (the touchscreen reader's contact-size reads, ALSA MIDI, the app's own
 MIDI port) has never been compiled.
