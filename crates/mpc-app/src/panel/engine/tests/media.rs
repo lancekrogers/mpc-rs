@@ -1,0 +1,273 @@
+//! Scripted sessions filmed off screen for the README. With `MPC_MEDIA_DIR=<dir>` each clip
+//! writes `<dir>/<clip>/NNNN.png` and `<dir>/<clip>/audio.wav`: the mouse goes through the
+//! panel as the window feeds it, and the sound is the engine's own output, pulled frame by
+//! frame so picture and sound line up. Stills go to `<dir>/stills/`. Nothing opens a window
+//! or an audio device.
+
+use std::path::PathBuf;
+
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, vec2};
+
+use super::{RATE, Rig};
+use crate::panel::Panel;
+use crate::panel::engine::EngineModel;
+use crate::panel::layout::Layout;
+use crate::panel::model::{PanelAction, PanelModel};
+use crate::panel::render::Stage;
+
+pub const FPS: f64 = 15.0;
+const SIZE: [f32; 2] = [1280.0, 800.0];
+
+pub fn root() -> Option<PathBuf> {
+    std::env::var("MPC_MEDIA_DIR").ok().map(PathBuf::from)
+}
+
+pub struct Film {
+    pub panel: Panel<EngineModel>,
+    stage: Stage,
+    layout: Layout,
+    dir: PathBuf,
+    stills: PathBuf,
+    rolling: bool,
+    n: usize,
+    /// Seconds filmed since the clip began rolling.
+    pub t: f64,
+    audio: Vec<f32>,
+    carry: f64,
+    pointer: Option<Pos2>,
+    pressed: bool,
+    events: Vec<Event>,
+    /// A sound at the fake input, fed a frame's worth at a time: (input, sound, fed so far).
+    input: Option<(mpc_audio::fake::FakeControl, Vec<f32>, usize)>,
+}
+
+/// A folder under the system's temp dir whose last part is a plain project name.
+pub fn folder(clip: &str, name: &str) -> PathBuf {
+    super::scratch(&format!("media-{clip}")).join(name)
+}
+
+impl Film {
+    pub fn new(root: &std::path::Path, clip: &str, r: Rig) -> Film {
+        let dir = root.join(clip);
+        let stills = root.join("stills");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&stills).unwrap();
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            if e.path().extension().is_some_and(|x| x == "png") {
+                std::fs::remove_file(e.path()).unwrap();
+            }
+        }
+        let mut m = r.m;
+        m.act(PanelAction::Set {
+            control: "mainvolume",
+            value: 0.7,
+        });
+        Film {
+            panel: Panel::new(m),
+            stage: Stage::new(SIZE, 1.0, r.now),
+            layout: Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0], SIZE[1]))),
+            dir,
+            stills,
+            rolling: false,
+            n: 0,
+            t: 0.0,
+            audio: Vec::new(),
+            carry: 0.0,
+            pointer: None,
+            pressed: false,
+            events: Vec::new(),
+            input: None,
+        }
+    }
+
+    /// Plays `sound` (mono, 48 kHz) into the fake input in step with the frames.
+    pub fn sing(&mut self, ctl: mpc_audio::fake::FakeControl, sound: Vec<f32>) -> &mut Self {
+        self.input = Some((ctl, sound, 0));
+        self
+    }
+
+    pub fn m(&mut self) -> &mut EngineModel {
+        &mut self.panel.model
+    }
+
+    /// From here on frames and sound are kept.
+    pub fn roll(&mut self) {
+        self.rolling = true;
+        self.panel.model.session.message.clear();
+    }
+
+    fn frame(&mut self) {
+        let want = RATE as f64 / FPS + self.carry;
+        let frames = want.floor();
+        self.carry = want - frames;
+        if let Some((ctl, sound, at)) = self.input.as_mut() {
+            let end = (*at + (48_000.0 / FPS) as usize).min(sound.len());
+            for chunk in sound[*at..end].chunks(480) {
+                ctl.feed(chunk);
+            }
+            *at = end;
+        }
+        let block = self.m().backend().unwrap().pull(frames as usize);
+        let events = std::mem::take(&mut self.events);
+        let panel = &mut self.panel;
+        self.stage.frame(events, 1.0 / FPS, |ui| {
+            panel.show(ui);
+        });
+        if !self.rolling {
+            return;
+        }
+        self.audio.extend(block);
+        self.t += 1.0 / FPS;
+        let png = self.dir.join(format!("{:04}.png", self.n));
+        self.shot().write_png(&png);
+        self.n += 1;
+    }
+
+    fn shot(&self) -> crate::panel::render::Canvas {
+        let mut c = self.stage.canvas();
+        if let Some(p) = self.pointer {
+            let (r, a) = if self.pressed {
+                (15.0, 0.55)
+            } else {
+                (19.0, 0.35)
+            };
+            c.ring(p, 0.0, r + 3.0, [0.0, 0.0, 0.0, 0.35]);
+            c.ring(p, 0.0, r, [1.0, 1.0, 1.0, a]);
+            c.ring(p, r - 2.5, r, [1.0, 1.0, 1.0, 0.95]);
+        }
+        c
+    }
+
+    /// Runs `seconds` of frames.
+    pub fn run(&mut self, seconds: f64) -> &mut Self {
+        let n = (seconds * FPS).round().max(1.0) as usize;
+        for _ in 0..n {
+            self.frame();
+        }
+        self
+    }
+
+    /// Runs frames until `t` seconds into the clip.
+    pub fn until(&mut self, t: f64) -> &mut Self {
+        while self.t + 1e-9 < t {
+            self.frame();
+        }
+        self
+    }
+
+    /// Runs frames until `done`, for at most `seconds`.
+    pub fn wait(&mut self, seconds: f64, done: impl Fn(&EngineModel) -> bool) -> &mut Self {
+        let mut left = (seconds * FPS) as usize;
+        while !done(&self.panel.model) && left > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            self.frame();
+            left -= 1;
+        }
+        self
+    }
+
+    fn at(&self, id: &str) -> Pos2 {
+        self.layout.get(id).unwrap().rect.center()
+    }
+
+    fn button(&mut self, pressed: bool) {
+        let pos = self.pointer.unwrap();
+        self.pressed = pressed;
+        self.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+    }
+
+    pub fn hover(&mut self, id: &str) -> &mut Self {
+        let p = self.at(id);
+        self.pointer = Some(p);
+        self.events.push(Event::PointerMoved(p));
+        self
+    }
+
+    /// The mouse goes down on `id` and stays down.
+    pub fn down(&mut self, id: &str) -> &mut Self {
+        self.hover(id);
+        self.button(true);
+        self.frame();
+        self
+    }
+
+    /// The mouse moves by `by` points while held, over `frames` frames.
+    pub fn drag(&mut self, by: egui::Vec2, frames: usize) -> &mut Self {
+        let from = self.pointer.unwrap();
+        for i in 1..=frames {
+            let p = from + by * (i as f32 / frames as f32);
+            self.pointer = Some(p);
+            self.events.push(Event::PointerMoved(p));
+            self.frame();
+        }
+        self
+    }
+
+    pub fn up(&mut self) -> &mut Self {
+        self.button(false);
+        self.frame();
+        self
+    }
+
+    pub fn click(&mut self, id: &str) -> &mut Self {
+        self.down(id).up()
+    }
+
+    /// Pad `i` (0-based) clicked.
+    pub fn pad(&mut self, i: usize) -> &mut Self {
+        self.click(&format!("pad{}", i + 1))
+    }
+
+    /// SHIFT clicked (it latches), then `id`.
+    pub fn shift_click(&mut self, id: &str) -> &mut Self {
+        self.click("shift").click(id)
+    }
+
+    /// `id` turned a step at a time, one per frame, the pointer over it.
+    pub fn turn(&mut self, id: &'static str, steps: i32) -> &mut Self {
+        self.hover(id);
+        for _ in 0..steps.abs() {
+            self.panel.model.act(PanelAction::Turn {
+                control: id,
+                steps: steps.signum(),
+                shift: false,
+            });
+            self.frame();
+        }
+        self
+    }
+
+    /// Pads clicked at their times (seconds from now): `(at, pad)`.
+    pub fn beat(&mut self, hits: &[(f64, usize)]) -> &mut Self {
+        let start = self.t;
+        for &(at, pad) in hits {
+            self.until(start + at);
+            self.pad(pad);
+        }
+        self
+    }
+
+    pub fn still(&mut self, name: &str) -> &mut Self {
+        self.shot()
+            .write_png(&self.stills.join(format!("{name}.png")));
+        self
+    }
+
+    /// Copies a file the session wrote next to the clip.
+    pub fn keep(&self, path: &std::path::Path, name: &str) {
+        std::fs::copy(path, self.dir.join(name)).unwrap();
+    }
+
+    /// Writes the sound; the frames are already on disk.
+    pub fn finish(&mut self) {
+        let (l, r): (Vec<f32>, Vec<f32>) = self.audio.chunks(2).map(|f| (f[0], f[1])).unzip();
+        let wav = mpc_core::sample_file::encode_wav24(RATE, &l, &r);
+        std::fs::write(self.dir.join("audio.wav"), wav).unwrap();
+        assert!(self.n > 0, "no frames");
+    }
+}

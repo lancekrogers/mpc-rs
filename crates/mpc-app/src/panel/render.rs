@@ -45,6 +45,29 @@ impl Canvas {
         w.write_image_data(&data).unwrap();
     }
 
+    /// Blends a disc of `rgba` (straight alpha) between radii `inner` and `outer`, in pixels.
+    pub fn ring(&mut self, centre: Pos2, inner: f32, outer: f32, rgba: [f32; 4]) {
+        let (x0, x1) = (
+            (centre.x - outer - 1.0).max(0.0) as usize,
+            centre.x + outer + 1.0,
+        );
+        let (y0, y1) = (
+            (centre.y - outer - 1.0).max(0.0) as usize,
+            centre.y + outer + 1.0,
+        );
+        for y in y0..(y1 as usize).min(self.height) {
+            for x in x0..(x1 as usize).min(self.width) {
+                let d = Pos2::new(x as f32 + 0.5, y as f32 + 0.5).distance(centre);
+                let cover = (outer - d + 0.5).clamp(0.0, 1.0) * (d - inner + 0.5).clamp(0.0, 1.0);
+                let a = rgba[3] * cover;
+                let dst = &mut self.px[y * self.width + x];
+                for i in 0..3 {
+                    dst[i] = rgba[i] * a + dst[i] * (1.0 - a);
+                }
+            }
+        }
+    }
+
     fn sample(tex: &Texture, u: f32, v: f32) -> [f32; 4] {
         let [w, h] = tex.size;
         let x = (u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);

@@ -9,6 +9,8 @@ mod fx;
 mod fx_ui;
 mod knob_pick;
 mod latch;
+mod media;
+mod media_clips;
 mod menus;
 mod menus_ui;
 mod midi;
