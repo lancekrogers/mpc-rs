@@ -150,37 +150,50 @@ impl Canvas {
     }
 }
 
-/// Renders `frames` (each a list of input events) and returns the last frame's pixels.
-pub fn render<M: PanelModel>(
-    panel: &mut Panel<M>,
+/// An egui context with no window, kept across frames on a clock that only moves forward.
+pub struct Stage {
+    ctx: Context,
+    textures: HashMap<TextureId, Texture>,
     size: [f32; 2],
     ppp: f32,
-    frames: &[Vec<Event>],
-) -> (Canvas, Vec<PanelAction>) {
-    let ctx = Context::default();
-    let mut textures: HashMap<TextureId, Texture> = HashMap::new();
-    let mut last = None;
-    let mut actions = Vec::new();
-    let mut all: Vec<Vec<Event>> = vec![Vec::new()];
-    all.extend(frames.iter().cloned());
-    for (i, events) in all.into_iter().enumerate() {
+    pub time: f64,
+    last: Option<egui::FullOutput>,
+}
+
+impl Stage {
+    pub fn new(size: [f32; 2], ppp: f32, time: f64) -> Stage {
+        Stage {
+            ctx: Context::default(),
+            textures: HashMap::new(),
+            size,
+            ppp,
+            time,
+            last: None,
+        }
+    }
+
+    /// Runs one frame at the current time with `events`, then moves the clock on by `dt`.
+    pub fn frame(&mut self, events: Vec<Event>, dt: f64, mut ui: impl FnMut(&mut egui::Ui)) {
         let mut raw = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0], size[1]))),
-            time: Some(1.0 + i as f64 * 0.016),
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                vec2(self.size[0], self.size[1]),
+            )),
+            time: Some(self.time),
             events,
             ..RawInput::default()
         };
         raw.viewports
             .entry(ViewportId::ROOT)
             .or_default()
-            .native_pixels_per_point = Some(ppp);
-        let mut out = ctx.run_ui(raw, |ui| actions.extend(panel.show(ui)));
+            .native_pixels_per_point = Some(self.ppp);
+        let mut out = self.ctx.run_ui(raw, |u| ui(u));
         for (id, deltas) in &out.textures_delta.set {
             for delta in deltas {
                 let ImageData::Color(img) = &delta.image;
                 match delta.pos {
                     None => {
-                        textures.insert(
+                        self.textures.insert(
                             *id,
                             Texture {
                                 size: [img.width(), img.height()],
@@ -189,7 +202,7 @@ pub fn render<M: PanelModel>(
                         );
                     }
                     Some([px, py]) => {
-                        let t = textures.get_mut(id).unwrap();
+                        let t = self.textures.get_mut(id).unwrap();
                         for y in 0..img.height() {
                             for x in 0..img.width() {
                                 t.pixels[(py + y) * t.size[0] + px + x] =
@@ -201,22 +214,43 @@ pub fn render<M: PanelModel>(
             }
         }
         out.textures_delta.clear();
-        last = Some(out);
+        self.last = Some(out);
+        self.time += dt;
     }
-    let out = last.unwrap();
-    let ppp = out.pixels_per_point;
-    let prims = ctx.tessellate(out.shapes, ppp);
-    let (w, h) = (
-        (size[0] * ppp).round() as usize,
-        (size[1] * ppp).round() as usize,
-    );
-    let mut canvas = Canvas {
-        width: w,
-        height: h,
-        px: vec![[0.0, 0.0, 0.0, 1.0]; w * h],
-    };
-    canvas.fill(&prims, &textures, ppp);
-    (canvas, actions)
+
+    /// The last frame's pixels.
+    pub fn canvas(&self) -> Canvas {
+        let out = self.last.as_ref().expect("a frame was run");
+        let ppp = out.pixels_per_point;
+        let prims = self.ctx.tessellate(out.shapes.clone(), ppp);
+        let (w, h) = (
+            (self.size[0] * ppp).round() as usize,
+            (self.size[1] * ppp).round() as usize,
+        );
+        let mut canvas = Canvas {
+            width: w,
+            height: h,
+            px: vec![[0.0, 0.0, 0.0, 1.0]; w * h],
+        };
+        canvas.fill(&prims, &self.textures, ppp);
+        canvas
+    }
+}
+
+/// Renders `frames` (each a list of input events) and returns the last frame's pixels.
+pub fn render<M: PanelModel>(
+    panel: &mut Panel<M>,
+    size: [f32; 2],
+    ppp: f32,
+    frames: &[Vec<Event>],
+) -> (Canvas, Vec<PanelAction>) {
+    let mut stage = Stage::new(size, ppp, 1.0);
+    let mut actions = Vec::new();
+    stage.frame(Vec::new(), 0.016, |ui| actions.extend(panel.show(ui)));
+    for events in frames {
+        stage.frame(events.clone(), 0.016, |ui| actions.extend(panel.show(ui)));
+    }
+    (stage.canvas(), actions)
 }
 
 #[cfg(test)]
