@@ -15,6 +15,7 @@ mod bench '.justfiles/bench.just'
 import '.justfiles/dev.just'
 import '.justfiles/chop.just'
 import '.justfiles/desktop.just'
+import '.justfiles/media.just'
 
 [private]
 @default:
