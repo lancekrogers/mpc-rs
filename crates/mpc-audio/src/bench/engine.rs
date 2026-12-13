@@ -47,6 +47,11 @@ pub struct EngineReport {
     pub peak: f32,
     pub warp_misses: u64,
     pub dropped_commands: u64,
+    /// Pad FX engaged at the end, the Flex Beat pad selected, and the compressor's
+    /// deepest gain reduction: the effects were running.
+    pub pad_fx_active: usize,
+    pub flex_pad: usize,
+    pub reduction_db: f64,
 }
 
 /// Renders `seconds` of the loaded session in `block`-frame callbacks and times each one.
@@ -68,6 +73,7 @@ pub fn run(opts: &EngineOpts, counter: &mut dyn AllocCounter) -> Result<EngineRe
     let mut allocations = Some(0usize);
     let mut peak = 0.0f32;
     let mut frames = 0u64;
+    let mut reduction = 0.0f64;
     let latency = opts.block as u32;
     for i in 0..warm + timed {
         driver.tick(frames);
@@ -85,6 +91,7 @@ pub fn run(opts: &EngineOpts, counter: &mut dyn AllocCounter) -> Result<EngineRe
             ns.push(took);
             voices.push(status.active_voices());
             peak = peak.max(l).max(r);
+            reduction = reduction.max(status.reduction_db().abs());
             allocations = match (allocations, counted) {
                 (Some(a), Some(c)) => Some(a + c),
                 _ => None,
@@ -92,6 +99,7 @@ pub fn run(opts: &EngineOpts, counter: &mut dyn AllocCounter) -> Result<EngineRe
         }
     }
     let status = driver.controller().status();
+    let fx = engine.player().mixer().fx();
     let summary = Summary::of(&mut ns, budget_us(opts.block, opts.rate));
     Ok(EngineReport {
         rate: opts.rate,
@@ -104,5 +112,8 @@ pub fn run(opts: &EngineOpts, counter: &mut dyn AllocCounter) -> Result<EngineRe
         peak,
         warp_misses: status.warp_misses(),
         dropped_commands: status.dropped_commands(),
+        pad_fx_active: fx.map_or(0, |f| f.pad_fx().state().active.len()),
+        flex_pad: fx.map_or(0, |f| f.flex_beat().pad()),
+        reduction_db: reduction,
     })
 }

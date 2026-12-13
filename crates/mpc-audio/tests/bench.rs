@@ -89,6 +89,13 @@ fn the_engine_bench_times_a_dense_session_without_allocating() {
         assert!(r.voices_max <= mpc_core::MAX_VOICES as u32);
         assert!(r.peak > 0.05, "the session made sound: {}", r.peak);
         assert_eq!((r.warp_misses, r.dropped_commands), (0, 0));
+        assert_eq!(r.pad_fx_active, 4, "four Pad FX engaged");
+        assert_eq!(r.flex_pad, 4, "Flex Beat on its pad");
+        assert!(
+            r.reduction_db > 0.5,
+            "the compressor worked: {}",
+            r.reduction_db
+        );
     }
 }
 
