@@ -1,5 +1,6 @@
 //! Real-time audio around the core player: a lock-free command path, cpal output and input, and a null backend.
 
+pub mod bench;
 mod capture;
 mod engine;
 pub mod fake;
