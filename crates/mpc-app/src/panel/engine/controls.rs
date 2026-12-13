@@ -549,6 +549,9 @@ impl EngineModel {
     }
 
     pub(super) fn release(&mut self, id: ControlId) {
+        if self.holds.drag_shift == Some(id) {
+            self.holds.drag_shift = None;
+        }
         let Some(h) = self.holds.release(id) else {
             return;
         };
@@ -711,6 +714,10 @@ impl EngineModel {
 
     pub(super) fn set(&mut self, id: ControlId, value: f32) {
         self.holds.use_all();
+        if self.holds.shift_latch {
+            self.holds.spend_shift();
+            self.holds.drag_shift = Some(id);
+        }
         let erase = self.holds.is_down("erase");
         match id {
             "fader" if erase => super::erase_auto::ask_fader(self),

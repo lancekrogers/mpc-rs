@@ -555,6 +555,12 @@ impl PanelModel for EngineModel {
     }
 
     fn act(&mut self, action: PanelAction) {
+        match &action {
+            PanelAction::Set { control, .. } | PanelAction::Release { control, .. }
+                if self.holds.drag_shift == Some(*control) => {}
+            PanelAction::Pressure { .. } => {}
+            _ => self.holds.drag_shift = None,
+        }
         match action {
             PanelAction::PadDown {
                 pad,

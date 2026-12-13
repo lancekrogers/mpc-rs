@@ -674,6 +674,8 @@ impl PanelInput {
                         contact,
                         shift: d.shift,
                     });
+                }
+                if d.kind != Kind::Encoder || (d.travel < TAP_SLOP && !cut) {
                     self.out.push(PanelAction::Release {
                         control: d.id,
                         contact,

@@ -22,6 +22,8 @@ pub struct Holds {
     down: BTreeMap<ControlId, Hold>,
     /// SHIFT tapped: the next control runs its SHIFT function.
     pub shift_latch: bool,
+    /// The knob or fader being dragged that took a latched SHIFT: shifted until let go.
+    pub drag_shift: Option<ControlId>,
 }
 
 impl Holds {
@@ -64,7 +66,7 @@ impl Holds {
     }
 
     pub fn shift(&self) -> bool {
-        self.shift_latch || self.is_down("shift")
+        self.shift_latch || self.is_down("shift") || self.drag_shift.is_some()
     }
 
     /// A control took SHIFT's function: a latched SHIFT is spent.

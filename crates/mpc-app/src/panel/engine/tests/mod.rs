@@ -39,6 +39,7 @@ mod touch_hits;
 mod transport;
 mod undo_rec;
 mod walk;
+mod window;
 mod workflows;
 
 use crate::panel::gfx;

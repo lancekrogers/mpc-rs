@@ -142,7 +142,7 @@ impl<M: PanelModel> Panel<M> {
     }
 }
 
-struct PanelApp<M: PanelModel> {
+pub(crate) struct PanelApp<M: PanelModel> {
     panel: Panel<M>,
     on_quit: fn(&mut M),
 }
