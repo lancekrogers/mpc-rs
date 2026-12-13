@@ -105,12 +105,8 @@ fn pads() {
         .map(|(i, &p)| (i as f64 * 0.25, p))
         .collect();
     f.beat(&hits).run(0.3);
-    f.click("padbank")
-        .run(0.4)
-        .pad(0)
-        .run(0.3)
-        .click("padbank")
-        .run(0.6);
+    f.beat(&[(0.0, KICK), (0.25, KICK), (0.5, SNARE), (0.75, CLAP)])
+        .run(0.8);
     f.finish();
 }
 
