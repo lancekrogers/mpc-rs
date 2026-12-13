@@ -22,7 +22,7 @@ engine-sweep dir='bench-results':
 alloc:
     cargo test --release -q -p mpc-audio --test bench
 
-# List output devices and their ids (opens nothing, but asks for the guard like the rest)
+# List output devices and their ids (queries each device, plays nothing; needs the guard)
 [positional-arguments]
 list *args:
     cargo run --release -q -p mpc-app -- bench device --list "$@"

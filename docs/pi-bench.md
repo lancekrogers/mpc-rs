@@ -67,7 +67,7 @@ libraries are loaded at run time and ship with the desktop image.
 ```sh
 sudo apt update
 sudo apt install -y build-essential pkg-config libasound2-dev git just \
-  alsa-utils pipewire-bin
+  alsa-utils pipewire-bin pipewire-alsa
 # Lite image only, to run the app later (the desktop image already has these):
 sudo apt install -y libwayland-client0 libxkbcommon0 libegl1 libgles2 libgl1-mesa-dri
 ```
@@ -106,16 +106,20 @@ count. The setting lasts until reboot.
 
 ### Optional: a PREEMPT_RT kernel
 
-Linux 6.12 brought PREEMPT_RT into mainline. Raspberry Pi OS does not ship an
-RT kernel package, so you would build one from the Raspberry Pi kernel tree
-with `CONFIG_PREEMPT_RT=y`, or use a community build. Do the stock-kernel
+Linux 6.12 brought PREEMPT_RT into mainline. Check first whether your Raspberry
+Pi OS release offers an RT kernel image (`apt-cache search linux-image | grep -i
+rt`). If it does not, build one from the Raspberry Pi kernel tree with
+`CONFIG_PREEMPT_RT=y`, or use a community build. Do the stock-kernel
 runs first. Try RT only if the device bench shows late callbacks or xruns
 that the engine bench cannot explain (engine p99.9 well under budget). If you
 do, label the RT rows separately in the results.
 
-Note that the cpal build here does not enable cpal's `realtime` feature. The
-audio callback thread therefore runs at normal priority, unless the audio
-server (PipeWire) drives it. That is part of what the device bench measures.
+The cpal build here does not enable cpal's `realtime` feature. cpal runs its
+own worker thread for every ALSA device, `alsa:pipewire` and `alsa:default`
+included, so the audio callback always runs at normal priority. That is part
+of what the device bench measures. Enabling the feature is a separate decision
+(it adds a dependency); weigh it if the device bench shows late callbacks
+while the engine bench is well inside budget.
 
 ## 2. Engine bench (no device)
 
@@ -152,7 +156,7 @@ handed to the device is then overwritten with zeros (the format's silence)
 before the callback returns. The CPU work is real, but nothing is heard.
 
 ```sh
-just bench list --i-am-at-the-machine            # output devices and their ids
+just bench list --i-am-at-the-machine            # output devices and ids (queries each, plays nothing)
 just bench device --i-am-at-the-machine --block 128 --seconds 600
 just bench device --i-am-at-the-machine --device 'alsa:hw:CARD=Device,DEV=0' --block 64
 just bench device-sweep 600 --i-am-at-the-machine      # 64, 128, 256, 512; JSON into bench-results/
@@ -175,8 +179,10 @@ The report includes:
 cpal is built with its ALSA host only, so every device id starts with `alsa:`.
 
 - **Through PipeWire** (`alsa:default` or `alsa:pipewire`, the desktop's
-  normal path): the graph's quantum decides the real buffer, whatever
-  `--block` asks for. Set the quantum to match the block, then run the bench:
+  normal path): the graph's quantum is expected to decide the real buffer,
+  whatever `--block` asks for (to confirm on the Pi: compare the report's
+  callback frames and spacing with the quantum `pw-top` shows). Set the
+  quantum to match the block, then run the bench:
 
   ```sh
   pw-metadata -n settings 0 clock.force-rate 48000
@@ -185,9 +191,10 @@ cpal is built with its ALSA host only, so every device id starts with `alsa:`.
   pw-metadata -n settings 0 clock.force-quantum 0      # back to normal
   ```
 
-  `pw-top` shows the quantum, and its ERR column shows the graph's own
-  xruns. An xrun inside PipeWire may not reach the ALSA client as an error,
-  so watch `pw-top` during the run and note its ERR count in the results.
+  `pw-top` shows the quantum (QUANT) and an ERR column. ERR is taken here to
+  count the graph's own xruns. It has not been confirmed that an xrun inside
+  PipeWire reaches the ALSA client as an error, so watch `pw-top` during the
+  run and note QUANT and ERR in the results.
 
 - **Direct ALSA** (`alsa:hw:CARD=...,DEV=0` or `alsa:plughw:...` from the
   list): the bench owns the card, and the buffer is what ALSA grants. Stop
@@ -278,11 +285,11 @@ Engine bench (no device), rate ____
 bench alloc: pass / fail
 
 Device bench, 600 s each
-| block asked | stream buffer | callback frames | p99.9 % | max % | jitter us | late | xruns | pw-top ERR |
-|          64 |               |                 |         |       |           |      |       |            |
-|         128 |               |                 |         |       |           |      |       |            |
-|         256 |               |                 |         |       |           |      |       |            |
-|         512 |               |                 |         |       |           |      |       |            |
+| block asked | stream buffer | callback frames | p99.9 % | max % | jitter us | late | xruns | pw-top QUANT | pw-top ERR |
+|          64 |               |                 |         |       |           |      |       |              |            |
+|         128 |               |                 |         |       |           |      |       |              |            |
+|         256 |               |                 |         |       |           |      |       |              |            |
+|         512 |               |                 |         |       |           |      |       |              |            |
 
 Loopback, block ____
 | frames | ms | spread (min..max) | app round trip ms | found/expected | level back dB |

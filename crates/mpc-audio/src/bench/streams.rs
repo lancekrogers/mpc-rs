@@ -26,7 +26,8 @@ pub struct OutputDevice {
     pub buffer_range: Option<(u32, u32)>,
 }
 
-/// Lists the output devices of the default host. Listing opens no stream.
+/// Lists the output devices of the default host. On ALSA, reading each device's default
+/// config opens its PCM briefly; nothing is played and no stream is built.
 pub fn list_outputs() -> Result<Vec<OutputDevice>, String> {
     let host = cpal::default_host();
     let default = host.default_output_device().map(|d| device_id(&d));
