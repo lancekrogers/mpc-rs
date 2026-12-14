@@ -196,7 +196,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
                 )
             }
             _ if t.playing => "Tap a pad to queue a sequence; STOP stops".into(),
-            _ => format!("SEQ {seq}: PLAY plays; pads pick (dim = empty)"),
+            _ => format!("Sequence {seq} (SEQ {seq}): PLAY plays it; pads pick another (dim = empty)"),
         },
         ScreenId::Record => {
             let done =
@@ -225,13 +225,21 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
         }
         ScreenId::FlexBeat => "Tap pads 2-16 for an effect, pad 1 for none; K1 One Shot or Loop".into(),
         ScreenId::FxSelect => {
-            "turn encoder: choose effect · tap pads: which pads it affects (lit = affected) · B2 all pads · B3 bypass".into()
+            "Turn to choose the effect; tap pads to send them through it (lit = in); B2 all pads, B3 bypass".into()
         }
         ScreenId::Menu => "Tap an entry to go there; CLOSE, MENU or Esc closes".into(),
         ScreenId::Lessons => super::learn::list::coach(m),
         ScreenId::ResamplePads => super::resample_pads::coach(m).into(),
         ScreenId::Name => "Turn for a letter, push for the next; B3 Do It, B1 Cancel".into(),
         ScreenId::Project => super::project::coach(m),
+        ScreenId::Chop => "Chop: K3 TYPE picks how to slice; pads play the slices; SAMPLE goes back".into(),
+        ScreenId::TimeCorrect => {
+            "Time correct (quantize): tap pads or B2 for all, B3 DO IT; B1 cancels".into()
+        }
+        ScreenId::Song if m.session.project.song.is_empty() => {
+            "Song: tap a pad for its sequence, B3 INSERT adds it; PLAY plays the song".into()
+        }
+        ScreenId::Song => "Song: PLAY plays the parts in order; B3 INSERT adds the picked sequence".into(),
         s if s.is_menu() => format!("{}: SAMPLE or Esc leaves; MENU lists all", name(s)),
         s => format!("{}: SAMPLE goes back; MENU lists every page", name(s)),
     }

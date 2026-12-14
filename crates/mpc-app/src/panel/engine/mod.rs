@@ -477,6 +477,9 @@ impl EngineModel {
     fn update_count_in(&mut self) {
         let t = self.t();
         let frames = self.controller().map_or(0, |c| c.status().frames());
+        if !t.count_in && t.recording && self.count_in_from.is_some() {
+            self.say(format!("RECORDING SEQ {}", t.sequence + 1));
+        }
         self.count_in_from = match (t.count_in, self.count_in_from) {
             (true, None) => Some(frames),
             (true, keep) => keep,

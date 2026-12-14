@@ -52,6 +52,26 @@ fn seq_rec_arms_play_counts_in_records_and_stop_keeps_the_take() {
 }
 
 #[test]
+fn the_status_says_recording_whenever_the_panel_does() {
+    let mut r = Rig::bundled();
+    r.m.session.project.count_in = true;
+    r.m.configure();
+    r.tap("seqrecord");
+    r.tap("play");
+    r.run(2.3);
+    assert_eq!(r.view().transport.state, TransportState::Recording);
+    assert!(r.status().starts_with("RECORDING SEQ 1"), "{}", r.status());
+    r.tap("seqrecord");
+    r.run(0.1);
+    assert_eq!(r.view().transport.state, TransportState::Playing);
+    assert!(!r.status().contains("RECORDING"), "{}", r.status());
+    r.tap("seqrecord");
+    r.run(0.1);
+    assert_eq!(r.view().transport.state, TransportState::Recording);
+    assert!(r.status().starts_with("RECORDING SEQ 1"), "{}", r.status());
+}
+
+#[test]
 fn double_stop_silences_everything() {
     let mut r = Rig::bundled();
     r.m.session.project.pads[0].params.looping = true;

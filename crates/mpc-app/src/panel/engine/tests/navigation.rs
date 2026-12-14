@@ -117,7 +117,11 @@ fn the_coach_line_follows_sequence_recording_from_armed_to_recording() {
     let says = |r: &Rig| coach::line(&r.m).unwrap();
     assert!(says(&r).contains("Tap pads to play"), "{}", says(&r));
     r.tap("seq");
-    assert!(says(&r).contains("PLAY plays; pads pick"), "{}", says(&r));
+    assert!(
+        says(&r).contains("PLAY plays it; pads pick"),
+        "{}",
+        says(&r)
+    );
     r.tap("seqrecord");
     r.run(0.02);
     assert!(says(&r).contains("armed - press PLAY"), "{}", says(&r));

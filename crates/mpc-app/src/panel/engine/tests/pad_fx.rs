@@ -329,7 +329,7 @@ fn knob_fx_with_no_pads_chosen_says_so() {
         r.view()
             .coach
             .unwrap()
-            .starts_with("turn encoder: choose effect")
+            .starts_with("Turn to choose the effect")
     );
     r.tap("b2");
     r.tap("sample");

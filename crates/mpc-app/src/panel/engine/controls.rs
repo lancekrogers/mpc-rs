@@ -49,7 +49,7 @@ impl EngineModel {
         self.note_repeat
     }
 
-    fn set_note_repeat(&mut self, on: bool) {
+    pub(super) fn set_note_repeat(&mut self, on: bool) {
         self.note_repeat = on;
         let division = self.division;
         self.send([Command::NoteRepeat { on, division }]);
@@ -113,6 +113,10 @@ impl EngineModel {
                     self.say(format!("RECORDING SEQ {}", t.sequence + 1))
                 }
             }
+            Control::Record if t.playing && !t.recording && !t.count_in => self.say(format!(
+                "RECORDING SEQ {} over what plays (overdub)",
+                t.sequence + 1
+            )),
             Control::Undo | Control::Redo => super::undo::nothing_note(self, c == Control::Undo),
             Control::Stop if t.recording || t.count_in => {
                 let n = self.deck.take_notes;

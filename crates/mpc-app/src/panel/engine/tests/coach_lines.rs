@@ -163,7 +163,7 @@ fn each_state_has_its_own_message() {
         ),
         (
             "sequence mode",
-            "SEQ 1: PLAY plays; pads pick (dim = empty)",
+            "Sequence 1 (SEQ 1): PLAY plays it; pads pick another (dim = empty)",
         ),
         (
             "sequence playing",
@@ -231,7 +231,7 @@ fn each_state_has_its_own_message() {
         ),
         (
             "song (a page)",
-            "Song: SAMPLE goes back; MENU lists every page",
+            "Song: tap a pad for its sequence, B3 INSERT adds it; PLAY plays the song",
         ),
         (
             "settings (a menu page)",
@@ -468,4 +468,27 @@ fn every_live_control_says_what_it_does() {
             }
         }
     }
+}
+
+#[test]
+fn an_empty_bank_and_a_fresh_take_say_what_comes_next_until_it_is_done() {
+    let mut r = Rig::bundled();
+    let says = |r: &Rig| crate::panel::engine::coach::line(&r.m).unwrap();
+    r.tap("padbank");
+    assert_eq!(r.m.bank, 1);
+    assert!(
+        says(&r).starts_with("No sounds on bank B yet"),
+        "{}",
+        says(&r)
+    );
+    r.shift_tap("padbank");
+    assert!(says(&r).starts_with("Tap pads to play"), "{}", says(&r));
+    r.m.ui.record.target = Some(0);
+    assert!(says(&r).starts_with("Your take is on A01"), "{}", says(&r));
+    r.turn("k1", 2);
+    assert!(
+        says(&r).starts_with("Tap pads to play"),
+        "trimmed: {}",
+        says(&r)
+    );
 }
