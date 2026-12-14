@@ -127,6 +127,10 @@ fn new_project(m: &mut EngineModel) {
         .unwrap_or_else(|| parent.join("untitled"));
     let (session, kit) = Session::blank(&target);
     m.replace_session(session, kit);
+    if let Err(e) = m.session.save() {
+        m.say(format!("new project not saved: {e}"));
+        return;
+    }
     m.close_menu();
     m.say(format!("new project {}", folder(&target)));
 }

@@ -178,7 +178,12 @@ impl Session {
         self.message = match &result {
             Ok(()) => format!(
                 "saved {}",
-                self.dir.as_deref().unwrap_or(Path::new("")).display()
+                self.dir
+                    .as_deref()
+                    .and_then(Path::file_name)
+                    .map_or(self.project.name.clone(), |n| n
+                        .to_string_lossy()
+                        .into_owned())
             ),
             Err(e) => format!("not saved: {e}"),
         };
