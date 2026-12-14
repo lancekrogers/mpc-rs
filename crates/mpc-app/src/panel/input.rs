@@ -726,11 +726,24 @@ impl PanelInput {
         let Some((b, variant)) = self.keys.get(spec) else {
             return;
         };
-        if view.learn.armed && b.id != "explain" {
+        let on_panel = b.panel || super::layout::PANEL_EXTRAS.contains(&b.id);
+        if view.learn.armed && b.id != "explain" && on_panel {
             if !repeat {
                 self.out.push(PanelAction::Explain(b.id));
             }
             return;
+        }
+        if view.learn.armed && b.id != "explain" && !repeat {
+            let contact = Contact::Key(base);
+            self.out.push(PanelAction::Press {
+                control: "explain",
+                contact,
+                shift: false,
+            });
+            self.out.push(PanelAction::Release {
+                control: "explain",
+                contact,
+            });
         }
         let shift = view.shift || variant.shifted();
         let contact = Contact::Key(base);

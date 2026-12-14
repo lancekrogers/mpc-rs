@@ -39,7 +39,7 @@ const NEUTRAL: [ControlId; 7] = [
 #[derive(Default)]
 pub struct LearnUi {
     pub run: Option<Run>,
-    stash: Option<practice::Stash>,
+    stash: Option<Box<practice::Stash>>,
     /// The first launch offers the lessons in the band.
     pub offer: bool,
     /// "What is this?" waits for a control.
@@ -88,7 +88,8 @@ pub struct Run {
     used: Vec<ControlId>,
     /// Steps for an input device are in use.
     pub input: bool,
-    /// False while a step entered by BACK still passes: it waits to fail once first.
+    /// False while a step entered by BACK already passes: it waits to fail once, or for a
+    /// press of one of its controls.
     ready: bool,
     /// A press that was not the step's, and the page it was made on, for the note.
     pending: Option<ControlId>,
@@ -383,6 +384,7 @@ pub fn before(m: &mut EngineModel, a: &PanelAction) -> bool {
         || id.starts_with("pad") && step.controls.len() == 16;
     if wanted {
         run.note.clear();
+        run.ready = true;
     } else {
         run.pending = Some(id);
     }

@@ -34,6 +34,8 @@ pub struct Learner {
     /// A fake input and how loud the sound at it is now.
     pub input: Option<(mpc_audio::fake::FakeControl, f32)>,
     sung: usize,
+    /// Every coach and status line seen at a step's start and end.
+    pub lines: std::collections::BTreeSet<String>,
 }
 
 impl Learner {
@@ -62,6 +64,7 @@ impl Learner {
             wrong_notes: Vec::new(),
             input: None,
             sung: 0,
+            lines: Default::default(),
         };
         l.idle(2);
         l
@@ -366,7 +369,9 @@ impl Learner {
         let (lesson, at) = self.check_showing();
         self.shot(&format!("step{:02}", at + 1));
         self.heard = 0.0;
+        self.note_lines();
         does(self);
+        self.note_lines();
         let mut left = (5.0 * FPS) as usize;
         while matches!(self.run(), Some((l, a, Phase::Doing)) if l == lesson && a == at) {
             assert!(
@@ -394,6 +399,20 @@ impl Learner {
                 left -= 1;
                 self.idle(1);
             }
+        }
+    }
+
+    fn note_lines(&mut self) {
+        let v = self.m().view();
+        self.lines.extend(v.coach.map(|c| format!("coach  {c}")));
+        self.lines.insert(format!("status {}", v.status));
+    }
+
+    /// The lines seen, one per line, next to the shots.
+    pub fn write_lines(&self) {
+        if let Some(d) = &self.shots {
+            let text: Vec<&str> = self.lines.iter().map(String::as_str).collect();
+            std::fs::write(d.join("lines.txt"), text.join("\n")).unwrap();
         }
     }
 

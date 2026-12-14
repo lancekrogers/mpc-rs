@@ -241,6 +241,20 @@ fn settings(file: &Path) -> serde_json::Value {
     v
 }
 
+/// The state of the user's screens a lesson could change.
+fn screens(m: &crate::panel::engine::EngineModel) -> String {
+    format!(
+        "{:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        m.ui.record.target,
+        m.ui.sample.page,
+        m.ui.song.exported,
+        m.ui.seq.tc_all,
+        m.ui.fx.latched,
+        m.ui.project.confirm_new,
+        m.mute_mode
+    )
+}
+
 /// The user's project, on disk and saved, with settings beside it.
 fn user(name: &str) -> (Rig, PathBuf, PathBuf, PathBuf) {
     let root = scratch(name);
@@ -252,6 +266,8 @@ fn user(name: &str) -> (Rig, PathBuf, PathBuf, PathBuf) {
     r.m = r.m.with_machine(Machine::load(&file, true));
     r.tap("seq");
     r.tap("sample");
+    r.tap("b1");
+    r.tap("b1");
     (r, dir, file, root.join("practice"))
 }
 
@@ -269,6 +285,7 @@ fn walk(size: [f32; 2], lessons: &[usize], touch: bool, name: &str) -> Learner {
     l.touch = touch;
     l.wait(0.7);
     let shown = settings(&file);
+    let before_screens = screens(l.m());
     for &i in lessons {
         let screen = l.m().screen;
         l.open(i);
@@ -285,7 +302,14 @@ fn walk(size: [f32; 2], lessons: &[usize], touch: bool, name: &str) -> Learner {
             i + 1
         );
         l.wait(0.6);
+        assert_eq!(
+            screens(l.m()),
+            before_screens,
+            "lesson {} left its screens",
+            i + 1
+        );
     }
+    l.write_lines();
     l.m_mut().closing();
     assert_eq!(files(&dir), before, "the user's project is as it was");
     assert_eq!(
@@ -338,12 +362,14 @@ fn the_sound_lesson_records_from_an_input_when_there_is_one() {
     let mut l = Learner::new(r, [1280.0, 800.0], practice);
     l.input = Some((ctl, 0.0));
     l.tap("learn3");
+    let before_screens = screens(l.m());
     l.open(3);
     assert!(l.m().ui.learn.run.as_ref().unwrap().input);
     let n = l.m().ui.learn.run.as_ref().unwrap().steps.len();
     sampling(&mut l);
     assert_eq!(l.steps_seen, n);
     l.finish(3);
+    assert_eq!(screens(l.m()), before_screens);
     l.m_mut().closing();
     assert_eq!(files(&dir), before);
 }
@@ -367,7 +393,8 @@ fn back_skip_and_quit_work_and_quit_restores_the_project_mid_lesson() {
         0,
         "a step entered by BACK waits to be done again"
     );
-    l.tap("learn2");
+    l.step(|l| l.tap("seq"));
+    assert_eq!(l.run().unwrap().1, 1, "pressing its control again does it");
     l.tap("learn2");
     assert_eq!(l.run().unwrap().1, 2, "SKIP STEP skips");
     l.tap("seqrecord");
@@ -402,4 +429,11 @@ fn what_is_this_explains_the_next_control_instead_of_using_it() {
     assert!(card.lines[1].contains("After SHIFT"), "{card:?}");
     l.tap("pad5");
     assert!(l.m().view().learn.card.is_none());
+    l.tap("explain");
+    l.key(Key::Escape, Modifiers::NONE);
+    let v = l.m().view();
+    assert!(
+        !v.learn.armed && v.learn.card.is_none(),
+        "a key with no control cancels"
+    );
 }

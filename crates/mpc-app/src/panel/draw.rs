@@ -300,7 +300,11 @@ mod tests {
     #[test]
     fn every_printed_name_fits_its_control_at_a_readable_size() {
         let ctx = Context::default();
-        for (w, h) in SIZES {
+        for (w, h, band) in SIZES
+            .into_iter()
+            .chain([(800.0, 480.0)])
+            .flat_map(|(w, h)| [(w, h, false), (w, h, true)])
+        {
             let screen = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             let raw = || RawInput {
                 screen_rect: Some(screen),
@@ -310,7 +314,11 @@ mod tests {
             let mut misfits = Vec::new();
             ctx.run_ui(raw(), |ui| {
                 let p = ui.painter();
-                let l = Layout::new(screen);
+                let l = if band {
+                    Layout::with_band(screen)
+                } else {
+                    Layout::new(screen)
+                };
                 let u = l.unit;
                 for c in &l.controls {
                     let Some(b) = by_id(c.id) else { continue };
@@ -330,7 +338,7 @@ mod tests {
                     };
                     for name in names {
                         if fit(p, name, FontFamily::Proportional, MIN_TEXT, width).is_none() {
-                            misfits.push(format!("{} {name:?} at {w}x{h}", c.id));
+                            misfits.push(format!("{} {name:?} at {w}x{h} band {band}", c.id));
                         }
                     }
                 }

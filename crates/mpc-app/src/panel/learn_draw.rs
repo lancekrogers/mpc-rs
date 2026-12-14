@@ -166,7 +166,7 @@ pub fn band(painter: &Painter, layout: &Layout, band: &Band) {
     let body = boxed(
         painter,
         &band.text,
-        ((room * 0.4).clamp(14.0, 28.0), 12.0),
+        ((room * 0.4).clamp(14.0, 28.0).min(w / 7.0).max(12.0), 12.0),
         colour,
         w,
         room - note_h,

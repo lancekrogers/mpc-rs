@@ -93,7 +93,6 @@ const BTN_H: f32 = 8.0;
 /// App controls the panel draws although the shared binding table marks them off-panel:
 /// the input picker opens Settings, HELP is the MENU button, the coach line, and EXPLAIN is
 /// the "?" beside it.
-#[cfg(test)]
 pub const PANEL_EXTRAS: [&str; 4] = ["inputpick", "help", "coach", "explain"];
 
 /// The lesson band's three buttons, placed only while the band shows.
@@ -271,14 +270,17 @@ fn pad_score(d: &Design, screen: Rect) -> f32 {
 }
 
 /// The widest a lesson band beside the panel gets, and the narrowest it may be.
-const SIDE_BAND: (f32, f32) = (260.0, 440.0);
+const SIDE_BAND: (f32, f32) = (140.0, 440.0);
+/// The fewest points per design unit across the panel beside a band, so its names still fit.
+const BAND_MIN_SX: f32 = 4.1;
 
-/// Where the lesson band goes in `screen`: beside the panel when the panel, unstretched,
-/// leaves that much room at its sides (so it keeps its size), else under it.
+/// Where the lesson band goes in `screen`: beside the panel when the panel, kept wide
+/// enough for its names, leaves that much room at its side (so it keeps its size), else
+/// under it.
 fn band_rect(screen: Rect) -> Rect {
     let d = landscape();
-    let unstretched = d.size[0] * (screen.width() / d.size[0]).min(screen.height() / d.size[1]);
-    let spare = screen.width() - unstretched;
+    let s = (screen.width() / d.size[0]).min(screen.height() / d.size[1]);
+    let spare = screen.width() - d.size[0] * s.max(BAND_MIN_SX).min(s * MAX_STRETCH);
     if Layout::design(screen).size == d.size && spare >= SIDE_BAND.0 {
         let w = spare.min(SIDE_BAND.1);
         Rect::from_min_max(pos2(screen.right() - w, screen.top()), screen.max)
@@ -317,15 +319,25 @@ impl Layout {
         l.screen = screen;
         l.band = Some(band);
         let pad = 8.0;
-        let (bw, bh) = ((band.width() - pad * 4.0) / 3.0, 48.0);
+        let column = band.width() < 300.0 && band.height() > 300.0;
+        let (bw, bh) = if column {
+            (band.width() - pad * 2.0, 44.0)
+        } else {
+            ((band.width() - pad * 4.0) / 3.0, 48.0)
+        };
         for (i, id) in BAND_BUTTONS.into_iter().enumerate() {
-            let rect = Rect::from_min_size(
+            let at = if column {
+                pos2(
+                    band.left() + pad,
+                    band.bottom() - (3 - i) as f32 * (bh + pad),
+                )
+            } else {
                 pos2(
                     band.left() + pad + i as f32 * (bw + pad),
                     band.bottom() - pad - bh,
-                ),
-                vec2(bw, bh),
-            );
+                )
+            };
+            let rect = Rect::from_min_size(at, vec2(bw, bh));
             l.controls.push(Placed {
                 id,
                 kind: Kind::Button,
@@ -601,6 +613,18 @@ pub(crate) mod tests {
             };
             assert_eq!(order(&plain), order(&band), "{w}x{h}");
         }
+    }
+
+    #[test]
+    fn the_band_beside_the_hardware_size_has_room_for_its_words() {
+        let l = Layout::with_band(screen(1280.0, 800.0));
+        assert!(l.band.unwrap().width() >= 400.0, "{:?}", l.band);
+        let l = Layout::with_band(screen(800.0, 480.0));
+        assert!(
+            l.band.unwrap().height() == 480.0,
+            "beside, not under: {:?}",
+            l.band
+        );
     }
 
     #[test]

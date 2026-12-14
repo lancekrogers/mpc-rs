@@ -1,6 +1,6 @@
 //! The practice project lessons run on: a fresh copy of the bundled kit in a folder of its
 //! own, set up for the lesson. The user's project, its kit and its undo history wait in memory
-//! untouched and come back when the lesson ends.
+//! untouched and come back when the lesson ends, with the state of their screens.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use mpc_core::timing::PPQ;
 use mpc_core::{Kit, Sample};
 
 use super::super::EngineModel;
-use super::super::screen::ScreenId;
+use super::super::screen::{ScreenId, UiState};
 use super::lessons::Setup;
 use crate::session::Session;
 use crate::transport::Deck;
@@ -29,6 +29,20 @@ pub struct Stash {
     back: ScreenId,
     sel: usize,
     bank: usize,
+    ui: UiState,
+    mute_mode: bool,
+    note_repeat: bool,
+}
+
+/// `ui` in place of the screens' state, keeping the lesson's own, whether touch was seen and
+/// this computer's settings; the old state is handed back.
+fn swap_ui(m: &mut EngineModel, mut ui: UiState) -> UiState {
+    ui.learn = std::mem::take(&mut m.ui.learn);
+    ui.big.touch = m.ui.big.touch;
+    ui.touch_fell_back = m.ui.touch_fell_back;
+    let old = std::mem::replace(&mut m.ui, ui);
+    super::super::machine_sync::restore(m);
+    old
 }
 
 /// Where practice projects go: the folder given, or one under the system's temp folder.
@@ -142,8 +156,14 @@ pub fn open(m: &mut EngineModel, setup: Setup) -> Result<(), String> {
     };
     let (back, sel, bank) = (m.back, m.sel, m.bank);
     let (old, old_kit, old_deck) = m.install(session, kit, Deck::default());
+    let old_ui = swap_ui(m, UiState::default());
+    let (mute_mode, note_repeat) = (m.mute_mode, m.note_repeat);
+    m.mute_mode = false;
+    if m.note_repeat {
+        m.set_note_repeat(false);
+    }
     if keep_user {
-        m.ui.learn.stash = Some(Stash {
+        m.ui.learn.stash = Some(Box::new(Stash {
             session: old,
             kit: old_kit,
             deck: old_deck,
@@ -151,7 +171,10 @@ pub fn open(m: &mut EngineModel, setup: Setup) -> Result<(), String> {
             back,
             sel,
             bank,
-        });
+            ui: old_ui,
+            mute_mode,
+            note_repeat,
+        }));
     }
     m.kit_from_project();
     if setup == Setup::Riff {
@@ -173,7 +196,7 @@ pub fn open(m: &mut EngineModel, setup: Setup) -> Result<(), String> {
 
 /// The user's project back, as it was: nothing of the lesson is kept in it.
 pub fn close(m: &mut EngineModel) {
-    let Some(s) = m.ui.learn.stash.take() else {
+    let Some(s) = m.ui.learn.stash.take().map(|s| *s) else {
         return;
     };
     if m.session.dirty && !m.session.read_only {
@@ -182,7 +205,11 @@ pub fn close(m: &mut EngineModel) {
     m.install(s.session, s.kit, s.deck);
     m.kit_from_project();
     m.flush();
-    super::super::machine_sync::restore(m);
+    swap_ui(m, s.ui);
+    m.mute_mode = s.mute_mode;
+    if s.note_repeat != m.note_repeat {
+        m.set_note_repeat(s.note_repeat);
+    }
     m.set_screen(s.back);
     m.set_screen(s.screen);
     m.sel = s.sel;
