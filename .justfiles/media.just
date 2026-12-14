@@ -14,7 +14,7 @@ media dir='target/media':
         echo "no ffmpeg: frames and audio.wav for each clip are in $work/frames"
         exit 1
     fi
-    mkdir -p assets/media/first-beat docs/media
+    mkdir -p assets/media/first-beat assets/media/learn docs/media
     enc() { ffmpeg -v error -y "$@"; }
     gif() {
         local clip="$1" width="$2" fps="$3"
@@ -34,8 +34,12 @@ media dir='target/media':
     }
     gif hero 800 15
     for clip in pads sample-record chop sequences effects song export; do gif "$clip" 480 12; done
-    for clip in hero first-beat pads sample-record chop sequences effects song export; do mp4 "$clip"; done
+    for clip in hero first-beat learn pads sample-record chop sequences effects song export; do mp4 "$clip"; done
     for still in "$work"/frames/stills/*.png; do
-        enc -i "$still" -vf "scale=640:-1:flags=lanczos" "assets/media/first-beat/$(basename "$still")"
+        name="$(basename "$still")"
+        case "$name" in
+            learn-*) enc -i "$still" -vf "scale=640:-1:flags=lanczos" "assets/media/learn/${name#learn-}" ;;
+            *) enc -i "$still" -vf "scale=640:-1:flags=lanczos" "assets/media/first-beat/$name" ;;
+        esac
     done
-    du -ch assets/media/*.gif assets/media/first-beat/*.png docs/media/*.mp4 | tail -1
+    du -ch assets/media/*.gif assets/media/first-beat/*.png assets/media/learn/*.png docs/media/*.mp4 | tail -1

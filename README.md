@@ -57,6 +57,30 @@ The first launch makes the project `Basic Kit`. Tap a pad, then PLAY to hear seq
 STOP to stop. The blue line under the pads always says what to try next, and
 MENU (top right, or `?`) lists every page.
 
+## Learn
+
+Nine short lessons, about two minutes each, teach the panel on a practice project: play the
+pads and switch banks, record a first beat, fix it (undo, erase one pad, timing), record a
+sound onto a pad, trim and chop it, pad settings, effects, a song, and save, reopen and
+export. The first launch offers them once; after that they are at the top of MENU, or on
+`ctrl+G`.
+
+Each step says in one sentence what to do and why, outlines the control it needs and dims
+the rest (still usable), and moves on when the app sees it done, after a line on what just
+happened. A press the step did not ask for still works; the band says what it did and how
+to get back. BACK, SKIP STEP and QUIT LESSON are always there, and quitting puts your own
+project back exactly as it was. Lessons done are ticked in the list.
+
+<img src="assets/media/learn/02-step.png" alt="Lesson 1, step 1: PAD 1 outlined in pink, the band beside the panel says Tap PAD 1" width="480">
+<img src="assets/media/learn/04-wrong.png" alt="SEQ pressed by mistake: the band says what it did and to press SAMPLE to get back" width="480">
+
+The ? at the end of the coach line (or `\`) is "What is this?": the next control you touch
+is explained instead of used, in two lines, with the lesson that teaches it.
+
+<img src="assets/media/learn/05-explain.png" alt="What is this? on PLAY: what it does, CONTINUE after SHIFT, and the lesson that teaches it" width="480">
+
+<sub><a href="docs/media/learn.mp4">The first lesson and "What is this?" as a video with sound (MP4)</a>.</sub>
+
 ## Status
 
 Early. Playable end to end from the panel, which opens by default: pads in

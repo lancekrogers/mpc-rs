@@ -149,16 +149,20 @@ next press is plain from the screen:
 | Add an effect and resample it in | SHIFT + KNOB FX, encoder, push, the pad; SAMPLE, KNOB FX; SHIFT + PAD 11, B2, the pad, B3 | with no empty pad in the bank nothing was green and the coach still said "tap an empty (green) pad"; it now names PAD BANK, a second tap on a pad, or B3 |
 | Save and reopen | SHIFT + PAD 16, SAVE; NEW PROJECT, B3; SHIFT + PAD 16, LOAD my-beat | the Project page's coach said only how to leave; it now names what a push or B3 does on the lit row, and the New Project confirmation has its own line |
 
+Judged unclear on that walk and changed since:
+
+- A new project read "(changed)" before anything was done; it is saved as it is made now.
+- After a take the coach went back to "Tap pads to play"; on SAMPLE it now says the take is
+  on the pad and that K1 START and K2 END trim it.
+- The status after the first PLAY in SEQ REC reads RECORDING, as the panel does.
+- An empty bank coached "Tap pads to play"; it now says SAMPLE REC records a sound and
+  SAMPLE SEL loads one.
+- Saving printed the project's full folder path; it names the project.
+
+The lessons (MENU, top row) now walk these routes step by step; see the README's Learn.
+
 Judged still unclear, left as is:
 
-- A new project reads "(changed)" before anything is done, because it has never been
-  saved.
-- After a take, the coach line goes back to "Tap pads to play"; trimming is found from the
-  K1 START and K2 END labels rather than from the coach.
-- The status after the first PLAY in SEQ REC says "playing SEQ 1" while the big panel says
-  RECORDING.
-- A new, empty project still coaches "Tap pads to play" though no pad has a sample; SAMPLE
-  SELECT and SAMPLE REC are found from their buttons or MENU.
 - The PNGs are drawn from a test engine that renders audio only when the walk runs it, so a
   pad that was sounding at the last render stays lit as sounding in later stills; on the
   running app the light goes out with the sound.

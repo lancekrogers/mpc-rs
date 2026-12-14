@@ -30,6 +30,12 @@ saved input that is not plugged in is replaced by the system default for that
 run, with a note on the status line, and stays saved for when it comes back.
 Choosing an input opens nothing; it is opened when sampling starts.
 
+Lessons run on a practice project in `practice/` in the data folder, beside `projects/`.
+It is made fresh for each lesson (whatever is in `practice/` is replaced), so nothing in
+it is meant to be kept; your own project waits in memory meanwhile and comes back as it
+was. The settings file keeps which lessons are done (`lessonsDone`) and that the first
+launch offered them (`lessonsOffered`); while a lesson runs, nothing else in it changes.
+
 `--kit DIR` plays a kit without saving it (settings are still kept).
 `--no-project` plays the bundled kit and writes nothing at all, settings
 included; the status line then shows `not saved: no project folder`, and takes

@@ -65,9 +65,9 @@ fn learn() {
             .with_practice(folder("learn", "practice"));
     let mut f = Film::new(&root, "learn", r);
     f.run(0.2).roll();
-    f.run(1.6).still("learn-01-offer");
+    f.run(1.6);
     f.click("learn1").run(1.4).still("learn-02-step");
-    f.pad(KICK).run(0.6).still("learn-03-done");
+    f.pad(KICK).run(0.6);
     f.run(2.2);
     f.pad(SNARE).run(0.3).pad(HAT).run(0.3).pad(CLAP).run(2.8);
     f.run(0.4).click("seq").run(1.2).still("learn-04-wrong");
