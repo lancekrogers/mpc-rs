@@ -270,7 +270,7 @@ impl Learner {
         self.m().view().learn.band.expect("the lesson band shows")
     }
 
-    fn shot(&mut self, name: &str) {
+    pub fn shot(&mut self, name: &str) {
         let Some(dir) = self.shots.clone() else {
             return;
         };

@@ -59,7 +59,7 @@ fn a_tapped_copy_with_events_takes_the_pads_notes_and_undo_restores_every_byte()
     );
 
     r.shift_tap("minus");
-    assert_eq!(r.status(), "Undo 1/1: copy pad A01 with events");
+    assert_eq!(r.status(), "undid: copy pad A01 with events (1 of 1)");
     assert_eq!(r.m.session.project.to_json(), before, "byte for byte");
     assert_eq!(
         r.m.kit.pads[2].sample,

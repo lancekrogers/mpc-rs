@@ -39,7 +39,7 @@ pub fn released(m: &mut EngineModel) {
         m.ui.knob_pick.until = m.now + WINDOW;
         let note = m.session.message.clone();
         m.say(format!(
-            "{note} - turn the encoder or press Up/Down now to choose another"
+            "{note} - turn the encoder now to pick another effect"
         ));
     }
 }

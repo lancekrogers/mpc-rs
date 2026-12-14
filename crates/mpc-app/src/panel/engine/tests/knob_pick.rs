@@ -62,7 +62,7 @@ fn a_tap_that_engages_leaves_a_few_seconds_to_choose_with_one_finger() {
     r.tap("knobfx");
     assert!(knob_fx_on(&r.m));
     assert!(
-        r.status().contains("turn the encoder or press Up/Down now"),
+        r.status().contains("turn the encoder now to pick another"),
         "{}",
         r.status()
     );

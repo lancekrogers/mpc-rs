@@ -104,11 +104,11 @@ pub fn knob_fx_button(m: &mut EngineModel) {
     let kind = m.session.fx.knob_fx.kind.clone();
     let none = !m.session.fx.knob_fx.pads.iter().any(|p| *p);
     m.say(if on && none {
-        format!("KNOB FX {kind} on, but no pads feed it: SHIFT + KNOB FX, tap pads or B2 for all")
+        format!("knob effect (KNOB FX) {kind} on, but no pads go through it: SHIFT + KNOB FX, tap pads or B2 for all")
     } else if on {
-        format!("KNOB FX {kind} on: K1-K3 edit it")
+        format!("knob effect (KNOB FX) {kind} on: K1-K3 change it")
     } else {
-        format!("KNOB FX {kind} off")
+        format!("knob effect (KNOB FX) {kind} off")
     });
 }
 
@@ -342,9 +342,13 @@ impl Screen for FxSelectScreen {
         m.send([Command::Fx(FxCommand::KnobFxPad { pad, on: None })]);
         let on = m.session.fx.knob_fx.pads[pad];
         m.say(format!(
-            "pad {} {} Knob FX",
+            "pad {} {} the knob effect",
             m.pad_label(pad),
-            if on { "feeds" } else { "skips" }
+            if on {
+                "now goes through"
+            } else {
+                "no longer goes through"
+            }
         ));
         PadUse::Used
     }

@@ -133,7 +133,7 @@ pub fn step_q(m: &mut EngineModel, dir: i32) {
     m.session.project.q = next;
     m.session.dirty = true;
     m.configure();
-    m.say(format!("Q {}", next.name()));
+    m.say(format!("timing grid (Q) {}", next.name()));
 }
 
 fn sig_at(m: &EngineModel) -> usize {
@@ -459,7 +459,10 @@ fn do_time_correct(m: &mut EngineModel) {
     let which = tc_count(m);
     let q = m.session.project.q.name();
     m.set_screen(ScreenId::Seq);
-    m.say(format!("time corrected SEQ {}: {which} to {q}", i + 1));
+    m.say(format!(
+        "timing fixed in SEQ {} (TIME CORRECT): {which} moved to the nearest {q}",
+        i + 1
+    ));
 }
 
 impl Screen for TcScreen {
@@ -527,9 +530,9 @@ impl Screen for TcScreen {
                     m.ui.seq.tc_pads.clear();
                 }
                 m.say(if m.ui.seq.tc_all {
-                    "time correct: all pads, B3 Do It"
+                    "every pad's timing will be fixed: B3 Do It"
                 } else {
-                    "time correct: no pads"
+                    "no pads picked: tap the pads to fix"
                 });
             }
             _ => do_time_correct(m),

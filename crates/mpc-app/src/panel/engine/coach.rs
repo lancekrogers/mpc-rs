@@ -234,7 +234,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
         ScreenId::Project => super::project::coach(m),
         ScreenId::Chop => "Chop: K3 TYPE picks how to slice; pads play the slices; SAMPLE goes back".into(),
         ScreenId::TimeCorrect => {
-            "Time correct (quantize): tap pads or B2 for all, B3 DO IT; B1 cancels".into()
+            "Fix the timing (TIME CORRECT): tap pads or B2 for all, B3 DO IT; B1 cancels".into()
         }
         ScreenId::Song if m.session.project.song.is_empty() => {
             "Song: tap a pad for its sequence, B3 INSERT adds it; PLAY plays the song".into()

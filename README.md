@@ -128,10 +128,10 @@ B1 or Esc closes it.
    To erase a pad's sample, STOP, tap ERASE, then tap the pad; in SEQ the
    pad's sequence is erased. The coach line offers "tap here to undo".
    Each undo and redo names what it did and where it is in the history,
-   for example `Undo 2/7: erase pad A03`; MENU > Fix a mistake shows the
+   for example `undid: erase pad A03 (2 of 7)`; MENU > Fix a mistake shows the
    next undo and redo.
 
-   <img src="assets/media/first-beat/07-undo.png" alt="The status line reads Undo 3/3: recording into SEQ 1" width="480">
+   <img src="assets/media/first-beat/07-undo.png" alt="The status line reads undid: recording into SEQ 1 (3 of 3)" width="480">
 8. Mute parts as the beat plays: while SEQ REC records, tap MUTE and then
    pads; each mute and unmute is recorded and plays back every loop. ERASE +
    MUTE erases the recorded mutes.

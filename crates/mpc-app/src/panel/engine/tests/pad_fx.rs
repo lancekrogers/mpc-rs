@@ -322,7 +322,11 @@ fn knob_fx_changes_only_the_pads_chosen_for_it() {
 fn knob_fx_with_no_pads_chosen_says_so() {
     let mut r = fx_rig();
     r.tap("knobfx");
-    assert!(r.status().contains("no pads feed it"), "{}", r.status());
+    assert!(
+        r.status().contains("no pads go through it"),
+        "{}",
+        r.status()
+    );
     r.tap("knobfx");
     r.shift_tap("knobfx");
     assert!(
@@ -334,7 +338,7 @@ fn knob_fx_with_no_pads_chosen_says_so() {
     r.tap("b2");
     r.tap("sample");
     r.tap("knobfx");
-    assert!(r.status().contains("K1-K3 edit it"), "{}", r.status());
+    assert!(r.status().contains("K1-K3 change it"), "{}", r.status());
 }
 
 #[test]

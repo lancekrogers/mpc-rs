@@ -270,11 +270,11 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
         .map(|e| {
             let name = match e.via {
                 Via::Shift("minus") => match h.next_undo() {
-                    Some((n, at)) => format!("Undo {at}/{}: {n}", h.len()),
+                    Some((n, at)) => format!("Undo: {n} ({at} of {})", h.len()),
                     None => "Undo (nothing to undo)".into(),
                 },
                 Via::Shift("plus") => match h.next_redo() {
-                    Some((n, at)) => format!("Redo {at}/{}: {n}", h.len()),
+                    Some((n, at)) => format!("Redo: {n} ({at} of {})", h.len()),
                     None => "Redo (nothing to redo)".into(),
                 },
                 _ => e.name.to_string(),

@@ -127,7 +127,7 @@ fn erase_and_mute_erases_the_recorded_mutes_and_undo_brings_them_back() {
     assert!(after.iter().all(|&p| p > 0.05), "{after:?}");
     r.tap("stop");
     r.shift_tap("minus");
-    assert_eq!(r.status(), "Undo 2/2: erase mute automation in SEQ 1");
+    assert_eq!(r.status(), "undid: erase mute automation in SEQ 1 (2 of 2)");
     assert_eq!(r.m.session.project.to_json(), recorded);
 
     r.tap("erase");

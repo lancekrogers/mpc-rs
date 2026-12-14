@@ -240,7 +240,7 @@ impl Screen for ChopScreen {
                 let kind = TYPES[(at + dir).clamp(0, 4) as usize];
                 let th = chop(m).threshold;
                 rechop_as(m, kind, th);
-                m.say(format!("{}: {} slices", type_name(kind), slices(m)));
+                m.say(format!("{} slices ({})", slices(m), type_name(kind)));
             }
             (z, true) if z < 2 => {
                 m.ui.sample.zoom[z] = (m.ui.sample.zoom[z] + dir as f64 * 2.0).clamp(0.0, 100.0);

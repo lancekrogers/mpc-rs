@@ -412,6 +412,7 @@ fn back_skip_and_quit_work_and_quit_restores_the_project_mid_lesson() {
 fn what_is_this_explains_the_next_control_instead_of_using_it() {
     let (r, _dir, _file, practice) = user("learn-explain");
     let mut l = Learner::new(r, [800.0, 480.0], practice);
+    l.shot("offer");
     l.tap("learn3");
     l.tap("explain");
     assert!(l.m().view().learn.armed);
@@ -421,6 +422,7 @@ fn what_is_this_explains_the_next_control_instead_of_using_it() {
     assert_eq!(card.title, "PLAY");
     assert!(card.lines[1].contains("CONTINUE"), "{card:?}");
     assert!(card.lines[2].contains("Record a first beat"), "{card:?}");
+    l.shot("explain");
     l.tap("display");
     assert!(l.m().view().learn.card.is_none());
     l.key(Key::Backslash, Modifiers::NONE);

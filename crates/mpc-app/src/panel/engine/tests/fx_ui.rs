@@ -210,7 +210,11 @@ fn fx_select_pads_choose_which_pads_feed_knob_fx() {
     r.shift_tap("knobfx");
     r.hit(1, 100);
     assert!(r.m.session.fx.knob_fx.pads[1] && !r.m.session.fx.knob_fx.pads[0]);
-    assert!(r.status().contains("feeds Knob FX"), "{}", r.status());
+    assert!(
+        r.status().contains("now goes through the knob effect"),
+        "{}",
+        r.status()
+    );
     r.tap("sample");
     let fed = tail(&mut r);
     assert!(fed > dry * 1.5 + 0.001, "pad 2 feeds it: {fed} vs {dry}");
@@ -218,7 +222,12 @@ fn fx_select_pads_choose_which_pads_feed_knob_fx() {
     r.shift_tap("knobfx");
     r.hit(1, 100);
     assert!(!r.m.session.fx.knob_fx.pads[1]);
-    assert!(r.status().contains("skips Knob FX"), "{}", r.status());
+    assert!(
+        r.status()
+            .contains("no longer goes through the knob effect"),
+        "{}",
+        r.status()
+    );
     r.tap("sample");
     let again = tail(&mut r);
     assert!(again < dry * 1.2 + 0.001, "{again}");

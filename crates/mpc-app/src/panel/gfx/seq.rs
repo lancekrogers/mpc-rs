@@ -93,8 +93,8 @@ pub fn seq_layout(m: &Metrics) -> SeqLayout {
     }
 }
 
-/// "90" big and "00" small and raised, from the left edge at `x`.
-fn bpm(c: &Ctx, r: Rect, bpm: f64, size: f32) {
+/// "90" big and "00" small and raised, from the left edge at `x`; returns where it ends.
+fn bpm(c: &Ctx, r: Rect, bpm: f64, size: f32) -> f32 {
     let whole = bpm.trunc() as i64;
     let frac = ((bpm - bpm.trunc()) * 100.0).round() as i64 % 100;
     let a = c.text(
@@ -110,7 +110,8 @@ fn bpm(c: &Ctx, r: Rect, bpm: f64, size: f32) {
         &format!("{frac:02}"),
         size * 0.55,
         c.t.text,
-    );
+    )
+    .right()
 }
 
 fn position_text(pos: (u32, u32, u32)) -> (String, String) {
@@ -124,10 +125,14 @@ pub fn draw_seq(c: &Ctx, s: &SequenceScreen) {
     let l = seq_layout(&c.m);
     common::status(c, &s.status);
     let big = c.m.font * 1.45;
-    bpm(c, l.header, s.bpm, big);
+    let end = bpm(c, l.header, s.bpm, big);
     let quant = rec_quant(c, l.header, s.rec_quant);
-    let mode = format!("BPM: {}", s.bpm_mode);
     let size = c.m.font * 0.9;
+    let room = quant.left() - end - c.m.pad * 2.0;
+    let mut mode = format!("BPM: {}", s.bpm_mode);
+    if c.width_of(&mode, size) + c.m.pad * 2.0 > room {
+        mode = s.bpm_mode.clone();
+    }
     let bw = c.width_of(&mode, size) + c.m.pad * 2.0;
     let br = Rect::from_center_size(
         pos2(quant.left() - c.m.pad - bw / 2.0, l.header.center().y),

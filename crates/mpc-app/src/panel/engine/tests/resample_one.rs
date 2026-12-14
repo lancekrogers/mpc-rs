@@ -172,7 +172,7 @@ fn replacing_the_original_takes_it_off_the_knob_fx_and_undo_puts_it_back() {
     assert!(!r.m.session.fx.knob_fx.pads[0]);
     assert_ne!(r.m.session.project.pads[0].sample, before.sample);
     r.shift_tap("minus");
-    assert_eq!(r.status(), "Undo 1/1: resample pad A01 onto pad A01");
+    assert_eq!(r.status(), "undid: resample pad A01 onto pad A01 (1 of 1)");
     assert_eq!(r.m.session.project.pads[0], before);
     assert!(
         r.m.session.fx.knob_fx.pads[0],
@@ -232,7 +232,7 @@ fn undo_of_other_steps_leaves_the_live_knob_fx_routing_alone() {
     r.m.session.fx.store_in(&mut r.m.session.project);
     assert!(r.m.session.fx.knob_fx.pads[3]);
     r.shift_tap("minus");
-    assert_eq!(r.status(), "Undo 1/1: an earlier edit");
+    assert_eq!(r.status(), "undid: an earlier edit (1 of 1)");
     assert!(
         r.m.session.fx.knob_fx.pads[3],
         "routed after the snapshot, kept"

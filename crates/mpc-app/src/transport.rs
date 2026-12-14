@@ -409,7 +409,7 @@ impl Deck {
                     out.push(Command::Record(Some(false)));
                     s.message = if t.playing {
                         format!(
-                            "record off — still playing · {} notes recorded",
+                            "recording stopped, still playing · {} notes kept",
                             self.take_notes
                         )
                     } else {
@@ -450,11 +450,11 @@ impl Deck {
                             out.extend(knob_fx_routing(&old, s));
                         }
                         s.message = format!(
-                            "{} {}/{}: {}",
-                            if c == Control::Undo { "Undo" } else { "Redo" },
+                            "{}: {} ({} of {})",
+                            if c == Control::Undo { "undid" } else { "redid" },
+                            r.name,
                             r.at,
-                            r.of,
-                            r.name
+                            r.of
                         );
                     }
                     None => s.message = self.nothing_to(c == Control::Undo),
@@ -549,7 +549,7 @@ impl Deck {
                 let seq = t.sequence.min(SEQUENCE_COUNT - 1);
                 if t.playing {
                     self.erasing[pad] = true;
-                    s.message = format!("erasing pad {} as the playhead passes", pad + 1);
+                    s.message = format!("erasing pad {}'s hits while you hold it (ERASE)", pad + 1);
                     vec![Command::EraseHold {
                         pad: pad as u8,
                         on: true,
