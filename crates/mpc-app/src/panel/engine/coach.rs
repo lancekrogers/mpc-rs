@@ -55,6 +55,7 @@ fn name(s: ScreenId) -> &'static str {
         ScreenId::Name => "Name",
         ScreenId::Settings => "Settings",
         ScreenId::Menu => "Menu",
+        ScreenId::Lessons => "Learn",
         ScreenId::ResamplePads => "Resample pads",
     }
 }
@@ -202,6 +203,7 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
             "turn encoder: choose effect · tap pads: which pads it affects (lit = affected) · B2 all pads · B3 bypass".into()
         }
         ScreenId::Menu => "Tap an entry to go there; CLOSE, MENU or Esc closes".into(),
+        ScreenId::Lessons => super::learn::list::coach(m),
         ScreenId::ResamplePads => super::resample_pads::coach(m).into(),
         ScreenId::Name => "Turn for a letter, push for the next; B3 Do It, B1 Cancel".into(),
         ScreenId::Project => super::project::coach(m),

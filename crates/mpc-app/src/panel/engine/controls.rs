@@ -252,6 +252,9 @@ impl EngineModel {
     }
 
     pub(super) fn press(&mut self, id: ControlId, shift: bool) {
+        if super::learn::press(self, id) {
+            return;
+        }
         if id == "shift" {
             self.holds.press(id, self.now);
             return;

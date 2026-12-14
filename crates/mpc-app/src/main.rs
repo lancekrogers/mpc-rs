@@ -252,8 +252,11 @@ fn main() -> ExitCode {
             Audio::Running { output, .. } => output.info.sample_rate,
             _ => 44_100,
         };
-        let model = panel::EngineModel::new(session, kit, audio, rate)
-            .with_machine(machine)
+        let mut model = panel::EngineModel::new(session, kit, audio, rate).with_machine(machine);
+        if let Some(d) = &dirs {
+            model = model.with_practice(d.data.join(panel::PRACTICE_FOLDER));
+        }
+        let model = model
             .with_sampling(sampling)
             .with_midi(midi)
             .with_link(link);

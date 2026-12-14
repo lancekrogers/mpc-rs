@@ -489,6 +489,9 @@ impl PanelInput {
         if let Some(g) = self.sheet_start(pos, layout, view) {
             return g;
         }
+        if let Some(g) = self.explain_at(pos, contact, layout, view) {
+            return g;
+        }
         if let Some(rows) = self.list_rows(layout, view)
             && rows.area.contains(pos)
         {
@@ -530,6 +533,32 @@ impl PanelInput {
                 Grab::Drag(d)
             }
         }
+    }
+
+    /// "What is this?": while armed, a touch on a control asks what it is and does nothing
+    /// else; while its card shows, a touch on the card closes it.
+    fn explain_at(
+        &mut self,
+        pos: Pos2,
+        contact: Contact,
+        layout: &Layout,
+        view: &PanelView,
+    ) -> Option<Grab> {
+        let learn = &view.learn;
+        if learn.card.is_some() && !learn.armed && layout.display.contains(pos) {
+            return Some(self.press_button("explain", contact, false));
+        }
+        if !learn.armed {
+            return None;
+        }
+        let id = match layout.target(pos) {
+            Some((_, p)) if p.id == "explain" => return None,
+            Some((_, p)) => p.id,
+            None if layout.display.contains(pos) => "display",
+            None => return None,
+        };
+        self.out.push(PanelAction::Explain(id));
+        Some(Grab::Nothing)
     }
 
     fn set_fader(&mut self, id: ControlId, pos: Pos2, layout: &Layout) {
@@ -697,6 +726,12 @@ impl PanelInput {
         let Some((b, variant)) = self.keys.get(spec) else {
             return;
         };
+        if view.learn.armed && b.id != "explain" {
+            if !repeat {
+                self.out.push(PanelAction::Explain(b.id));
+            }
+            return;
+        }
         let shift = view.shift || variant.shifted();
         let contact = Contact::Key(base);
         match variant {

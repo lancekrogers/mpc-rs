@@ -13,6 +13,7 @@ mod fx;
 mod holds;
 mod knob_pick;
 mod latch;
+pub mod learn;
 mod machine_sync;
 mod menu;
 mod menus;
@@ -196,6 +197,13 @@ impl EngineModel {
     pub fn with_machine(mut self, machine: crate::machine::Machine) -> Self {
         self.machine = machine;
         machine_sync::restore(&mut self);
+        learn::restore(&mut self);
+        self
+    }
+
+    /// The folder practice projects for lessons are made in.
+    pub fn with_practice(mut self, root: std::path::PathBuf) -> Self {
+        self.ui.learn.practice = Some(root);
         self
     }
 
@@ -396,15 +404,21 @@ impl EngineModel {
     /// Puts another project in place of the open one: what changed is saved first, the
     /// transport stops and the engine is brought in step over the next ticks.
     fn replace_session(&mut self, session: Session, kit: Kit) {
+        self.keep_all();
+        self.install(session, kit, Deck::default());
+    }
+
+    /// Puts `session`, `kit` and `deck` in place of the open ones without saving anything,
+    /// and hands the old ones back.
+    fn install(&mut self, session: Session, kit: Kit, deck: Deck) -> (Session, Kit, Deck) {
         preview::stop(self);
-        self.closing();
         self.send([Command::Stop, Command::StopAll]);
         let mut session = session;
         session.read_only = self.session.read_only;
         self.machine.apply(&mut session.project);
         let old = std::mem::replace(&mut self.session, session);
-        self.kit = kit;
-        self.deck = Deck::default();
+        let old_kit = std::mem::replace(&mut self.kit, kit);
+        let old_deck = std::mem::replace(&mut self.deck, deck);
         self.sel = 0;
         self.bank = 0;
         self.copy = None;
@@ -441,6 +455,7 @@ impl EngineModel {
         }
         self.backlog.extend(cmds);
         fx::sync_all(self);
+        (old, old_kit, old_deck)
     }
 
     fn update_meters(&mut self) {
@@ -511,6 +526,12 @@ impl EngineModel {
 
     /// The app is closing: save what changed into the project folder and the settings file.
     pub fn closing(&mut self) {
+        learn::quit(self);
+        self.keep_all();
+    }
+
+    /// The project saved when changed, and the settings file brought up to date.
+    fn keep_all(&mut self) {
         if self.session.dirty && self.session.dir.is_some() && !self.session.read_only {
             let _ = self.session.save();
         }
@@ -555,6 +576,9 @@ impl PanelModel for EngineModel {
     }
 
     fn act(&mut self, action: PanelAction) {
+        if learn::before(self, &action) {
+            return;
+        }
         match &action {
             PanelAction::Set { control, .. } | PanelAction::Release { control, .. }
                 if self.holds.drag_shift == Some(*control) => {}
@@ -583,11 +607,13 @@ impl PanelModel for EngineModel {
                 knob_pick::step(self, n)
             }
             PanelAction::Row(a) => rows::act(self, a),
+            PanelAction::Explain(_) => {}
         }
         self.flush();
         takeover::follow(self);
         record::follow_listening(self);
         preview::follow(self);
+        learn::after(self);
     }
 
     fn touch_seen(&mut self) {
@@ -622,6 +648,7 @@ impl PanelModel for EngineModel {
         latch::tick(self);
         takeover::follow(self);
         preview::follow(self);
+        learn::tick(self);
         let t = self.t();
         let flashing = self.flash.iter().any(|&f| now - f < FLASH);
         flashing
@@ -634,5 +661,6 @@ impl PanelModel for EngineModel {
             || self.sampling.is_some() && self.screen == ScreenId::Record
             || view::blinking(self)
             || self.screen == ScreenId::Seq
+            || learn::busy(self)
     }
 }

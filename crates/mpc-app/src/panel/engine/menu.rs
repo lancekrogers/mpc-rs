@@ -14,6 +14,8 @@ pub enum Via {
     ShiftPad(usize),
     /// The guided Resample pads page.
     ResamplePads,
+    /// The lessons.
+    Learn,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -45,7 +47,14 @@ const fn e(
 use ScreenId as S;
 use Via::*;
 
-pub const ENTRIES: [Entry; 31] = [
+pub const ENTRIES: [Entry; 32] = [
+    e(
+        "Learn",
+        "Lessons: the controls step by step",
+        "CTRL+G",
+        Learn,
+        Some(S::Lessons),
+    ),
     e(
         "Play",
         "Play samples (Sample Mode)",
@@ -304,6 +313,7 @@ pub fn run(m: &mut EngineModel, i: usize) {
             m.pad_up(Contact::Mouse);
         }
         Via::ResamplePads => super::resample_pads::open(m),
+        Via::Learn => super::learn::list::open(m),
     }
     if entry.lands.is_none() || m.screen == ScreenId::Menu {
         return;

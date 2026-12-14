@@ -87,6 +87,8 @@ pub enum PanelAction {
         control: ControlId,
         shift: bool,
     },
+    /// "What is this?" was armed and this control was touched: explain it, do nothing else.
+    Explain(ControlId),
     /// The list on the display, moved or used from the display itself or the arrow keys.
     Row(RowAction),
 }
@@ -370,6 +372,45 @@ pub struct PanelView {
     pub sheet: Option<Sheet>,
     /// A pop-up asks a question: the pads are drawn dim, as the device dims them.
     pub pads_dim: bool,
+    /// The learning layer around the device's controls.
+    pub learn: Learn,
+}
+
+/// What the learning layer draws: a lesson's outlined controls and its band under the
+/// panel, and the "What is this?" card over the display.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Learn {
+    /// Controls outlined for the step; every other control is drawn a little dim. A region
+    /// ("display", "transport") may be named too.
+    pub highlight: Vec<ControlId>,
+    /// 0..1: the outline's pulse.
+    pub pulse: f32,
+    /// The lesson band under the panel; the panel is laid out above it while it shows.
+    pub band: Option<Band>,
+    /// The explanation of a control, over the display.
+    pub card: Option<Card>,
+    /// "What is this?" waits for a control: the next one is explained, not used.
+    pub armed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Band {
+    /// The lesson and the step: "Record a first beat  ·  step 3 of 7".
+    pub title: String,
+    /// What to do and why, or what just happened.
+    pub text: String,
+    /// What the last press did when it was not the step's, and how to get back.
+    pub note: String,
+    /// `text` confirms a finished step.
+    pub done: bool,
+    /// The words on the band's three buttons; an empty one is not drawn.
+    pub buttons: [String; 3],
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Card {
+    pub title: String,
+    pub lines: Vec<String>,
 }
 
 impl PanelView {

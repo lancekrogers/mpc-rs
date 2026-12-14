@@ -17,6 +17,7 @@ pub fn cap_label(id: &str, label: &'static str) -> &'static str {
     match id {
         "inputpick" => "SETTINGS",
         "help" => "MENU",
+        "explain" => "?",
         _ => label,
     }
 }

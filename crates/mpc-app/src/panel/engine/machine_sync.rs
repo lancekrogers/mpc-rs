@@ -51,6 +51,13 @@ pub fn sync(m: &mut EngineModel) {
     if !m.machine.writes() {
         return;
     }
+    super::learn::keep(m);
+    if super::learn::active(m) {
+        if let Err(e) = m.machine.sync() {
+            m.say(format!("settings not saved: {e}"));
+        }
+        return;
+    }
     m.machine.adopt(&m.session.project);
     m.machine
         .set(MONITOR, Some(monitor_key(m.ui.record.monitor).into()));

@@ -117,6 +117,7 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
                 }
             }
             Kind::Button if c.id == "coach" => super::strip::coach(painter, c.rect, view),
+            Kind::Button if super::layout::BAND_BUTTONS.contains(&c.id) => {}
             Kind::Button => button(painter, c, light, held, view.shift, u),
             Kind::Dial => dial(painter, c, view, light, held, u),
             Kind::Encoder => encoder(painter, c, view, light, held, u),
@@ -124,8 +125,15 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
         }
     }
     status(painter, layout.status, view);
+    super::learn_draw::highlight(painter, layout, view);
+    if let Some(b) = &view.learn.band {
+        super::learn_draw::band(painter, layout, b);
+    }
     if let Some(s) = &view.sheet {
         super::sheet::draw(painter, layout, s, input.sheet_offset());
+    }
+    if let Some(c) = &view.learn.card {
+        super::learn_draw::card(painter, layout, c);
     }
 }
 
@@ -308,7 +316,7 @@ mod tests {
                     let mut names = vec![];
                     let width = match c.kind {
                         Kind::Button => {
-                            names.push(b.label);
+                            names.push(crate::panel::controls::cap_label(c.id, b.label));
                             names.extend(b.shift_label);
                             c.rect.width() - u * 3.0
                         }

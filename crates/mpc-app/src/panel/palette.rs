@@ -31,6 +31,15 @@ pub const SELECTED: Color32 = rgb(255, 214, 60);
 pub const BADGE: Color32 = rgb(255, 170, 30);
 pub const COACH: Color32 = rgb(150, 230, 255);
 pub const COACH_BG: Color32 = rgb(14, 34, 44);
+/// The learning layer: the outline around a lesson step's controls, the dimming laid over the
+/// rest, the band under the panel and the "What is this?" card.
+pub const LEARN: Color32 = rgb(255, 70, 205);
+pub const LEARN_DIM: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 120);
+pub const LEARN_BAND: Color32 = rgb(36, 16, 40);
+pub const LEARN_TEXT: Color32 = rgb(250, 238, 250);
+pub const LEARN_NOTE: Color32 = rgb(255, 196, 120);
+pub const LEARN_DONE: Color32 = rgb(120, 240, 150);
+pub const LEARN_BUTTON: Color32 = rgb(84, 34, 92);
 /// MENU and the big lists: the sheet, the highlighted row, the row's buttons.
 pub const SHEET: Color32 = rgb(22, 24, 28);
 pub const SHEET_ON: Color32 = rgb(40, 74, 120);

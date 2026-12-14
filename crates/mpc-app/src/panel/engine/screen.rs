@@ -27,6 +27,7 @@ pub enum ScreenId {
     Settings,
     Menu,
     ResamplePads,
+    Lessons,
 }
 
 impl ScreenId {
@@ -45,6 +46,7 @@ impl ScreenId {
                 | ScreenId::Name
                 | ScreenId::Settings
                 | ScreenId::Menu
+                | ScreenId::Lessons
                 | ScreenId::ResamplePads
         )
     }
@@ -139,6 +141,7 @@ pub struct UiState {
     /// readings have not proven to follow the hit.
     pub touch_fell_back: bool,
     pub silent: super::silent::SilentUi,
+    pub learn: super::learn::LearnUi,
 }
 
 #[allow(unused_variables)]
@@ -223,6 +226,7 @@ pub fn get(id: ScreenId) -> &'static dyn Screen {
         ScreenId::Settings => &super::settings::SETTINGS,
         ScreenId::Menu => &super::menu::MENU,
         ScreenId::ResamplePads => &super::resample_pads::RESAMPLE_PADS,
+        ScreenId::Lessons => &super::learn::list::LESSONS_SCREEN,
     }
 }
 

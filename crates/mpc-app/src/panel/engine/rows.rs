@@ -37,6 +37,9 @@ pub(super) fn act(m: &mut EngineModel, a: RowAction) {
         RowAction::Tap(i) | RowAction::Go(i) if m.screen == ScreenId::Menu => {
             super::menu::run(m, i);
         }
+        RowAction::Tap(i) | RowAction::Go(i) if m.screen == ScreenId::Lessons => {
+            super::learn::list::go(m, i);
+        }
         RowAction::Select(i) | RowAction::Go(i) => {
             if !highlight(m, i) {
                 return;

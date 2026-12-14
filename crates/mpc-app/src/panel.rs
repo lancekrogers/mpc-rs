@@ -12,6 +12,7 @@ pub mod gfx;
 mod input;
 mod keys;
 mod layout;
+mod learn_draw;
 pub mod model;
 mod palette;
 mod sheet;
@@ -32,6 +33,7 @@ use egui::{Ui, ViewportCommand};
 pub use demo::DemoModel;
 pub use direct::DirectTouch;
 pub use engine::EngineModel;
+pub use engine::learn::practice::FOLDER as PRACTICE_FOLDER;
 pub use input::PanelInput;
 pub use layout::Layout;
 pub use model::{PanelAction, PanelModel};
@@ -62,6 +64,12 @@ impl<M: PanelModel> Panel<M> {
         self
     }
 
+    /// The arrangement last drawn.
+    #[cfg(test)]
+    pub fn drawn_layout(&self) -> Option<&Layout> {
+        self.layout.as_ref()
+    }
+
     /// The view input is read against: the model's, its list as last drawn.
     fn input_view(&self) -> model::PanelView {
         let mut v = self.model.view();
@@ -71,25 +79,32 @@ impl<M: PanelModel> Panel<M> {
         v
     }
 
-    /// The view to draw: the model's, its list moved only as far as keeps the highlight shown.
-    fn drawn_view(&mut self, layout: &Layout, ppp: f32) -> model::PanelView {
-        let mut v = self.model.view();
+    /// The view's list moved only as far as keeps the highlight shown.
+    fn keep_list(&mut self, layout: &Layout, ppp: f32, v: &mut model::PanelView) {
         if let Some(s) = v.gfx.as_mut() {
             self.list_top.keep(layout.display, layout.unit, ppp, s);
         }
+    }
+
+    #[cfg(test)]
+    fn drawn_view(&mut self, layout: &Layout, ppp: f32) -> model::PanelView {
+        let mut v = self.model.view();
+        self.keep_list(layout, ppp, &mut v);
         v
     }
 
     /// Reads this frame's input, passes the actions on, and paints. Returns the actions.
     pub fn show(&mut self, ui: &mut Ui) -> Vec<PanelAction> {
         let screen = ui.max_rect();
-        let layout = match self.layout.take() {
-            Some(l) if l.screen == screen => l,
-            _ => Layout::new(screen),
-        };
         let (events, now) = ui.input(|i| (i.events.clone(), i.time));
         self.model.begin(now);
         let before = self.input_view();
+        let band = before.learn.band.is_some();
+        let layout = match self.layout.take() {
+            Some(l) if l.screen == screen && l.band.is_some() == band => l,
+            _ if band => Layout::with_band(screen),
+            _ => Layout::new(screen),
+        };
         let ppp = ui.ctx().pixels_per_point();
         self.input.set_ppp(ppp);
         self.input.tick(now);
@@ -128,7 +143,13 @@ impl<M: PanelModel> Panel<M> {
         }
         self.model.touch_fell_back(self.input.expr.fell_back());
         let busy = self.model.tick(now);
-        let mut view = self.drawn_view(&layout, ppp);
+        let mut view = self.model.view();
+        let layout = match view.learn.band.is_some() {
+            b if b == band => layout,
+            true => Layout::with_band(screen),
+            false => Layout::new(screen),
+        };
+        self.keep_list(&layout, ppp, &mut view);
         self.input.follow_sheet(&layout, &view);
         if let Some(badge) = self.direct.as_ref().and_then(DirectTouch::badge) {
             view.badges.push(badge);

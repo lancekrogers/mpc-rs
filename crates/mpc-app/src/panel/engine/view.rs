@@ -44,6 +44,7 @@ pub fn build(m: &EngineModel) -> PanelView {
         display: Default::default(),
         sheet: super::big::sheet(m),
         pads_dim: asking(m),
+        learn: super::learn::view(m),
     }
 }
 

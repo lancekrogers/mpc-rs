@@ -592,6 +592,7 @@ impl PanelModel for DemoModel {
             PanelAction::PadUp { .. }
             | PanelAction::Release { .. }
             | PanelAction::Pressure { .. }
+            | PanelAction::Explain(_)
             | PanelAction::Row(_) => {}
             PanelAction::Press { control, shift, .. } => self.press(control, shift),
             PanelAction::Turn { control, steps, .. } => self.turn(control, steps),

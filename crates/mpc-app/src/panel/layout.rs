@@ -57,6 +57,8 @@ pub struct Layout {
     /// The pads a big list covers: the top three rows when that still shows
     /// [`BIG_ROWS`] rows, else all of them.
     pub big_list: Rect,
+    /// The lesson band under the panel, when it shows; its buttons are among `controls`.
+    pub band: Option<Rect>,
 }
 
 /// The fewest rows a big list over part of the pads must show.
@@ -89,9 +91,13 @@ struct Design {
 const BTN_H: f32 = 8.0;
 
 /// App controls the panel draws although the shared binding table marks them off-panel:
-/// the input picker opens Settings, HELP is the MENU button, and the coach line.
+/// the input picker opens Settings, HELP is the MENU button, the coach line, and EXPLAIN is
+/// the "?" beside it.
 #[cfg(test)]
-pub const PANEL_EXTRAS: [&str; 3] = ["inputpick", "help", "coach"];
+pub const PANEL_EXTRAS: [&str; 4] = ["inputpick", "help", "coach", "explain"];
+
+/// The lesson band's three buttons, placed only while the band shows.
+pub const BAND_BUTTONS: [ControlId; 3] = ["learn1", "learn2", "learn3"];
 
 fn r(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
     [x, y, w, h]
@@ -156,7 +162,9 @@ fn landscape() -> Design {
         .push(("inputpick", Kind::Button, r(L + 20.0, 2.0, SW - 20.0, 4.5)));
     d.controls.push(("help", Kind::Button, r(R, 1.5, SW, 6.0)));
     d.controls
-        .push(("coach", Kind::Button, r(L, 144.5, 156.0, 5.0)));
+        .push(("coach", Kind::Button, r(L, 144.5, 148.0, 5.0)));
+    d.controls
+        .push(("explain", Kind::Button, r(151.5, 144.5, 6.5, 5.0)));
     d.controls
         .push(("mainvolume", Kind::Dial, r(L, 7.0, 14.0, 14.0)));
     row(&mut d, &["sample", "seq"], L, 52.0, SW, 1.5);
@@ -187,7 +195,7 @@ fn portrait() -> Design {
         size: [100.0, 242.0],
         controls: Vec::new(),
         wordmark: r(2.0, 2.0, 22.0, 5.0),
-        bank: r(26.0, 2.0, 10.0, 10.5),
+        bank: r(29.5, 2.0, 7.5, 10.5),
         transport: r(38.0, 2.0, 60.0, 10.5),
         display: r(2.0, 20.0, 86.0, 40.0),
         meters: r(90.0, 20.0, 8.0, 40.0),
@@ -203,11 +211,13 @@ fn portrait() -> Design {
         d.controls.push((id, Kind::Button, at));
     }
     d.controls
-        .push(("inputpick", Kind::Button, r(2.0, 7.5, 11.0, 5.0)));
+        .push(("inputpick", Kind::Button, r(2.0, 7.5, 15.0, 5.0)));
     d.controls
-        .push(("help", Kind::Button, r(14.0, 7.5, 10.0, 5.0)));
+        .push(("help", Kind::Button, r(18.5, 7.5, 10.0, 5.0)));
     d.controls
-        .push(("coach", Kind::Button, r(2.0, 133.5, 96.0, 8.5)));
+        .push(("coach", Kind::Button, r(2.0, 133.5, 87.0, 8.5)));
+    d.controls
+        .push(("explain", Kind::Button, r(90.5, 133.5, 7.5, 8.5)));
     let dw = (W - 4.0 * 1.5) / 5.0;
     let dials = [
         ("mainvolume", Kind::Dial),
@@ -247,21 +257,93 @@ fn fit(d: &Design, screen: Rect) -> (f32, f32, Pos2) {
     (sx, sy, origin)
 }
 
+/// `r` moved, not cut, to lie inside `screen` where it fits; cut where it does not.
+fn inside(r: Rect, screen: Rect) -> Rect {
+    let dx = (screen.left() - r.left()).max(0.0) - (r.right() - screen.right()).max(0.0);
+    let dy = (screen.top() - r.top()).max(0.0) - (r.bottom() - screen.bottom()).max(0.0);
+    r.translate(vec2(dx, dy)).intersect(screen)
+}
+
 fn pad_score(d: &Design, screen: Rect) -> f32 {
     let (sx, sy, _) = fit(d, screen);
     let [_, _, w, h] = d.controls.iter().find(|c| c.0 == "pad1").unwrap().2;
     (w * sx).min(h * sy)
 }
 
+/// The widest a lesson band beside the panel gets, and the narrowest it may be.
+const SIDE_BAND: (f32, f32) = (260.0, 440.0);
+
+/// Where the lesson band goes in `screen`: beside the panel when the panel, unstretched,
+/// leaves that much room at its sides (so it keeps its size), else under it.
+fn band_rect(screen: Rect) -> Rect {
+    let d = landscape();
+    let unstretched = d.size[0] * (screen.width() / d.size[0]).min(screen.height() / d.size[1]);
+    let spare = screen.width() - unstretched;
+    if Layout::design(screen).size == d.size && spare >= SIDE_BAND.0 {
+        let w = spare.min(SIDE_BAND.1);
+        Rect::from_min_max(pos2(screen.right() - w, screen.top()), screen.max)
+    } else {
+        let h = (screen.height() * 0.2).clamp(132.0, 180.0);
+        Rect::from_min_max(pos2(screen.left(), screen.bottom() - h), screen.max)
+    }
+}
+
 impl Layout {
     pub fn new(screen: Rect) -> Self {
+        Self::place(&Self::design(screen), screen)
+    }
+
+    /// The arrangement that gives `screen` the biggest pads.
+    fn design(screen: Rect) -> Design {
         let (l, p) = (landscape(), portrait());
-        let design = if pad_score(&p, screen) > pad_score(&l, screen) {
+        if pad_score(&p, screen) > pad_score(&l, screen) {
             p
         } else {
             l
+        }
+    }
+
+    /// The panel beside or above the lesson band, scaled into what is left; nothing moves
+    /// within it.
+    pub fn with_band(screen: Rect) -> Self {
+        let band = band_rect(screen);
+        let design = Self::design(screen);
+        let rest = if band.top() > screen.top() {
+            Rect::from_min_max(screen.min, pos2(screen.right(), band.top()))
+        } else {
+            Rect::from_min_max(screen.min, pos2(band.left(), screen.bottom()))
         };
-        Self::place(&design, screen)
+        let mut l = Self::place(&design, rest);
+        l.screen = screen;
+        l.band = Some(band);
+        let pad = 8.0;
+        let (bw, bh) = ((band.width() - pad * 4.0) / 3.0, 48.0);
+        for (i, id) in BAND_BUTTONS.into_iter().enumerate() {
+            let rect = Rect::from_min_size(
+                pos2(
+                    band.left() + pad + i as f32 * (bw + pad),
+                    band.bottom() - pad - bh,
+                ),
+                vec2(bw, bh),
+            );
+            l.controls.push(Placed {
+                id,
+                kind: Kind::Button,
+                rect,
+                hit: rect,
+            });
+        }
+        l
+    }
+
+    /// Where the band's words go: above its buttons.
+    pub fn band_text(&self) -> Option<Rect> {
+        let band = self.band?;
+        let first = self.get(BAND_BUTTONS[0])?.rect;
+        Some(Rect::from_min_max(
+            band.min + vec2(12.0, 8.0),
+            pos2(band.right() - 12.0, first.top() - 6.0),
+        ))
     }
 
     fn place(d: &Design, screen: Rect) -> Self {
@@ -288,7 +370,7 @@ impl Layout {
                     ((MIN_HIT - c.rect.width()) / 2.0).max(0.0),
                     ((MIN_HIT - c.rect.height()) / 2.0).max(0.0),
                 );
-                c.hit = c.rect.expand2(grow).intersect(screen);
+                c.hit = inside(c.rect.expand2(grow), screen);
             }
         }
         Self {
@@ -306,6 +388,7 @@ impl Layout {
             status: map(d.status),
             menu: map(d.menu),
             big_list: Rect::NOTHING,
+            band: None,
         }
         .with_big_list()
     }
@@ -381,6 +464,7 @@ impl Layout {
         v.extend(self.grille.map(|g| ("grille", g)));
         v.extend(self.fader_info.map(|g| ("fader info", g)));
         v.extend(self.headings.iter().map(|(rect, s)| (*s, *rect)));
+        v.extend(self.band_text().map(|r| ("band", r)));
         v
     }
 }
@@ -417,13 +501,24 @@ pub(crate) mod tests {
         }
     }
 
+    /// Every arrangement the tests check: each size with and without the lesson band.
+    fn all(w: f32, h: f32) -> [Layout; 2] {
+        [Layout::new(screen(w, h)), Layout::with_band(screen(w, h))]
+    }
+
     #[test]
     fn nothing_overlaps_and_everything_is_inside_the_window() {
-        for (w, h) in SIZES
+        for l in SIZES
             .into_iter()
-            .chain([(640.0, 400.0), (1024.0, 600.0), (360.0, 640.0)])
+            .chain([
+                (640.0, 400.0),
+                (1024.0, 600.0),
+                (360.0, 640.0),
+                (800.0, 480.0),
+            ])
+            .flat_map(|(w, h)| all(w, h))
         {
-            let l = Layout::new(screen(w, h));
+            let (w, h) = (l.screen.width(), l.screen.height());
             let mut all: Vec<(&str, Rect)> = l.controls.iter().map(|c| (c.id, c.rect)).collect();
             all.extend(l.regions());
             for (i, (a, ra)) in all.iter().enumerate() {
@@ -438,8 +533,12 @@ pub(crate) mod tests {
 
     #[test]
     fn pads_are_at_least_twelve_millimetres_and_small_controls_reach_forty_points() {
-        for (w, h) in SIZES {
-            let l = Layout::new(screen(w, h));
+        for l in SIZES
+            .into_iter()
+            .chain([(800.0, 480.0)])
+            .flat_map(|(w, h)| all(w, h))
+        {
+            let (w, h) = (l.screen.width(), l.screen.height());
             for c in &l.controls {
                 match c.kind {
                     Kind::Pad(_) => {
@@ -459,6 +558,48 @@ pub(crate) mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_band_keeps_every_control_where_it_was_relative_to_the_others() {
+        for (w, h) in SIZES.into_iter().chain([(800.0, 480.0)]) {
+            let [plain, band] = all(w, h);
+            assert_eq!(plain.is_portrait(), band.is_portrait(), "{w}x{h}");
+            let b = band.band.unwrap();
+            assert!(
+                b.height() >= 132.0 && b.bottom() == h && b.right() == w,
+                "{w}x{h}"
+            );
+            if !plain.is_portrait() {
+                assert!(b.height() == h, "beside the panel at {w}x{h}");
+                assert!(
+                    band.unit >= plain.unit - 0.01,
+                    "the panel keeps its size at {w}x{h}"
+                );
+            }
+            for c in &plain.controls {
+                let d = band.get(c.id).unwrap();
+                assert!(!d.rect.intersects(b), "{} under the band", c.id);
+                assert_eq!(c.kind, d.kind);
+            }
+            for id in BAND_BUTTONS {
+                let r = band.get(id).unwrap().rect;
+                assert!(
+                    b.contains_rect(r) && r.height() >= MIN_TARGET,
+                    "{id} {w}x{h}"
+                );
+            }
+            let order = |l: &Layout| {
+                let mut v: Vec<_> = plain
+                    .controls
+                    .iter()
+                    .map(|c| (c.id, l.get(c.id).unwrap().rect.center()))
+                    .collect();
+                v.sort_by(|a, b| a.1.x.total_cmp(&b.1.x).then(a.1.y.total_cmp(&b.1.y)));
+                v.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+            };
+            assert_eq!(order(&plain), order(&band), "{w}x{h}");
         }
     }
 
@@ -493,8 +634,8 @@ pub(crate) mod tests {
 
     #[test]
     fn hit_testing_finds_each_control_and_reaches_into_gaps_but_never_onto_a_pad() {
-        for (w, h) in SIZES {
-            let l = Layout::new(screen(w, h));
+        for l in SIZES.into_iter().flat_map(|(w, h)| all(w, h)) {
+            let (w, h) = (l.screen.width(), l.screen.height());
             for c in &l.controls {
                 assert_eq!(l.hit(c.rect.center()).map(|p| p.id), Some(c.id));
             }

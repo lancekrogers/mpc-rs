@@ -9,6 +9,8 @@ mod fx;
 mod fx_ui;
 mod knob_pick;
 mod latch;
+mod learner;
+mod lessons;
 mod media;
 mod media_clips;
 mod menus;

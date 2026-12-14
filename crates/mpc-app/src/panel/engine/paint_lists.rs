@@ -193,6 +193,17 @@ pub(super) fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
             };
             (rows, Some(m.ui.menu.at), Some(footer), false)
         }
+        ScreenId::Lessons => {
+            let rows = super::learn::list::rows(m)
+                .into_iter()
+                .map(|(label, done)| Row::new(Icon::None, label, done))
+                .collect();
+            let footer = Footer {
+                dim: "ESC or B1 closes  ".into(),
+                bright: "tap a lesson, or push".into(),
+            };
+            (rows, Some(m.ui.learn.at), Some(footer), false)
+        }
         ScreenId::ResamplePads => {
             let ui = &m.ui.resample_pads;
             let pads: Vec<String> = ui.pads.iter().map(|&p| m.pad_label(p)).collect();

@@ -26,7 +26,9 @@ fn every_menu_entry_lands_where_its_buttons_do_and_back_returns() {
         let mut r = Rig::bundled();
         open_menu(&mut r);
         r.act(crate::panel::model::PanelAction::Row(RowAction::Tap(i)));
-        r.act(crate::panel::model::PanelAction::Row(RowAction::Tap(i)));
+        if r.m.screen != ScreenId::Lessons {
+            r.act(crate::panel::model::PanelAction::Row(RowAction::Tap(i)));
+        }
         if let Some(lands) = e.lands {
             assert_eq!(r.m.screen, lands, "{}", e.name);
         } else {
@@ -48,6 +50,7 @@ fn a_menu_entry_does_what_the_buttons_do() {
             menu::Via::Press(id) => by_hand.tap(id),
             menu::Via::Shift(id) => by_hand.shift_tap(id),
             menu::Via::ShiftPad(p) => by_hand.shift_pad(p),
+            menu::Via::Learn => by_hand.tap("guide"),
             menu::Via::ResamplePads => unreachable!(),
         }
         assert_eq!(by_hand.m.screen, lands, "{} by hand: {}", e.name, e.combo);

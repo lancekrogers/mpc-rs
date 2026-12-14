@@ -93,6 +93,7 @@ impl Canvas {
         prims: &[ClippedPrimitive],
         textures: &HashMap<TextureId, Texture>,
         ppp: f32,
+        only: Rect,
     ) {
         for p in prims {
             let Primitive::Mesh(mesh) = &p.primitive else {
@@ -104,7 +105,8 @@ impl Canvas {
             let clip = Rect::from_min_max(
                 (p.clip_rect.min.to_vec2() * ppp).to_pos2(),
                 (p.clip_rect.max.to_vec2() * ppp).to_pos2(),
-            );
+            )
+            .intersect(only);
             for tri in mesh.indices.as_chunks::<3>().0 {
                 let v = [0, 1, 2].map(|i| mesh.vertices[tri[i] as usize]);
                 let pos = v.map(|v| Pos2::new(v.pos.x * ppp, v.pos.y * ppp));
@@ -243,6 +245,11 @@ impl Stage {
 
     /// The last frame's pixels.
     pub fn canvas(&self) -> Canvas {
+        self.canvas_in(Rect::EVERYTHING)
+    }
+
+    /// The last frame's pixels inside `area` (points); black elsewhere. Quicker than all.
+    pub fn canvas_in(&self, area: Rect) -> Canvas {
         let out = self.last.as_ref().expect("a frame was run");
         let ppp = out.pixels_per_point;
         let prims = self.ctx.tessellate(out.shapes.clone(), ppp);
@@ -255,7 +262,15 @@ impl Stage {
             height: h,
             px: vec![[0.0, 0.0, 0.0, 1.0]; w * h],
         };
-        canvas.fill(&prims, &self.textures, ppp);
+        let only = if area == Rect::EVERYTHING {
+            area
+        } else {
+            Rect::from_min_max(
+                (area.min.to_vec2() * ppp).to_pos2(),
+                (area.max.to_vec2() * ppp).to_pos2(),
+            )
+        };
+        canvas.fill(&prims, &self.textures, ppp, only);
         canvas
     }
 }

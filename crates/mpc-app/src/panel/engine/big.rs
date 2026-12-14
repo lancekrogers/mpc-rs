@@ -83,6 +83,9 @@ pub fn sheet(m: &EngineModel) -> Option<Sheet> {
     if m.screen == ScreenId::Menu {
         return Some(menu(m));
     }
+    if m.screen == ScreenId::Lessons {
+        return Some(super::learn::list::sheet(m));
+    }
     if !shown(m) {
         return None;
     }
