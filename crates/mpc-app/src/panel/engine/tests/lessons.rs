@@ -106,7 +106,7 @@ fn trim_chop(l: &mut Learner) {
     l.step(|l| l.tap("chop"));
     l.step(|l| l.wheel("k3", 2));
     l.step_heard(|l| l.play(&["pad1", "pad2", "pad3", "pad4"], 1.2));
-    l.step(|l| l.tap("chop"));
+    l.step(|l| l.tap("sample"));
 }
 
 fn pad_settings(l: &mut Learner) {

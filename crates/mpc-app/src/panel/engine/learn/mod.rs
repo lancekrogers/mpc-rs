@@ -155,10 +155,7 @@ pub fn start(m: &mut EngineModel, i: usize) {
         home: m.screen,
     });
     enter(m, 0, false);
-    m.say(format!(
-        "lesson {}: a practice project; yours waits as it is",
-        lesson.name
-    ));
+    m.say("practice project open for the lesson; your own project waits, unchanged");
 }
 
 fn passes(m: &EngineModel) -> bool {
@@ -401,7 +398,12 @@ pub fn after(m: &mut EngineModel) {
         return;
     };
     let home = run.home;
-    let note = wrong_note(m, id, home);
+    let lost = run.note.contains("To get back");
+    let note = if lost && m.screen == home {
+        "Back where this step began.".to_string()
+    } else {
+        wrong_note(m, id, home)
+    };
     if let Some(run) = m.ui.learn.run.as_mut() {
         run.note = note;
     }

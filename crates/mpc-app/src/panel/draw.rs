@@ -125,13 +125,14 @@ pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelI
         }
     }
     status(painter, layout.status, view);
-    super::learn_draw::highlight(painter, layout, view);
+    super::learn_draw::dim(painter, layout, view);
     if let Some(b) = &view.learn.band {
         super::learn_draw::band(painter, layout, b);
     }
     if let Some(s) = &view.sheet {
         super::sheet::draw(painter, layout, s, input.sheet_offset());
     }
+    super::learn_draw::outline(painter, layout, view);
     if let Some(c) = &view.learn.card {
         super::learn_draw::card(painter, layout, c);
     }

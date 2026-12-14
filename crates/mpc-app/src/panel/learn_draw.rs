@@ -24,13 +24,21 @@ pub fn target(layout: &Layout, id: &str) -> Option<Rect> {
     }
 }
 
+/// As `target`, where the screen's list is the big list over the pads when one shows.
+pub fn target_in(layout: &Layout, view: &PanelView, id: &str) -> Option<Rect> {
+    match (&view.sheet, id) {
+        (Some(s), "display") => Some(super::sheet::area(layout, s.kind)),
+        _ => target(layout, id),
+    }
+}
+
 /// The ring an outlined control gets: just outside it, so the control itself shows.
 pub fn ring(layout: &Layout, r: Rect) -> Rect {
     r.expand((layout.unit * 0.5).max(3.0))
 }
 
-/// Dims what the step does not need and outlines what it does.
-pub fn highlight(painter: &Painter, layout: &Layout, view: &PanelView) {
+/// Dims what the step does not need.
+pub fn dim(painter: &Painter, layout: &Layout, view: &PanelView) {
     let l = &view.learn;
     if l.highlight.is_empty() {
         return;
@@ -47,11 +55,25 @@ pub fn highlight(painter: &Painter, layout: &Layout, view: &PanelView) {
         };
         painter.rect_filled(c.rect, round, pal::LEARN_DIM);
     }
+}
+
+/// Outlines what the step needs, over a big list when one shows (but not round what it
+/// covers).
+pub fn outline(painter: &Painter, layout: &Layout, view: &PanelView) {
+    let l = &view.learn;
+    let u = layout.unit;
+    let sheet = view
+        .sheet
+        .as_ref()
+        .map(|s| super::sheet::area(layout, s.kind));
     let width = OUTLINE.0 + (OUTLINE.1 - OUTLINE.0) * l.pulse.clamp(0.0, 1.0);
     for id in &l.highlight {
-        let Some(r) = target(layout, id) else {
+        let Some(r) = target_in(layout, view, id) else {
             continue;
         };
+        if *id != "display" && sheet.is_some_and(|s| s.intersects(r)) {
+            continue;
+        }
         let ring = ring(layout, r);
         painter.rect_stroke(
             ring.expand(width),

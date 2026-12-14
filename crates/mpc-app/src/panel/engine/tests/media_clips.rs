@@ -56,6 +56,33 @@ fn hero() {
 }
 
 #[test]
+fn learn() {
+    let Some(root) = root() else { return };
+    let mut r = empty_project("learn");
+    let settings = folder("learn", "settings.json");
+    r.m =
+        r.m.with_machine(crate::machine::Machine::load(&settings, true))
+            .with_practice(folder("learn", "practice"));
+    let mut f = Film::new(&root, "learn", r);
+    f.run(0.2).roll();
+    f.run(1.6).still("learn-01-offer");
+    f.click("learn1").run(1.4).still("learn-02-step");
+    f.pad(KICK).run(0.6).still("learn-03-done");
+    f.run(2.2);
+    f.pad(SNARE).run(0.3).pad(HAT).run(0.3).pad(CLAP).run(2.8);
+    f.run(0.4).click("seq").run(1.2).still("learn-04-wrong");
+    f.click("sample").run(0.6).click("play").run(2.8);
+    f.click("learn3").run(0.8);
+    f.click("explain")
+        .run(0.6)
+        .click("play")
+        .run(1.8)
+        .still("learn-05-explain");
+    f.click("explain").run(0.6);
+    f.finish();
+}
+
+#[test]
 fn first_beat() {
     let Some(root) = root() else { return };
     let (r, _ctl) = sampling(empty_project("first-beat"));

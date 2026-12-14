@@ -90,6 +90,7 @@ impl Learner {
                 ctl.feed(block);
             }
             self.sung += n;
+            std::thread::sleep(std::time::Duration::from_millis(4));
         }
         let frames = (RATE as f64 / FPS).round() as usize;
         let block = self.app.panel.model.backend().unwrap().pull(frames);
@@ -279,7 +280,8 @@ impl Learner {
     /// The lesson's outline is drawn round `id`: enough of the ring is the lesson colour.
     fn outlined(&self, id: &str) -> bool {
         let l = self.layout();
-        let Some(r) = crate::panel::learn_draw::target(&l, id) else {
+        let view = self.m().view();
+        let Some(r) = crate::panel::learn_draw::target_in(&l, &view, id) else {
             return false;
         };
         let ring = crate::panel::learn_draw::ring(&l, r).expand(8.0);
@@ -335,7 +337,7 @@ impl Learner {
             .iter()
             .filter(|id| {
                 let r = crate::panel::learn_draw::target(&l, id).unwrap();
-                !covered.is_some_and(|c| c.intersects(r))
+                **id == "display" || !covered.is_some_and(|c| c.intersects(r))
             })
             .collect();
         assert!(
@@ -378,6 +380,7 @@ impl Learner {
                 self.m().session.message
             );
             left -= 1;
+            std::thread::sleep(std::time::Duration::from_millis(2));
             self.idle(1);
         }
         if let Some((_, _, Phase::Done(_))) = self.run() {

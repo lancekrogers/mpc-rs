@@ -249,7 +249,10 @@ fn each_state_has_its_own_message() {
             "sample armed",
             "Armed: recording starts above -30 dB - STOP cancels",
         ),
-        ("take on a pad", "Take on A13 - SAMPLE, then tap it to hear"),
+        (
+            "take on a pad",
+            "Take on A13 - SAMPLE, tap it to hear; K1 START, K2 END trim it",
+        ),
         (
             "name entry",
             "Turn for a letter, push for the next; B3 Do It, B1 Cancel",

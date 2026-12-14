@@ -85,7 +85,7 @@ const PADS: Lesson = Lesson {
     setup: Setup::Demo,
     steps: &[
         s(
-            "Tap PAD 1. Each pad plays the sound on it, louder the higher up the pad you tap.",
+            "Tap PAD 1: each pad plays the sound that is on it.",
             &["pad1"],
             |c| c.hit(0),
             "That was a kick drum. The pad lights while it plays.",
@@ -167,7 +167,7 @@ const FIRST_BEAT: Lesson = Lesson {
         ),
         s(
             "Tap PAD 1 and PAD 2 in a rhythm, a few times each.",
-            FOUR,
+            &["pad1", "pad2"],
             |c| c.hits_recorded() >= 4,
             "Each tap went into the loop at the moment you played it.",
         ),
@@ -323,7 +323,7 @@ const SAMPLING: Lesson = Lesson {
         only(
             Needs::NoInput,
             s(
-                "Push the ENCODER, or tap the row again, to put that sound on PAD 13.",
+                "Push the ENCODER, or tap the row again (LOAD on the big list), to put that sound on PAD 13.",
                 &["encoder", "display"],
                 |c| c.sample_changed(12),
                 "The sound is on PAD 13.",
@@ -392,8 +392,8 @@ const TRIM_CHOP: Lesson = Lesson {
             "One sound became several you can play in any order.",
         ),
         s(
-            "Press CHOP again to go back to the sample page.",
-            &["chop"],
+            "Press SAMPLE to go back to the sample page.",
+            &["sample"],
             |c| c.on(S::Sample),
             "Back on the sample page; the slices are kept.",
         ),

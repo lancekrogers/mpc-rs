@@ -173,7 +173,8 @@ impl Film {
     }
 
     fn at(&self, id: &str) -> Pos2 {
-        self.layout.get(id).unwrap().rect.center()
+        let l = self.panel.drawn_layout().unwrap_or(&self.layout);
+        l.get(id).unwrap().rect.center()
     }
 
     fn button(&mut self, pressed: bool) {

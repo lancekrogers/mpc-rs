@@ -54,7 +54,7 @@ pub const PAD_SETTINGS: Lesson = Lesson {
             "Press SHIFT, then CHOP: its red name NOTE ON makes the pad play only while you hold it.",
             &["shift", "chop"],
             |c| c.pad(0).0.note_on != c.pad(0).1.note_on,
-            "The H on the pad means hold. Without it the pad plays to the end (one shot).",
+            "PAD 1 now plays only while held (NOTE ON). Without it a pad plays to its end (one shot).",
         ),
         s(
             "Hold PAD 1 for a moment, then let go: the sound stops when you let go.",

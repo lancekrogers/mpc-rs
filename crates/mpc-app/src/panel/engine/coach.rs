@@ -154,6 +154,20 @@ fn text(m: &EngineModel) -> String {
     screen_text(m, seq)
 }
 
+/// The chosen pad holds the last take, not yet trimmed.
+fn fresh_take(m: &EngineModel) -> bool {
+    let p = &m.kit.pads[m.sel];
+    m.ui.record.target == Some(m.sel) && p.sample.is_some() && p.start == 0.0 && p.end >= 1.0
+}
+
+/// No pad on the shown bank has a sound.
+fn bank_empty(m: &EngineModel) -> bool {
+    let first = m.bank * mpc_core::PADS;
+    m.kit.pads[first..first + mpc_core::PADS]
+        .iter()
+        .all(|p| p.sample.is_none())
+}
+
 fn screen_text(m: &EngineModel, seq: usize) -> String {
     if let Some(big) = super::big::coach(m) {
         return big;
@@ -164,6 +178,14 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
         ScreenId::Sample if t.playing => {
             format!("Playing SEQ {seq} - tap pads along; STOP stops")
         }
+        ScreenId::Sample if fresh_take(m) => format!(
+            "Your take is on {}: tap it to hear; K1 START and K2 END trim it",
+            pad(m.sel)
+        ),
+        ScreenId::Sample if bank_empty(m) => format!(
+            "No sounds on bank {} yet: SAMPLE REC records one, SAMPLE SEL loads one",
+            (b'A' + m.bank as u8) as char
+        ),
         ScreenId::Sample => format!("Tap pads to play; PLAY plays SEQ {seq}; MENU lists all"),
         ScreenId::Seq => match t.queued.filter(|&q| q != t.sequence) {
             Some(q) if t.playing => {
@@ -182,7 +204,10 @@ fn screen_text(m: &EngineModel, seq: usize) -> String {
                     .target
                     .filter(|&p| m.kit.pads[p].sample.is_some());
             match done {
-                Some(p) => format!("Take on {} - SAMPLE, then tap it to hear", pad(p)),
+                Some(p) => format!(
+                    "Take on {} - SAMPLE, tap it to hear; K1 START, K2 END trim it",
+                    pad(p)
+                ),
                 None if m.ui.record.threshold_db > THRESHOLD_MIN_DB => {
                     "Tap a pad to arm; recording starts when sound passes K3".into()
                 }
