@@ -24,9 +24,9 @@
   <a href="https://github.com/lancekrogers/term-mpc">term-mpc</a>
 </p>
 
-<img src="assets/media/hero.gif" alt="Pads tapped, a one-bar beat recorded with SEQ REC and PLAY, then a Pad FX latched while it plays" width="800">
+https://github.com/user-attachments/assets/2fd9102e-f979-4a04-b19e-76e09e5ec1b4
 
-<sub>Drawn off screen from a scripted session with the mouse. <a href="docs/media/hero.mp4">Watch it with sound (MP4)</a>.</sub>
+<sub>Players start muted: turn the sound on. Drawn off screen from a scripted session with the mouse.</sub>
 
 </div>
 
@@ -79,7 +79,9 @@ is explained instead of used, in two lines, with the lesson that teaches it.
 
 <img src="assets/media/learn/05-explain.png" alt="What is this? on PLAY: what it does, CONTINUE after SHIFT, and the lesson that teaches it" width="480">
 
-<sub><a href="docs/media/learn.mp4">The first lesson and "What is this?" as a video with sound (MP4)</a>.</sub>
+The first lesson and "What is this?", with sound:
+
+https://github.com/user-attachments/assets/e81516ae-27e1-4354-90ba-06f0b261a180
 
 ## Status
 
@@ -144,28 +146,58 @@ B1 or Esc closes it.
    <img src="assets/media/first-beat/09-sample-record.png" alt="Sample Record waiting: Tap pad to record" width="480">
 
 Everything saves on its own a couple of seconds after a change.
-The whole walk as a video with sound: [first-beat.mp4](docs/media/first-beat.mp4).
+
+The whole walk, with sound:
+
+https://github.com/user-attachments/assets/a2426b19-c23a-4e32-9b04-95e9dec230d3
 
 ## Features
 
-Each clip is a scripted session drawn off screen; the link under it is the same clip with
-sound.
+Each clip is a scripted session drawn off screen, with sound.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="assets/media/pads.gif" alt="Pads flashing as a fill is played across all sixteen" width="100%"><br><b>Pads</b>: 16 pads in banks A-H, each finger its own pad. <a href="docs/media/pads.mp4">MP4</a></td>
-<td width="50%" valign="top"><img src="assets/media/sample-record.gif" alt="SAMPLE REC, a pad tapped, the waveform drawn as it records, then the take played back" width="100%"><br><b>Sample record</b>: SAMPLE REC, tap a pad, make the sound. <a href="docs/media/sample-record.mp4">MP4</a></td>
+<td width="50%" valign="top">
+
+https://github.com/user-attachments/assets/58ef9bbd-359e-491b-b137-892c7e37e075
+
+<b>Pads</b>: 16 pads in banks A-H, each finger its own pad.</td>
+<td width="50%" valign="top">
+
+https://github.com/user-attachments/assets/c980af43-ec74-4eb5-9e35-441b52ea7242
+
+<b>Sample record</b>: SAMPLE REC, tap a pad, make the sound.</td>
 </tr>
 <tr>
-<td valign="top"><img src="assets/media/chop.gif" alt="CHOP on a recorded riff, eight regions, each pad playing one slice" width="100%"><br><b>Chop</b>: regions of a sample onto pads. <a href="docs/media/chop.mp4">MP4</a></td>
-<td valign="top"><img src="assets/media/sequences.gif" alt="Sequence Mode playing sequence 1, then sequences 2 and 3 queued from the pads" width="100%"><br><b>Sequences</b>: tap a pad to queue the next one. <a href="docs/media/sequences.mp4">MP4</a></td>
+<td valign="top">
+
+https://github.com/user-attachments/assets/3320a12c-65ea-4693-915e-8f2b69c66420
+
+<b>Chop</b>: regions of a sample onto pads.</td>
+<td valign="top">
+
+https://github.com/user-attachments/assets/41fcd2b0-c55c-4524-937b-83cf2c4b94fc
+
+<b>Sequences</b>: tap a pad to queue the next one.</td>
 </tr>
 <tr>
-<td valign="top"><img src="assets/media/effects.gif" alt="Pad FX: Flanger held and raised by a drag, latched with B1, LoFi latched beside it" width="100%"><br><b>Effects</b>: Pad FX held or latched, Knob FX on chosen pads. <a href="docs/media/effects.mp4">MP4</a></td>
-<td valign="top"><img src="assets/media/song.gif" alt="Song page: sequences inserted as entries, then the song played" width="100%"><br><b>Song</b>: chain sequences, PLAY runs them in order. <a href="docs/media/song.mp4">MP4</a></td>
+<td valign="top">
+
+https://github.com/user-attachments/assets/9926777c-b214-4341-9fdf-28412c7c646c
+
+<b>Effects</b>: Pad FX held or latched, Knob FX on chosen pads.</td>
+<td valign="top">
+
+https://github.com/user-attachments/assets/066f0c84-7ab5-419b-84b8-b2e5ad2b0d41
+
+<b>Song</b>: chain sequences, PLAY runs them in order.</td>
 </tr>
 <tr>
-<td valign="top"><img src="assets/media/export.gif" alt="Song export: B1 EXPORT, B2 AUDIO, the name page, B3 DO IT, then song exported to recordings/song.wav" width="100%"><br><b>Export</b>: songs to 24-bit WAV. <a href="docs/media/export.mp4">MP4 with the exported file as its sound</a></td>
+<td valign="top">
+
+https://github.com/user-attachments/assets/1fa44fcd-a982-4a41-97ca-4b9d9010e849
+
+<b>Export</b>: songs to 24-bit WAV. The sound is the exported file.</td>
 <td valign="top"><b>And</b>: Step Edit, Time Correct, Flex Beat, the compressor, Resample,
 Input Config, term-mpc projects, MIDI in and out with clock. The full list is in
 <a href="docs/status.md">docs/status.md</a>; the guide's workflows walked press by press are
