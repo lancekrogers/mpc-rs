@@ -11,6 +11,7 @@
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-DEA584?logo=rust&amp;logoColor=white" alt="Rust 1.95 or newer"></a>
   <a href="#install-and-build"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-555" alt="Platform: Linux, macOS and Windows"></a>
   <a href="#status"><img src="https://img.shields.io/badge/status-early%3A%20playable-d29922" alt="Status: early, playable"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
 </p>
 
@@ -359,3 +360,13 @@ restart the app and reopen the application menu.
 | `mpc-core` | Samples, kits, the voice mixer, the sequencer, effects, song export and the term-mpc project file. No UI, no audio device, no threads. Renders offline for tests. |
 | `mpc-audio` | Real-time output with cpal, fed from the UI through a lock-free queue and applied between 256-frame blocks as in term-mpc. MIDI and sample input. A null backend for tests. |
 | `mpc-app` | The egui pad window. The binary is `mpc-rs`. |
+
+## License
+
+Copyright (C) 2026 lancekrogers. mpc-rs is free software under the [GNU General Public
+License, version 3](LICENSE): use it, change it and share it, and if you distribute your
+version, share its source under the same license. It comes with no warranty.
+
+The sounds in `kits/` are the exception. They were synthesized for term-mpc and are dedicated to the
+public domain under [CC0 1.0](LICENSES/CC0-1.0.txt), so use them in any music. What you make
+with mpc-rs is yours.
