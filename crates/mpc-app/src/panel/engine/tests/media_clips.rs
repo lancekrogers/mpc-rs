@@ -6,6 +6,7 @@ use super::Rig;
 use super::media::{Film, folder, root};
 use super::record_ui::fake;
 use crate::panel::engine::EngineModel;
+use crate::panel::engine::screen::ScreenId;
 use crate::session::Session;
 
 /// A project folder of the bundled kit with its sequences emptied, Pad FX and Knob FX on.
@@ -268,4 +269,303 @@ fn chop() {
         .collect();
     f.beat(&hits).run(0.8);
     f.finish();
+}
+
+/// A sample recorded, chopped and played into two bars with two fingers, for an animated
+/// film: the touches go to `touches.json`. Needs `MPC_FILM_SAMPLE`, a mono 48 kHz 32-bit
+/// float file of eight beats; the beat runs at 90 BPM, so a sixteenth is five frames. Gives
+/// the film still recording, and the frame PLAY landed on.
+fn sampled_beat(clip: &str) -> Option<(Film, usize)> {
+    let (Some(root), Ok(file)) = (root(), std::env::var("MPC_FILM_SAMPLE")) else {
+        return None;
+    };
+    // `MPC_FILM_SCALE=0.25` films a small draft, to check a session quickly
+    let scale = std::env::var("MPC_FILM_SCALE").map_or(2.0, |s| s.parse().unwrap());
+    let sound: Vec<f32> = std::fs::read(file)
+        .unwrap()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect();
+    let seconds = sound.len() as f64 / 48_000.0;
+    let (mut r, ctl) = line_in(empty_project(clip));
+    r.m.set_bpm(90.0);
+    for p in [KICK, SNARE, HAT] {
+        r.m.session.project.pads[p].params.volume_db = if p == HAT { -9.0 } else { -4.0 };
+    }
+    r.m.flush();
+    let mut f = Film::sized(&root, clip, r, 30.0, scale);
+    f.run(0.2).roll();
+    f.run(1.2).tap(0, "samplerecord");
+    f.wait(3.0, input_open).run(0.5);
+    let before = f.m().kit.pads[TAKE_PAD].sample;
+    f.mark("sound")
+        .press(1, "pad13")
+        .sing(ctl, sound)
+        .frames(3)
+        .lift(1);
+    let from = f.t;
+    f.until(from + seconds - 0.1);
+    f.tap(0, "samplerecord").mark("sound-end");
+    f.wait(5.0, take_landed(before)).run(0.5);
+    f.m().session.project.pads[TAKE_PAD].params.mono = true;
+    f.m().flush();
+    f.tap(1, "chop").run(0.4).twist(0, "k3", 2, 8).run(0.3);
+    let chop = &f.m().session.project.pads[TAKE_PAD].chop;
+    assert!(chop.on && chop.points.len() == 8, "{chop:?}");
+    let at = f.count();
+    f.play(
+        at,
+        4,
+        &[
+            (0, 0, "pad1"),
+            (14, 1, "pad3"),
+            (28, 0, "pad5"),
+            (42, 1, "pad8"),
+        ],
+    );
+    f.run(0.4)
+        .tap(0, "seq")
+        .run(0.3)
+        .twist(1, "k1", 1, 8)
+        .twist(1, "k3", 8, 2)
+        .run(0.2);
+    f.tap(0, "sample")
+        .run(0.15)
+        .tap(1, "chop")
+        .run(0.2)
+        .tap(1, "seqrecord")
+        .run(0.5);
+    let at = f.count();
+    f.mark("play").play(
+        at,
+        4,
+        &[
+            (0, 1, "play"),
+            (0, 0, "pad1"),
+            (30, 1, "pad2"),
+            (40, 0, "pad3"),
+            (60, 1, "pad1"),
+            (80, 0, "pad5"),
+            (110, 1, "pad6"),
+            (120, 0, "pad7"),
+            (140, 1, "pad8"),
+            (151, 1, "chop"),
+        ],
+    );
+    Some((f, at))
+}
+
+/// The chops kept in the first sequence.
+fn chops_kept(f: &mut Film) -> usize {
+    let events = &f.m().session.project.sequences[0].events;
+    events
+        .iter()
+        .filter(|e| usize::from(e.pad) == TAKE_PAD)
+        .count()
+}
+
+#[test]
+fn workflow() {
+    let Some((mut f, at)) = sampled_beat("workflow") else {
+        return;
+    };
+    let mut hits: Vec<(usize, usize, &str)> = (0..16).map(|i| (i * 10, 1, "pad3")).collect();
+    hits.extend([0, 50, 80, 115, 130].map(|t| (t, 0, "pad1")));
+    hits.extend([20, 60, 100, 140].map(|t| (t, 0, "pad2")));
+    hits.sort_unstable();
+    while f.count() < at + 160 {
+        f.frames(1);
+    }
+    f.mark("drums").play(at + 160, 4, &hits);
+    while f.count() < at + 320 {
+        f.frames(1);
+    }
+    f.mark("loop").frames(6).tap(1, "seqrecord");
+    while f.count() < at + 430 {
+        f.frames(1);
+    }
+    f.tap(0, "padfx");
+    while f.count() < at + 480 {
+        f.frames(1);
+    }
+    f.mark("effect")
+        .press(1, "pad10")
+        .frames(6)
+        .tap(0, "b1")
+        .lift(1);
+    while f.count() < at + 640 {
+        f.frames(1);
+    }
+    f.tap(0, "stop").mark("stop").run(2.0);
+    f.finish();
+    let kept = chops_kept(&mut f);
+    assert_eq!(kept, 8, "chops in the sequence");
+    let events = &f.m().session.project.sequences[0].events;
+    assert!(events.len() >= 30, "{} events kept", events.len());
+}
+
+/// The same beat played out for a minute: drums layered in, live chops over the loop, the
+/// drums muted and brought back through Pad FX, a drum fill and an ending. Two bars are 160
+/// frames.
+#[test]
+fn jam() {
+    let Some((mut f, at)) = sampled_beat("jam") else {
+        return;
+    };
+    const T: usize = 4;
+    // two bars of kick and snare, then two of hats
+    let mut drums: Vec<(usize, usize, &str, usize)> = Vec::new();
+    drums.extend([0, 50, 80, 115, 130].map(|t| (t, 0, "pad1", T)));
+    drums.extend([20, 60, 100, 140].map(|t| (t, 1, "pad2", T)));
+    f.mark("drums").score(at + 160, &drums);
+    let mut hats: Vec<(usize, usize, &str, usize)> =
+        (0..16).map(|i| (i * 10, 1, "pad3", T)).collect();
+    hats.extend([35, 75, 115, 155].map(|t| (t, 0, "pad3", T)));
+    f.score(at + 320, &hats[..]);
+    f.score(at + 480, &[(6, 1, "seqrecord", T)]);
+    f.log_at("loop", at + 480);
+    let kept = chops_kept(&mut f);
+    assert_eq!(kept, 8, "chops in the sequence");
+    let events = f.m().session.project.sequences[0].events.len();
+    assert!(events >= 8 + 9 + 18, "{events} events kept");
+
+    // live chops over the loop: an answer in each bar, busier each time
+    let live = [
+        (0, 1, "pad3", 8),
+        (15, 1, "pad3", 8),
+        (30, 0, "pad5", 8),
+        (50, 1, "pad8", 8),
+        (60, 0, "pad6", 12),
+        (80, 0, "pad1", 8),
+        (95, 0, "pad1", 8),
+        (110, 1, "pad7", 8),
+        (120, 0, "pad5", 8),
+        (130, 1, "pad8", 8),
+        (140, 0, "pad5", 8),
+        (150, 1, "pad3", 5),
+        (160, 0, "pad1", 4),
+        (165, 1, "pad3", 4),
+        (170, 0, "pad1", 4),
+        (180, 1, "pad8", 10),
+        (200, 0, "pad5", 8),
+        (215, 1, "pad7", 8),
+        (230, 0, "pad6", 8),
+        (240, 1, "pad4", 8),
+        (250, 1, "pad4", 8),
+        (260, 0, "pad2", 8),
+        (270, 1, "pad3", 8),
+        (280, 0, "pad1", 4),
+        (285, 1, "pad3", 4),
+        (290, 0, "pad1", 4),
+        (295, 1, "pad3", 4),
+    ];
+    // CHOP opens the selected pad: SAMPLE held, the take's pad picks it without a sound
+    f.score(
+        at + 480,
+        &[
+            (104, 0, "sample", 16),
+            (111, 1, "pad13", T),
+            (128, 1, "chop", T),
+        ],
+    );
+    let chopping = |f: &mut Film| {
+        let m = f.m();
+        m.sel == TAKE_PAD && m.screen == ScreenId::Chop && !m.t().recording
+    };
+    assert!(chopping(&mut f), "live chops are the take's");
+    f.log_at("live", at + 640);
+    f.score(at + 640, &live);
+
+    // the breakdown: drums out, a filter, hats back, a stutter, then everything
+    f.score(
+        at + 940,
+        &[
+            (0, 1, "mute", T),
+            (7, 0, "pad1", T),
+            (11, 1, "pad2", T),
+            (16, 0, "pad3", T),
+        ],
+    );
+    f.log_at("breakdown", at + 960);
+    let muted = |f: &mut Film| [KICK, SNARE, HAT].map(|p| f.m().kit.pads[p].mute);
+    assert_eq!(muted(&mut f), [true; 3], "drums out");
+    f.score(at + 960, &[(130, 0, "padfx", T)]);
+    while f.count() < at + 1120 {
+        f.frames(1);
+    }
+    // the low-pass closes as the finger leans in, and opens again as it lets go
+    f.squeeze(0, 5, 112, |x| 0.62 * (std::f32::consts::PI * x).sin());
+    f.score(
+        at + 960,
+        &[
+            (286, 0, "sample", T),
+            (298, 1, "pad3", T),
+            (330, 0, "padfx", T),
+            (360, 1, "pad13", 52),
+            (416, 0, "sample", T),
+            (424, 0, "pad2", T),
+            (431, 1, "pad1", T),
+            (446, 1, "mute", T),
+        ],
+    );
+    f.log_at("drop", at + 1440);
+    assert_eq!(muted(&mut f), [false; 3], "drums back");
+
+    // the last drop: chops again, then drums by hand, a roll, and the guitar left alone
+    let again: Vec<_> = live
+        .iter()
+        .filter(|n| n.0 >= 80 && n.0 < 300)
+        .map(|n| (n.0, n.1, n.2, n.3))
+        .collect();
+    f.score(
+        at + 1440,
+        &[
+            (36, 0, "sample", 16),
+            (43, 1, "pad13", T),
+            (62, 1, "chop", T),
+        ],
+    );
+    assert!(chopping(&mut f), "and again after the drop");
+    f.score(at + 1440, &again);
+    f.score(at + 1440, &[(306, 1, "sample", T)]);
+    f.log_at("fill", at + 1760);
+    f.score(
+        at + 1760,
+        &[
+            (20, 1, "pad4", T),
+            (35, 0, "pad1", T),
+            (60, 1, "pad4", T),
+            (75, 0, "pad1", T),
+            (100, 1, "pad4", T),
+            (110, 0, "pad1", T),
+            (120, 0, "pad1", T),
+            (140, 1, "pad4", T),
+            (145, 0, "pad2", T),
+            (150, 1, "pad4", T),
+            (155, 0, "pad2", T),
+            (180, 1, "pad4", T),
+            (195, 0, "pad1", T),
+            (220, 1, "pad4", T),
+            (230, 1, "noterepeat", T),
+            (240, 0, "pad2", 66),
+            (309, 1, "noterepeat", T),
+            (320, 1, "stop", T),
+            (320, 0, "pad13", 90),
+        ],
+    );
+    f.log_at("stop", at + 2080);
+    assert!(!f.m().t().playing, "stopped");
+    assert_eq!(chops_kept(&mut f), 8, "nothing played live was recorded");
+    f.finish();
+}
+
+/// [`sampling`] with an input named as a desk's line input would be.
+fn line_in(mut r: Rig) -> (Rig, mpc_audio::fake::FakeControl) {
+    let (host, ctl) = mpc_audio::fake::FakeInputs::new(&["Line In"], None, 48_000, 1);
+    let mut s = crate::capture::Sampling::new(Box::new(host), Default::default());
+    s.select(&mpc_audio::InputSpec::Index(0)).unwrap();
+    r.m = r.m.with_sampling(s);
+    (r, ctl)
 }

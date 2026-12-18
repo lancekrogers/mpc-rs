@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use egui::{Event, Modifiers, PointerButton, Pos2, Rect, vec2};
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, vec2};
 
 use super::{RATE, Rig};
 use crate::panel::Panel;
@@ -25,6 +25,10 @@ pub fn root() -> Option<PathBuf> {
 pub struct Film {
     pub panel: Panel<EngineModel>,
     stage: Stage,
+    fps: f64,
+    /// Every touch, for an animator: `[t, finger, control, x, y, what]` as JSON rows.
+    touches: Vec<String>,
+    held: [Option<Pos2>; 2],
     layout: Layout,
     dir: PathBuf,
     stills: PathBuf,
@@ -48,6 +52,11 @@ pub fn folder(clip: &str, name: &str) -> PathBuf {
 
 impl Film {
     pub fn new(root: &std::path::Path, clip: &str, r: Rig) -> Film {
+        Film::sized(root, clip, r, FPS, 1.0)
+    }
+
+    /// A film at `fps` frames a second, drawn at `ppp` pixels a point.
+    pub fn sized(root: &std::path::Path, clip: &str, r: Rig, fps: f64, ppp: f32) -> Film {
         let dir = root.join(clip);
         let stills = root.join("stills");
         std::fs::create_dir_all(&dir).unwrap();
@@ -64,7 +73,10 @@ impl Film {
         });
         Film {
             panel: Panel::new(m),
-            stage: Stage::new(SIZE, 1.0, r.now),
+            stage: Stage::new(SIZE, ppp, r.now),
+            fps,
+            touches: Vec::new(),
+            held: [None; 2],
             layout: Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0], SIZE[1]))),
             dir,
             stills,
@@ -97,11 +109,11 @@ impl Film {
     }
 
     fn frame(&mut self) {
-        let want = RATE as f64 / FPS + self.carry;
+        let want = RATE as f64 / self.fps + self.carry;
         let frames = want.floor();
         self.carry = want - frames;
         if let Some((ctl, sound, at)) = self.input.as_mut() {
-            let end = (*at + (48_000.0 / FPS) as usize).min(sound.len());
+            let end = (*at + (48_000.0 / self.fps) as usize).min(sound.len());
             for chunk in sound[*at..end].chunks(480) {
                 ctl.feed(chunk);
             }
@@ -110,7 +122,7 @@ impl Film {
         let block = self.m().backend().unwrap().pull(frames as usize);
         let events = std::mem::take(&mut self.events);
         let panel = &mut self.panel;
-        self.stage.frame(events, 1.0 / FPS, |ui| {
+        self.stage.frame(events, 1.0 / self.fps, |ui| {
             panel.show(ui);
         });
         if !self.rolling {
@@ -123,7 +135,7 @@ impl Film {
             "a temp path on screen: {msg}"
         );
         self.audio.extend(block);
-        self.t += 1.0 / FPS;
+        self.t += 1.0 / self.fps;
         let png = self.dir.join(format!("{:04}.png", self.n));
         self.shot().write_png(&png);
         self.n += 1;
@@ -146,7 +158,7 @@ impl Film {
 
     /// Runs `seconds` of frames.
     pub fn run(&mut self, seconds: f64) -> &mut Self {
-        let n = (seconds * FPS).round().max(1.0) as usize;
+        let n = (seconds * self.fps).round().max(1.0) as usize;
         for _ in 0..n {
             self.frame();
         }
@@ -163,7 +175,7 @@ impl Film {
 
     /// Runs frames until `done`, for at most `seconds`.
     pub fn wait(&mut self, seconds: f64, done: impl Fn(&EngineModel) -> bool) -> &mut Self {
-        let mut left = (seconds * FPS) as usize;
+        let mut left = (seconds * self.fps) as usize;
         while !done(&self.panel.model) && left > 0 {
             std::thread::sleep(std::time::Duration::from_millis(5));
             self.frame();
@@ -186,6 +198,160 @@ impl Film {
             pressed,
             modifiers: Modifiers::NONE,
         });
+    }
+
+    fn log(&mut self, finger: usize, id: &str, p: Pos2, what: &str) {
+        let t = self.t;
+        let (x, y) = (p.x / SIZE[0], p.y / SIZE[1]);
+        self.touches.push(format!(
+            "[{t:.4},{finger},\"{id}\",{x:.5},{y:.5},\"{what}\"]"
+        ));
+    }
+
+    fn touch(&mut self, finger: usize, phase: TouchPhase, pos: Pos2) {
+        self.events.push(Event::Touch {
+            device_id: TouchDeviceId(1),
+            id: TouchId(finger as u64),
+            phase,
+            pos,
+            force: None,
+        });
+    }
+
+    /// Finger 0 or 1 goes down on `id`; the frame is not run, so two can land together.
+    pub fn press(&mut self, finger: usize, id: &str) -> &mut Self {
+        let p = self.at(id);
+        self.held[finger] = Some(p);
+        self.touch(finger, TouchPhase::Start, p);
+        self.log(finger, id, p, "down");
+        self
+    }
+
+    pub fn lift(&mut self, finger: usize) -> &mut Self {
+        if let Some(p) = self.held[finger].take() {
+            self.touch(finger, TouchPhase::End, p);
+            self.log(finger, "", p, "up");
+        }
+        self
+    }
+
+    /// Finger `finger` taps `id` for three frames.
+    pub fn tap(&mut self, finger: usize, id: &str) -> &mut Self {
+        self.press(finger, id).frames(3).lift(finger).frames(1)
+    }
+
+    pub fn frames(&mut self, n: usize) -> &mut Self {
+        for _ in 0..n {
+            self.frame();
+        }
+        self
+    }
+
+    /// Plays `hits` from `start`: (frame, finger, control), each held for `hold` frames.
+    pub fn play(&mut self, start: usize, hold: usize, hits: &[(usize, usize, &str)]) -> &mut Self {
+        let end = hits.iter().map(|h| h.0 + hold).max().unwrap_or(0);
+        while self.n <= start + end {
+            let now = self.n - start;
+            for f in 0..2 {
+                if hits.iter().any(|h| h.1 == f && h.0 + hold == now) {
+                    self.lift(f);
+                }
+            }
+            for h in hits.iter().filter(|h| h.0 == now) {
+                self.press(h.1, h.2);
+            }
+            self.frame();
+        }
+        self
+    }
+
+    /// Plays `notes` from frame `start`: (frame, finger, control, frames held).
+    pub fn score(&mut self, start: usize, notes: &[(usize, usize, &str, usize)]) -> &mut Self {
+        let end = notes.iter().map(|n| n.0 + n.3).max().unwrap_or(0);
+        for a in notes {
+            let clash = notes
+                .iter()
+                .find(|b| b.1 == a.1 && b.0 > a.0 && b.0 < a.0 + a.3);
+            assert!(clash.is_none(), "finger {} is busy: {a:?} {clash:?}", a.1);
+        }
+        let first = start + notes.iter().map(|n| n.0).min().unwrap_or(0);
+        assert!(self.n <= first, "late: frame {} of {first}", self.n);
+        while self.n < first {
+            self.frame();
+        }
+        while self.n <= start + end {
+            let now = self.n - start;
+            for n in notes.iter().filter(|n| n.0 + n.3 == now) {
+                self.lift(n.1);
+            }
+            for n in notes.iter().filter(|n| n.0 == now) {
+                self.press(n.1, n.2);
+            }
+            self.frame();
+        }
+        self
+    }
+
+    /// Frames kept so far.
+    pub fn count(&self) -> usize {
+        self.n
+    }
+
+    /// Notes a moment for the animator.
+    pub fn mark(&mut self, name: &str) -> &mut Self {
+        self.log(9, name, Pos2::ZERO, "mark");
+        self
+    }
+
+    /// Finger `finger` holds Pad FX pad `pad` (0-based) for `frames`, pressing by `by(0..1)`.
+    pub fn squeeze(
+        &mut self,
+        finger: usize,
+        pad: usize,
+        frames: usize,
+        by: impl Fn(f32) -> f32,
+    ) -> &mut Self {
+        for i in 0..frames {
+            let pressure = by(i as f32 / frames as f32);
+            self.panel
+                .model
+                .act(PanelAction::Pressure { pad, pressure });
+            if i == 0 {
+                self.press(finger, &format!("pad{}", pad + 1));
+            }
+            self.frame();
+        }
+        self.lift(finger).frames(1)
+    }
+
+    /// Notes a moment at frame `n`, for the animator.
+    pub fn log_at(&mut self, name: &str, n: usize) -> &mut Self {
+        let t = n as f64 / self.fps;
+        self.touches
+            .push(format!("[{t:.4},9,\"{name}\",0,0,\"mark\"]"));
+        self
+    }
+
+    /// Finger `finger` on the knob `id` while it turns a step every `every` frames.
+    pub fn twist(
+        &mut self,
+        finger: usize,
+        id: &'static str,
+        steps: i32,
+        every: usize,
+    ) -> &mut Self {
+        let p = self.at(id);
+        self.log(finger, id, p, "down");
+        for _ in 0..steps.abs() {
+            self.panel.model.act(PanelAction::Turn {
+                control: id,
+                steps: steps.signum(),
+                shift: false,
+            });
+            self.frames(every);
+        }
+        self.log(finger, id, p, "up");
+        self
     }
 
     pub fn hover(&mut self, id: &str) -> &mut Self {
@@ -275,6 +441,10 @@ impl Film {
         let (l, r): (Vec<f32>, Vec<f32>) = self.audio.chunks(2).map(|f| (f[0], f[1])).unzip();
         let wav = mpc_core::sample_file::encode_wav24(RATE, &l, &r);
         std::fs::write(self.dir.join("audio.wav"), wav).unwrap();
+        if !self.touches.is_empty() {
+            let rows = format!("[\n{}\n]\n", self.touches.join(",\n"));
+            std::fs::write(self.dir.join("touches.json"), rows).unwrap();
+        }
         assert!(self.n > 0, "no frames");
     }
 }
