@@ -265,6 +265,33 @@ impl Film {
         self
     }
 
+    /// Plays `notes` from frame `start`: (frame, finger, control, frames held).
+    pub fn score(&mut self, start: usize, notes: &[(usize, usize, &str, usize)]) -> &mut Self {
+        let end = notes.iter().map(|n| n.0 + n.3).max().unwrap_or(0);
+        for a in notes {
+            let clash = notes
+                .iter()
+                .find(|b| b.1 == a.1 && b.0 > a.0 && b.0 < a.0 + a.3);
+            assert!(clash.is_none(), "finger {} is busy: {a:?} {clash:?}", a.1);
+        }
+        let first = start + notes.iter().map(|n| n.0).min().unwrap_or(0);
+        assert!(self.n <= first, "late: frame {} of {first}", self.n);
+        while self.n < first {
+            self.frame();
+        }
+        while self.n <= start + end {
+            let now = self.n - start;
+            for n in notes.iter().filter(|n| n.0 + n.3 == now) {
+                self.lift(n.1);
+            }
+            for n in notes.iter().filter(|n| n.0 == now) {
+                self.press(n.1, n.2);
+            }
+            self.frame();
+        }
+        self
+    }
+
     /// Frames kept so far.
     pub fn count(&self) -> usize {
         self.n
@@ -273,6 +300,35 @@ impl Film {
     /// Notes a moment for the animator.
     pub fn mark(&mut self, name: &str) -> &mut Self {
         self.log(9, name, Pos2::ZERO, "mark");
+        self
+    }
+
+    /// Finger `finger` holds Pad FX pad `pad` (0-based) for `frames`, pressing by `by(0..1)`.
+    pub fn squeeze(
+        &mut self,
+        finger: usize,
+        pad: usize,
+        frames: usize,
+        by: impl Fn(f32) -> f32,
+    ) -> &mut Self {
+        for i in 0..frames {
+            let pressure = by(i as f32 / frames as f32);
+            self.panel
+                .model
+                .act(PanelAction::Pressure { pad, pressure });
+            if i == 0 {
+                self.press(finger, &format!("pad{}", pad + 1));
+            }
+            self.frame();
+        }
+        self.lift(finger).frames(1)
+    }
+
+    /// Notes a moment at frame `n`, for the animator.
+    pub fn log_at(&mut self, name: &str, n: usize) -> &mut Self {
+        let t = n as f64 / self.fps;
+        self.touches
+            .push(format!("[{t:.4},9,\"{name}\",0,0,\"mark\"]"));
         self
     }
 
