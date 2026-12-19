@@ -4,6 +4,7 @@
 
 use super::EngineModel;
 use super::screen::{Button, Screen, ScreenId};
+use crate::host::DESKTOP;
 use crate::panel::model::{Contact, RowKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,10 @@ pub enum Via {
     ResamplePads,
     /// The lessons.
     Learn,
+    /// A tablet's file picker.
+    Import,
+    /// A tablet's share sheet for the last song exported.
+    Share,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -256,6 +261,30 @@ pub const ENTRIES: [Entry; 32] = [
     ),
 ];
 
+/// What a tablet adds, where no file manager sits beside the app.
+const ON_A_TABLET: [Entry; 2] = [
+    e(
+        "Project & files",
+        "Import audio from Files",
+        "MENU only",
+        Import,
+        None,
+    ),
+    e(
+        "Project & files",
+        "Share the last exported song",
+        "MENU only",
+        Share,
+        None,
+    ),
+];
+
+/// The entries this device has, in order.
+pub fn entries(m: &EngineModel) -> impl Iterator<Item = &'static Entry> + use<> {
+    let more: &'static [Entry] = if m.host.is_some() { &ON_A_TABLET } else { &[] };
+    ENTRIES.iter().chain(more)
+}
+
 #[derive(Debug, Default)]
 pub struct MenuUi {
     pub at: usize,
@@ -265,8 +294,7 @@ pub struct MenuUi {
 /// they would act on and its place in the history.
 pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
     let h = m.deck.history();
-    ENTRIES
-        .iter()
+    entries(m)
         .map(|e| {
             let name = match e.via {
                 Via::Shift("minus") => match h.next_undo() {
@@ -279,7 +307,12 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
                 },
                 _ => e.name.to_string(),
             };
-            (format!("{}: {name}", e.task), e.combo.to_string())
+            let combo = if DESKTOP || e.combo != "CTRL+G" {
+                e.combo
+            } else {
+                "MENU only"
+            };
+            (format!("{}: {name}", e.task), combo.to_string())
         })
         .collect()
 }
@@ -295,7 +328,7 @@ pub fn toggle(m: &mut EngineModel) {
 
 /// Does entry `i` the device's way: its buttons are pressed for the user.
 pub fn run(m: &mut EngineModel, i: usize) {
-    let Some(entry) = ENTRIES.get(i).copied() else {
+    let Some(entry) = entries(m).nth(i).copied() else {
         return;
     };
     m.close_menu();
@@ -314,6 +347,8 @@ pub fn run(m: &mut EngineModel, i: usize) {
         }
         Via::ResamplePads => super::resample_pads::open(m),
         Via::Learn => super::learn::list::open(m),
+        Via::Import => super::files_io::import(m),
+        Via::Share => super::files_io::share_last(m),
     }
     if entry.lands.is_none() || m.screen == ScreenId::Menu {
         return;
@@ -355,7 +390,7 @@ impl Screen for MenuScreen {
     }
 
     fn turn_encoder(&self, m: &mut EngineModel, dir: i32, _shift: bool) {
-        let n = ENTRIES.len() as i32;
+        let n = entries(m).count() as i32;
         m.ui.menu.at = (m.ui.menu.at as i32 + dir).clamp(0, n - 1) as usize;
     }
 

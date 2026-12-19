@@ -38,6 +38,7 @@ pub mod sheets;
 mod silent;
 mod song;
 mod song_ui;
+mod tablet;
 mod term_mpc;
 mod touch_hits;
 mod transport;

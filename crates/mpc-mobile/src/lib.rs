@@ -2,6 +2,8 @@
 //! from the iPad's own entry point. Empty on every other system. See docs/ipad.md.
 
 #[cfg(target_os = "ios")]
+mod files;
+#[cfg(target_os = "ios")]
 mod inputs;
 #[cfg(target_os = "ios")]
 mod ios;

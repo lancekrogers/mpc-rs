@@ -18,7 +18,8 @@ targets:
         CFBundleDisplayName: mpc-rs
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: Launch
         UIStatusBarHidden: true
         UIRequiresFullScreen: true
         UIFileSharingEnabled: true

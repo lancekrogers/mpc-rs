@@ -9,6 +9,7 @@ mod coach;
 mod controls;
 mod copy_with;
 mod erase_auto;
+mod files_io;
 mod fx;
 mod holds;
 mod knob_pick;
@@ -142,6 +143,8 @@ pub struct EngineModel {
     link: Option<crate::midi_link::MidiLink>,
     /// This computer's settings, kept apart from the project.
     machine: crate::machine::Machine,
+    /// A tablet's file picker and share sheet; None on a computer.
+    host: Option<Box<dyn crate::host::Host>>,
     /// When the machine settings were last compared with the model.
     machine_at: f64,
     #[cfg(test)]
@@ -180,6 +183,7 @@ impl EngineModel {
             quit: false,
             link: None,
             machine: Default::default(),
+            host: None,
             machine_at: f64::NEG_INFINITY,
             #[cfg(test)]
             sent_fx: Vec::new(),
@@ -204,6 +208,11 @@ impl EngineModel {
     /// The folder practice projects for lessons are made in.
     pub fn with_practice(mut self, root: std::path::PathBuf) -> Self {
         self.ui.learn.practice = Some(root);
+        self
+    }
+
+    pub fn with_host(mut self, host: Box<dyn crate::host::Host>) -> Self {
+        self.host = Some(host);
         self
     }
 
@@ -564,6 +573,15 @@ impl EngineModel {
         }
     }
 
+    /// Stops or restarts the sound output, for an app nobody sees or hears.
+    pub(crate) fn rest(&mut self, resting: bool) -> Result<(), String> {
+        match &self.audio {
+            Audio::Running { output, .. } if resting => output.pause(),
+            Audio::Running { output, .. } => output.resume(),
+            _ => Ok(()),
+        }
+    }
+
     /// The sequencer runs, or a take is armed or being recorded.
     pub(crate) fn running(&self) -> bool {
         self.t().playing || record::busy(self)
@@ -662,6 +680,7 @@ impl PanelModel for EngineModel {
     fn tick(&mut self, now: f64) -> bool {
         self.now = now;
         let exporting = song::poll(self);
+        files_io::poll(self);
         record::tick(self);
         self.sync_engine();
         self.update_meters();

@@ -28,6 +28,8 @@ struct Shell {
     app: Rc<RefCell<TabletApp>>,
     screen: Option<(egui::Rect, egui::Rect)>,
     awake: bool,
+    #[cfg(target_abi = "sim")]
+    sheet: Option<String>,
 }
 
 impl Shell {
@@ -39,6 +41,29 @@ impl Shell {
             UIApplication::sharedApplication(main).setIdleTimerDisabled(on);
             self.awake = on;
         }
+    }
+}
+
+#[cfg(target_abi = "sim")]
+impl Shell {
+    /// `--sheet import` or `--sheet <file in Documents>`: shows that sheet once the window is
+    /// up, as a simulator takes no touches from a script.
+    fn try_sheet(&mut self) {
+        use mpc_app::host::Host;
+        let Some(what) = self.sheet.take() else {
+            return;
+        };
+        let Some(main) = MainThreadMarker::new() else {
+            return;
+        };
+        let files = crate::files::Files::new(main);
+        let home = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
+        let shown = match what.as_str() {
+            "import" => files.pick_audio(),
+            file => files.share(&home.join("Documents").join(file)),
+        };
+        log::info!("sheet {what}: {shown:?}");
+        std::mem::forget(files);
     }
 }
 
@@ -55,6 +80,8 @@ impl eframe::App for Shell {
             app.busy()
         };
         self.keep_awake(busy);
+        #[cfg(target_abi = "sim")]
+        self.try_sheet();
     }
 
     fn on_exit(&mut self) {
@@ -71,7 +98,12 @@ pub extern "C" fn mpc_start() {
     if let Some(d) = &dirs {
         log::info!("projects in {}", d.projects().display());
     }
-    let app = match tablet::open(dirs.as_ref(), Box::new(crate::inputs::IpadInputs)) {
+    let Some(main) = MainThreadMarker::new() else {
+        log::error!("not started on the main thread");
+        std::process::exit(1);
+    };
+    let (inputs, files) = (crate::inputs::IpadInputs, crate::files::Files::new(main));
+    let app = match tablet::open(dirs.as_ref(), Box::new(inputs), Box::new(files)) {
         Ok(app) => Rc::new(RefCell::new(app)),
         Err(e) => {
             log::error!("not opened: {e}");
@@ -84,6 +116,8 @@ pub extern "C" fn mpc_start() {
         app,
         screen: None,
         awake: false,
+        #[cfg(target_abi = "sim")]
+        sheet: std::env::args().skip_while(|a| a != "--sheet").nth(1),
     };
     let options = eframe::NativeOptions {
         wgpu_options: wgpu_options(),

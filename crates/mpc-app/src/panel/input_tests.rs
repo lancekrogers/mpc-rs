@@ -754,3 +754,35 @@ fn a_pressed_pad_reports_its_pressure_first_and_while_the_mouse_slides_up() {
         "released"
     );
 }
+
+#[test]
+fn a_four_finger_chord_and_a_knob_together_on_an_ipad() {
+    let l = Layout::new(Rect::from_min_max(pos2(0.0, 32.0), pos2(1210.0, 809.0)));
+    let v = PanelView::default();
+    let mut input = PanelInput::default();
+    let knob = at(&l, "k1");
+    let mut down: Vec<Event> = (0..4)
+        .map(|p| touch(p + 1, TouchPhase::Start, l.pad_rect(p as usize).center()))
+        .collect();
+    down.push(touch(9, TouchPhase::Start, knob));
+    let got = plain(&mut input, &down, &l, &v);
+    let pads = |got: &[PanelAction], want_down: bool| -> Vec<usize> {
+        got.iter()
+            .filter_map(|a| match a {
+                PanelAction::PadDown { pad, .. } if want_down => Some(*pad),
+                PanelAction::PadUp { pad, .. } if !want_down => Some(*pad),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(pads(&got, true), [0, 1, 2, 3], "{got:?}");
+    let drag = [touch(9, TouchPhase::Move, knob - vec2(0.0, 40.0))];
+    let got = plain(&mut input, &drag, &l, &v);
+    assert!(!got.is_empty(), "the knob turns under a held chord");
+    assert!(pads(&got, false).is_empty(), "{got:?}");
+    let up: Vec<Event> = (0..4)
+        .map(|p| touch(p + 1, TouchPhase::End, l.pad_rect(p as usize).center()))
+        .collect();
+    let got = plain(&mut input, &up, &l, &v);
+    assert_eq!(pads(&got, false), [0, 1, 2, 3], "{got:?}");
+}

@@ -7,6 +7,7 @@ mod buttons;
 mod capture;
 pub mod dirs;
 mod expressive;
+pub mod host;
 mod icon;
 mod input;
 mod kit;

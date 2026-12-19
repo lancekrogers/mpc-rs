@@ -152,7 +152,11 @@ impl MidiLink {
                 Err(e) => link.notes.push(format!("MIDI out: {e}")),
             },
             Some(Err(e)) => link.notes.push(format!("MIDI out: {e}")),
-            None => link.notes.push("MIDI out off (--midi-out <port>)".into()),
+            None => link.notes.push(if crate::host::DESKTOP {
+                "MIDI out off (--midi-out <port>)".into()
+            } else {
+                "MIDI out off".into()
+            }),
         }
         if let Some(sender) = sender {
             let shared = SharedSender::new(sender);

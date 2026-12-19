@@ -119,6 +119,18 @@ pub(super) fn cycle(mode: TakeoverMode, dir: i32, round: bool) -> TakeoverMode {
     all[next_index(i, all.len(), dir, round)]
 }
 
+/// Why the MIDI ports cannot be changed on a page.
+pub const IN_CHOSEN: &str = if crate::host::DESKTOP {
+    "MIDI In is read-only: it is chosen at launch (--midi <port>)"
+} else {
+    "MIDI In is whatever controller is plugged in"
+};
+pub const OUT_CHOSEN: &str = if crate::host::DESKTOP {
+    "MIDI Out is read-only: it is chosen at launch (--midi-out <port>)"
+} else {
+    "MIDI Out goes to other apps: set MIDI Port to USB in MIDI Config, then restart"
+};
+
 /// The rows as shown: label and value.
 pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
     let t = modes(m);
@@ -153,7 +165,7 @@ fn change(m: &mut EngineModel, dir: i32, round: bool) {
     let mut t = modes(m);
     let (name, mode) = match ROWS[selected(m)] {
         Row::Port => {
-            m.say("MIDI In is read-only: it is chosen at launch (--midi <port>)");
+            m.say(IN_CHOSEN);
             return;
         }
         Row::Midi(name, values) => return change_midi(m, name, values, dir, round),

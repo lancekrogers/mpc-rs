@@ -182,6 +182,8 @@ pub struct Stage {
     size: [f32; 2],
     ppp: f32,
     pub time: f64,
+    /// Points the system covers at the top and the bottom of the screen.
+    pub covered: [f32; 2],
     last: Option<egui::FullOutput>,
 }
 
@@ -193,6 +195,7 @@ impl Stage {
             size,
             ppp,
             time,
+            covered: [0.0; 2],
             last: None,
         }
     }
@@ -206,6 +209,11 @@ impl Stage {
             )),
             time: Some(self.time),
             events,
+            safe_area_insets: Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+                top: self.covered[0],
+                bottom: self.covered[1],
+                ..Default::default()
+            })),
             ..RawInput::default()
         };
         raw.viewports

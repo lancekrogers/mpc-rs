@@ -4,6 +4,12 @@
 use mpc_core::fx::flex_beat::flex_pads;
 use mpc_core::fx::knob::knob_fx_names;
 
+const CLOSES: &str = if crate::host::DESKTOP {
+    "ESC or B1 closes  "
+} else {
+    "B1 closes  "
+};
+
 use super::EngineModel;
 use super::paint::{bank_pads, params, status};
 use super::screen::{self, ScreenId};
@@ -188,7 +194,7 @@ pub(super) fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
                 .map(|(label, combo)| Row::new(Icon::None, label, combo))
                 .collect();
             let footer = Footer {
-                dim: "ESC or B1 closes  ".into(),
+                dim: CLOSES.into(),
                 bright: "tap a row, or push".into(),
             };
             (rows, Some(m.ui.menu.at), Some(footer), false)
@@ -199,7 +205,7 @@ pub(super) fn list(m: &EngineModel, shift: bool) -> Option<ListScreen> {
                 .map(|(label, done)| Row::new(Icon::None, label, done))
                 .collect();
             let footer = Footer {
-                dim: "ESC or B1 closes  ".into(),
+                dim: CLOSES.into(),
                 bright: "tap a lesson, or push".into(),
             };
             (rows, Some(m.ui.learn.at), Some(footer), false)

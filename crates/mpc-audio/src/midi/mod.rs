@@ -136,6 +136,10 @@ pub trait PortSource {
     }
 }
 
+fn shown(spec: &str) -> &str {
+    if spec == ANY { "any controller" } else { spec }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolve {
     Found(usize),
@@ -144,9 +148,24 @@ pub enum Resolve {
     Ambiguous(Vec<String>),
 }
 
-/// Exact name first, then a number as a port index, then the one port whose name contains
+/// The spec for whatever controller is plugged in.
+pub const ANY: &str = "*";
+
+/// A port of a thing plugged in: not the system's network session, nor the app's own port.
+fn hardware(port: &str) -> bool {
+    let p = port.to_lowercase();
+    !["network", "session", "mpc-rs"]
+        .iter()
+        .any(|x| p.contains(x))
+}
+
+/// [`ANY`] is the first hardware port. Otherwise the exact name first, then a number as a port index, then the one port whose name contains
 /// the text (case ignored; ALSA adds client:port numbers that change on replug).
 pub fn resolve_port(spec: &str, ports: &[String]) -> Resolve {
+    if spec == ANY {
+        let first = ports.iter().position(|p| hardware(p));
+        return first.map_or(Resolve::Missing, Resolve::Found);
+    }
     if let Some(i) = ports.iter().position(|p| p == spec) {
         return Resolve::Found(i);
     }
@@ -196,7 +215,7 @@ pub struct Watcher<P: PortSource, S> {
 
 impl<P: PortSource, S: PadSink + Send + 'static> Watcher<P, S> {
     pub fn new(spec: &str, source: P, map: MidiMap, sink: S, status: Arc<MidiStatus>) -> Self {
-        status.set_port(spec, false, "waiting for the port");
+        status.set_port(shown(spec), false, "waiting for the port");
         Self {
             spec: spec.to_string(),
             source,
@@ -280,7 +299,7 @@ impl MidiInput {
         F: FnOnce() -> Result<P, String> + Send + 'static,
     {
         let status = Arc::new(MidiStatus::default());
-        status.set_port(spec, false, "starting");
+        status.set_port(shown(spec), false, "starting");
         let stop = Arc::new(AtomicBool::new(false));
         let (st, flag, spec) = (status.clone(), stop.clone(), spec.to_string());
         let thread = std::thread::Builder::new()

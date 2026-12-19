@@ -211,7 +211,13 @@ pub fn rows(m: &EngineModel) -> Vec<(String, String)> {
                     .as_ref()
                     .and_then(|l| l.notes.iter().find(|n| n.starts_with("MIDI out")))
                     .cloned()
-                    .unwrap_or_else(|| "off (--midi-out <port>)".into()),
+                    .unwrap_or_else(|| {
+                        if crate::host::DESKTOP {
+                            "off (--midi-out <port>)".into()
+                        } else {
+                            "off (MIDI Port USB sends to other apps)".into()
+                        }
+                    }),
             ),
             Row::Coach => (
                 "Coach Line".into(),
@@ -353,8 +359,8 @@ fn step(m: &mut EngineModel, dir: i32, round: bool) {
             super::takeover::set_modes(m, t);
             m.say(format!("takeover: {label}"));
         }
-        Row::MidiIn => m.say("MIDI In is read-only: it is chosen at launch (--midi <port>)"),
-        Row::MidiOut => m.say("MIDI Out is read-only: it is chosen at launch (--midi-out <port>)"),
+        Row::MidiIn => m.say(super::midi_config::IN_CHOSEN),
+        Row::MidiOut => m.say(super::midi_config::OUT_CHOSEN),
         Row::BigLists => super::big::step(m, dir, round),
         Row::Preview => super::preview::step(m, dir, round),
         Row::Coach => {

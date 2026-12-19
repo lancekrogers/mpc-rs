@@ -199,6 +199,9 @@ impl<M: PanelModel> PanelApp<M> {
 impl<M: PanelModel> eframe::App for PanelApp<M> {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let actions = self.panel.show(ui);
+        if !crate::host::DESKTOP {
+            return;
+        }
         if actions.iter().any(|a| {
             matches!(
                 a,
