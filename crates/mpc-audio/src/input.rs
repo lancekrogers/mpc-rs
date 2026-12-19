@@ -74,6 +74,8 @@ pub enum CaptureError {
     NoOutput,
     Busy,
     Host(String),
+    /// The system does not let the app record; says what to do about it.
+    NotAllowed(String),
     Open(String, String),
 }
 
@@ -89,6 +91,7 @@ impl fmt::Display for CaptureError {
             CaptureError::NoOutput => write!(f, "resample needs the audio output running"),
             CaptureError::Busy => write!(f, "a take is running"),
             CaptureError::Host(e) => write!(f, "input devices: {e}"),
+            CaptureError::NotAllowed(e) => write!(f, "{e}"),
             CaptureError::Open(n, e) => write!(f, "open input \"{n}\": {e}"),
         }
     }

@@ -1,0 +1,21 @@
+[package]
+name = "mpc-mobile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+mpc-app.workspace = true
+mpc-audio.workspace = true
+eframe.workspace = true
+egui.workspace = true
+log.workspace = true
+block2 = "0.6.2"
+objc2 = "0.6.4"
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVAudioApplication", "AVAudioSession", "AVAudioSessionRoute", "AVAudioSessionTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSError", "NSNotification", "NSOperation", "NSString"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder"] }

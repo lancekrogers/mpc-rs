@@ -2,3 +2,5 @@
 *.swp
 .DS_Store
 /bench-results
+/crates/mpc-mobile/ios/mpc-rs.xcodeproj/
+/crates/mpc-mobile/ios/Info.plist

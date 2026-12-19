@@ -1,4 +1,4 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use std::time::{Duration, Instant};
 
 use super::{Callback, PortSource};
@@ -39,7 +39,7 @@ impl PortSource for MidirSource {
 
     /// CoreMIDI updates the port list through the run loop of the thread that made the
     /// first client, which is this one; without running it, ports added later stay unseen.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     fn wait(&mut self, interval: Duration) {
         use core_foundation::runloop::{CFRunLoop, CFRunLoopRunResult, kCFRunLoopDefaultMode};
         let start = Instant::now();

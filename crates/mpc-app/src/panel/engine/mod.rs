@@ -541,6 +541,34 @@ impl EngineModel {
         machine_sync::sync(self);
     }
 
+    /// The app lost the screen and may be ended without another word: everything changed is
+    /// written now, with the user's project behind a lesson, and the app carries on.
+    pub(crate) fn hidden(&mut self) {
+        learn::practice::save_waiting(self);
+        self.keep_all();
+    }
+
+    /// One line on the sound output, for a log.
+    pub(crate) fn sound_line(&self) -> String {
+        match &self.audio {
+            Audio::Running { output, .. } => {
+                let i = &output.info;
+                let buffer = i
+                    .buffer_frames
+                    .map_or("not reported".into(), |b| format!("{b} frames"));
+                format!("{} at {} Hz, buffer {buffer}", i.device, i.sample_rate)
+            }
+            Audio::Failed(e) => format!("no sound output: {e}"),
+            #[cfg(test)]
+            Audio::Null { .. } => "no device (test)".into(),
+        }
+    }
+
+    /// The sequencer runs, or a take is armed or being recorded.
+    pub(crate) fn running(&self) -> bool {
+        self.t().playing || record::busy(self)
+    }
+
     #[cfg(test)]
     fn backend(&mut self) -> Option<&mut mpc_audio::NullBackend> {
         match &mut self.audio {
