@@ -43,6 +43,8 @@ pub struct Film {
     events: Vec<Event>,
     /// A sound at the fake input, fed a frame's worth at a time: (input, sound, fed so far).
     input: Option<(mpc_audio::fake::FakeControl, Vec<f32>, usize)>,
+    /// How many channels that sound has.
+    channels: usize,
 }
 
 /// A folder under the system's temp dir whose last part is a plain project name.
@@ -89,6 +91,7 @@ impl Film {
             pressed: false,
             events: Vec::new(),
             input: None,
+            channels: 1,
         }
     }
 
@@ -96,6 +99,12 @@ impl Film {
     pub fn sing(&mut self, ctl: mpc_audio::fake::FakeControl, sound: Vec<f32>) -> &mut Self {
         self.input = Some((ctl, sound, 0));
         self
+    }
+
+    /// [`Film::sing`] with left and right by turns.
+    pub fn sing_stereo(&mut self, ctl: mpc_audio::fake::FakeControl, sound: Vec<f32>) -> &mut Self {
+        self.channels = 2;
+        self.sing(ctl, sound)
     }
 
     pub fn m(&mut self) -> &mut EngineModel {
@@ -113,8 +122,8 @@ impl Film {
         let frames = want.floor();
         self.carry = want - frames;
         if let Some((ctl, sound, at)) = self.input.as_mut() {
-            let end = (*at + (48_000.0 / self.fps) as usize).min(sound.len());
-            for chunk in sound[*at..end].chunks(480) {
+            let end = (*at + (48_000.0 / self.fps) as usize * self.channels).min(sound.len());
+            for chunk in sound[*at..end].chunks(480 * self.channels) {
                 ctl.feed(chunk);
             }
             *at = end;
@@ -340,13 +349,25 @@ impl Film {
         steps: i32,
         every: usize,
     ) -> &mut Self {
+        self.twist_with(finger, id, steps, every, false)
+    }
+
+    /// [`Film::twist`] with SHIFT held or not.
+    pub fn twist_with(
+        &mut self,
+        finger: usize,
+        id: &'static str,
+        steps: i32,
+        every: usize,
+        shift: bool,
+    ) -> &mut Self {
         let p = self.at(id);
         self.log(finger, id, p, "down");
         for _ in 0..steps.abs() {
             self.panel.model.act(PanelAction::Turn {
                 control: id,
                 steps: steps.signum(),
-                shift: false,
+                shift,
             });
             self.frames(every);
         }

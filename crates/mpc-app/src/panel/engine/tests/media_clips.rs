@@ -271,6 +271,17 @@ fn chop() {
     f.finish();
 }
 
+/// A mono 32-bit float file, as ffmpeg's `f32le` writes it.
+fn mono_f32(file: &str) -> Vec<f32> {
+    std::fs::read(file)
+        .unwrap()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect()
+}
+
 /// A sample recorded, chopped and played into two bars with two fingers, for an animated
 /// film: the touches go to `touches.json`. Needs `MPC_FILM_SAMPLE`, a mono 48 kHz 32-bit
 /// float file of eight beats; the beat runs at 90 BPM, so a sixteenth is five frames. Gives
@@ -281,13 +292,7 @@ fn sampled_beat(clip: &str) -> Option<(Film, usize)> {
     };
     // `MPC_FILM_SCALE=0.25` films a small draft, to check a session quickly
     let scale = std::env::var("MPC_FILM_SCALE").map_or(2.0, |s| s.parse().unwrap());
-    let sound: Vec<f32> = std::fs::read(file)
-        .unwrap()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|b| f32::from_le_bytes(*b))
-        .collect();
+    let sound = mono_f32(&file);
     let seconds = sound.len() as f64 / 48_000.0;
     let (mut r, ctl) = line_in(empty_project(clip));
     r.m.set_bpm(90.0);
@@ -561,9 +566,247 @@ fn jam() {
     f.finish();
 }
 
+/// One touch of a score: (frame, finger, control, frames held). Finger 0 is the left hand.
+type Note = (usize, usize, &'static str, usize);
+
+const PAD: [&str; 16] = [
+    "pad1", "pad2", "pad3", "pad4", "pad5", "pad6", "pad7", "pad8", "pad9", "pad10", "pad11",
+    "pad12", "pad13", "pad14", "pad15", "pad16",
+];
+
+/// Frames to the `step`th sixteenth at 124 BPM, filmed at 60 frames a second.
+fn at_step(step: usize) -> usize {
+    (step as f64 * 60.0 * 15.0 / 124.0).round() as usize
+}
+
+/// Pads (1 to 16) at their sixteenths: the two left columns are the left hand's.
+fn hits(steps: &[(usize, usize)]) -> Vec<Note> {
+    let mut v: Vec<Note> = steps
+        .iter()
+        .map(|&(s, p)| (at_step(s), usize::from((p - 1) % 4 > 1), PAD[p - 1], 5))
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+/// A whole beat made by two hands from one song, for an animated film and for someone to follow:
+/// the hook sampled, four bars of music sampled and chopped by the beat, the chops, drums and
+/// hook played into a two-bar sequence, then a build and a drop. Needs `MPC_FILM_SONG`, a
+/// folder with `hook.f32` and `music.f32` (stereo, 48 kHz, 32-bit float) and a project in `kit`.
+#[test]
+fn remix() {
+    let (Some(root), Ok(song)) = (root(), std::env::var("MPC_FILM_SONG")) else {
+        return;
+    };
+    const L: usize = 0;
+    const R: usize = 1;
+    const T: usize = 5;
+    const HOOK: usize = 12;
+    const MUSIC: usize = 13;
+    let two_bars = at_step(32);
+    let scale = std::env::var("MPC_FILM_SCALE").map_or(2.0, |s| s.parse().unwrap());
+    let song = std::path::PathBuf::from(song);
+    let dir = folder("remix", "Anything Now");
+    std::fs::create_dir_all(dir.join("samples")).unwrap();
+    let kit = song.join("kit");
+    std::fs::copy(kit.join("project.json"), dir.join("project.json")).unwrap();
+    for e in std::fs::read_dir(kit.join("samples")).unwrap().flatten() {
+        std::fs::copy(e.path(), dir.join("samples").join(e.file_name())).unwrap();
+    }
+    let (mut session, kit) = Session::open(&dir).unwrap();
+    session.project.bpm = 124.0;
+    session.project.rec_quantize = true;
+    session.project.sequences[0].bars = 2;
+    let (r, ctl) = line_in_of(Rig::with(session, kit, true), 2);
+    let mut f = Film::sized(&root, "remix", r, 60.0, scale);
+    f.run(0.3).roll();
+    f.run(1.0);
+
+    // two takes: the hook on pad 13, the music on pad 14
+    for (name, pad) in [("hook", HOOK), ("music", MUSIC)] {
+        let sound = mono_f32(song.join(format!("{name}.f32")).to_str().unwrap());
+        let seconds = sound.len() as f64 / 96_000.0;
+        f.tap(R, "samplerecord").wait(3.0, input_open).run(0.45);
+        assert!(input_open(f.m()), "the input is open");
+        f.mark(name).press(L, PAD[pad]);
+        f.sing_stereo(ctl.clone(), sound).frames(T).lift(L);
+        let from = f.t;
+        f.until(from + seconds - 0.05);
+        f.tap(R, "samplerecord").mark(&format!("{name}-end"));
+        f.wait(5.0, |m| m.kit.pads[pad].sample.is_some()).run(0.7);
+        f.m().session.project.pads[pad].params.mono = true;
+        f.m().flush();
+    }
+    let points = |f: &mut Film, pad: usize| {
+        let chop = &f.m().session.project.pads[pad].chop;
+        assert!(chop.on, "{chop:?}");
+        chop.points.len()
+    };
+
+    // the music in sixteen, a beat each
+    f.mark("chop").tap(R, "chop").run(0.5);
+    f.twist(R, "k3", 3, 14).run(0.5);
+    assert_eq!(points(&mut f, MUSIC), 16, "slices of music");
+    let at = f.count();
+    f.score(
+        at,
+        &[(0, L, "pad13", T), (34, L, "pad5", T), (68, L, "pad1", T)],
+    );
+    f.run(0.6).tap(R, "seqrecord").run(0.5);
+
+    // the flip, kick and clap, hats: two bars each
+    let at = f.count();
+    f.log_at("play", at);
+    let mut first = vec![(0, R, "play", T)];
+    first.extend(hits(&FLIP));
+    f.score(at, &first);
+    f.score(at + two_bars - 8, &[(0, R, "chop", T)]);
+    f.log_at("kick", at + two_bars);
+    let kick: Vec<(usize, usize)> = (0..8).map(|i| (i * 4, 1)).collect();
+    f.score(at + two_bars, &hits(&kick));
+    let drums = at + 2 * two_bars;
+    f.log_at("clap", drums);
+    let clap = [4, 12, 20, 28].map(|s| (s, 3));
+    f.score(drums, &hits(&clap));
+    f.log_at("hats", drums + two_bars);
+    let mut hats: Vec<(usize, usize)> = (0..8).map(|i| (i * 4 + 2, 4)).collect();
+    hats.extend([3, 11, 15, 19, 27, 31].map(|s| (s, 2)));
+    f.score(drums + two_bars, &hits(&hats));
+    let played = FLIP.len() + kick.len() + clap.len() + hats.len();
+    let events = |f: &mut Film| f.m().session.project.sequences[0].events.len();
+    assert_eq!(events(&mut f), played, "everything played was kept");
+
+    // recording off; the hook's pad picked without a sound, and cut at its words
+    let pick = drums + 2 * two_bars;
+    f.log_at("pick", pick);
+    f.score(
+        pick,
+        &[
+            (10, R, "seqrecord", T),
+            (at_step(6), L, "sample", at_step(5)),
+            (at_step(9), R, "pad13", T),
+            (at_step(14), R, "chop", T),
+        ],
+    );
+    let chopping = |f: &mut Film| {
+        let m = f.m();
+        m.sel == HOOK && m.screen == ScreenId::Chop
+    };
+    assert!(chopping(&mut f), "the hook is open in Chop");
+    f.frames(12).press(L, "shift").frames(10);
+    f.twist_with(R, "k3", 5, 9, true).lift(L).frames(1);
+    assert_eq!(points(&mut f, HOOK), 4, "You, can, build anything, now");
+
+    // the hook recorded over it all, then doubled by hand with the recording off
+    f.score(pick + at_step(27), &[(0, R, "seqrecord", T)]);
+    let sing = pick + two_bars;
+    f.log_at("sing", sing);
+    f.score(sing, &hits(&HOOK_PART));
+    assert_eq!(
+        events(&mut f),
+        played + HOOK_PART.len(),
+        "the hook was kept"
+    );
+    let live = sing + two_bars;
+    f.log_at("live", live);
+    f.score(live, &[(10, R, "seqrecord", T)]);
+    let part = |from: usize, to: usize, more: &[(usize, usize)]| {
+        let mut v: Vec<(usize, usize)> = HOOK_PART.into_iter().chain(more.to_vec()).collect();
+        v.retain(|h| (from..to).contains(&h.0));
+        hits(&v)
+    };
+    f.score(live, &part(8, 25, &LIVE_A));
+
+    // the build: kick out, a high-pass rising for two bars, then a clap roll
+    let build = live + two_bars;
+    f.log_at("build", build);
+    f.score(
+        build - 26,
+        &[
+            (0, R, "mute", T),
+            (28, L, "pad1", T),
+            (50, R, "mute", T),
+            (60, L, "padfx", T),
+        ],
+    );
+    f.frames(14);
+    let left = build + two_bars - f.count() - at_step(2);
+    f.squeeze(R, 6, left, |x| 0.15 + 0.60 * x);
+    let roll = build + two_bars;
+    f.log_at("roll", roll);
+    f.score(
+        roll - 6,
+        &[
+            (0, L, "sample", T),
+            (14, L, "noterepeat", T),
+            (22, R, "pad3", at_step(21)),
+            (at_step(24), L, "noterepeat", T),
+            (at_step(26) + 6, R, "mute", T),
+            (at_step(29) + 6, L, "pad1", T),
+            (at_step(31) + 4, R, "mute", T),
+        ],
+    );
+    let drop = roll + two_bars;
+    f.log_at("drop", drop);
+    assert!(!f.m().kit.pads[0].mute, "the kick is back");
+    f.score(
+        drop,
+        &[
+            (at_step(3), L, "sample", at_step(8)),
+            (at_step(8), R, "pad13", T),
+            (at_step(16), R, "chop", T),
+        ],
+    );
+    assert!(chopping(&mut f), "and again after the drop");
+    f.score(drop, &part(22, 32, &[]));
+    f.score(drop + two_bars, &part(0, 32, &LIVE_B));
+    f.score(drop + 2 * two_bars, &part(0, 32, &LIVE_A));
+    f.score(drop + 3 * two_bars, &part(0, 32, &LIVE_B));
+    let stop = drop + 4 * two_bars;
+    f.log_at("stop", stop);
+    f.score(stop, &[(0, R, "stop", T), (2, L, "pad1", 3 * T)]);
+    f.run(2.2);
+    assert!(!f.m().t().playing, "stopped");
+    let all = played + HOOK_PART.len();
+    assert_eq!(events(&mut f), all, "nothing played live was recorded");
+    f.finish();
+}
+
+/// "You can build anything now, can build anything now": the hook's four slices over two bars, then
+/// two ways of doubling it by hand.
+const HOOK_PART: [(usize, usize); 7] =
+    [(0, 1), (8, 2), (10, 3), (16, 4), (22, 2), (24, 3), (30, 4)];
+const LIVE_A: [(usize, usize); 2] = [(18, 2), (20, 2)];
+const LIVE_B: [(usize, usize); 8] = [
+    (4, 2),
+    (5, 2),
+    (6, 2),
+    (7, 2),
+    (12, 3),
+    (14, 3),
+    (18, 2),
+    (20, 2),
+];
+
+/// The music's slices as (sixteenth, pad): F, E minor and A minor, as the song never plays them.
+const FLIP: [(usize, usize); 8] = [
+    (0, 13),
+    (4, 14),
+    (8, 5),
+    (12, 6),
+    (16, 1),
+    (20, 2),
+    (24, 3),
+    (28, 4),
+];
+
 /// [`sampling`] with an input named as a desk's line input would be.
-fn line_in(mut r: Rig) -> (Rig, mpc_audio::fake::FakeControl) {
-    let (host, ctl) = mpc_audio::fake::FakeInputs::new(&["Line In"], None, 48_000, 1);
+fn line_in(r: Rig) -> (Rig, mpc_audio::fake::FakeControl) {
+    line_in_of(r, 1)
+}
+
+fn line_in_of(mut r: Rig, channels: u16) -> (Rig, mpc_audio::fake::FakeControl) {
+    let (host, ctl) = mpc_audio::fake::FakeInputs::new(&["Line In"], None, 48_000, channels);
     let mut s = crate::capture::Sampling::new(Box::new(host), Default::default());
     s.select(&mpc_audio::InputSpec::Index(0)).unwrap();
     r.m = r.m.with_sampling(s);
