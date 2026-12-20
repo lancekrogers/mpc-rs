@@ -1,6 +1,7 @@
 # Installing mpc-rs on a device of your own.
 
 set working-directory := '..'
+set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 
 [private]
 @default:
