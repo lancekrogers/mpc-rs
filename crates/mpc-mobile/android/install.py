@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Builds mpc-rs for Android and installs it on your tablet.
+"""Installs mpc-rs on your Android tablet: the latest release, or one built here.
 
-`just install android` runs this (docs/android.md). It finds the Android tools, the NDK and
-the tablet by itself.
+`just install android` runs this (docs/android.md). It finds the Android tools and the tablet
+by itself.
 """
 
 import argparse
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -18,7 +20,10 @@ PROJECT = ROOT / "crates/mpc-mobile/android"
 OUT = ROOT / "target/android"
 APK = OUT / "gradle/app/outputs/apk/release/app-release.apk"
 TARGET = "aarch64-linux-android"
-APP = "org.example.mpcrs"
+APP = "io.github.lancekrogers.mpcrs"
+ACTIVITY = "org.example.mpcrs.MainActivity"
+DOWNLOADS = "https://github.com/lancekrogers/mpc-rs/releases/latest/download"
+DOWNLOAD = "mpc-rs-android.apk"
 MIN_API = 29
 PLATFORM = "platforms;android-36"
 PARTS = f'"platform-tools" "{PLATFORM}" "build-tools;36.0.0" "ndk;29.0.14206865"'
@@ -56,6 +61,41 @@ def find_sdk(places):
         "tools (on a Mac: brew install --cask android-commandlinetools), then run this again.\n"
         "If they are somewhere unusual, set ANDROID_HOME to that folder."
     )
+
+
+def find_adb(env, places):
+    """adb alone is enough to install the release."""
+    name = "adb.exe" if WINDOWS else "adb"
+    for p in places:
+        if (p / "platform-tools" / name).is_file():
+            return p / "platform-tools" / name
+    found = shutil.which("adb", path=env.get("PATH"))
+    if found:
+        return Path(found)
+    raise Stop(
+        "adb, the tool that puts apps on a tablet, is missing. Get it with:\n"
+        "  Mac      brew install --cask android-platform-tools\n"
+        "  Windows  winget install Google.PlatformTools\n"
+        "  Linux    your package manager: android-tools or adb\n"
+        "or open the release page on the tablet and tap the APK (docs/android.md)."
+    )
+
+
+def check_sum(data, sums, name):
+    listed = [line.split()[0] for line in sums.splitlines() if line.split()[1:] == [name]]
+    if listed != [hashlib.sha256(data).hexdigest()]:
+        raise Stop(f"{name} is not the file that was released; nothing was installed.")
+
+
+def download(env, folder):
+    base = env.get("MPC_RS_DOWNLOADS") or DOWNLOADS
+    print(f"Downloading {DOWNLOAD}", flush=True)
+    for name in (DOWNLOAD, "SHA256SUMS"):
+        if run("curl", "-fsSL", "-o", folder / name, f"{base}/{name}").returncode:
+            raise Stop("The download failed. To build it here instead: just install android --build")
+    apk = folder / DOWNLOAD
+    check_sum(apk.read_bytes(), (folder / "SHA256SUMS").read_text(), DOWNLOAD)
+    return apk
 
 
 def version(name):
@@ -125,9 +165,10 @@ def after_install(code, said):
         return
     if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in said:
         raise Stop(
-            "The mpc-rs on the tablet was installed from another computer, and Android only\n"
-            "updates an app from the one it came from. Copy your projects out with the Files\n"
-            "app, delete mpc-rs on the tablet (that deletes its projects), then run this again."
+            "The mpc-rs on the tablet came from somewhere else (the release, or a build on one\n"
+            "computer), and Android only updates an app from where it came from. Copy your\n"
+            "projects out with the Files app, delete mpc-rs on the tablet (that deletes its\n"
+            "projects), then run this again."
         )
     if "INSTALL_FAILED_USER_RESTRICTED" in said:
         raise Stop(
@@ -194,39 +235,48 @@ def main():
     ask = argparse.ArgumentParser(prog="just install android", description=__doc__)
     ask.add_argument("tablet", nargs="?", default="", help="its serial or model, if there are several")
     ask.add_argument("--dry-run", action="store_true", help="only say what would be done")
-    ask.add_argument("--build", action="store_true", help="make the APK and install nothing")
+    ask.add_argument("--build", action="store_true", help="build it here instead of downloading the release")
+    ask.add_argument("--apk", action="store_true", help="build the APK and install nothing")
     ask.add_argument("--lint", action="store_true", help=argparse.SUPPRESS)
     args = ask.parse_args()
 
-    sdk = find_sdk(sdk_places(os.environ, Path.home()))
-    ndk = find_ndk(sdk)
+    places = sdk_places(os.environ, Path.home())
+    building = args.build or args.apk or args.lint
+    if building:
+        sdk = find_sdk(places)
+        ndk = find_ndk(sdk)
     if args.lint:
         add_target()
         lint(ndk)
         return
-    java = run("java", "-version", capture_output=True) if shutil.which("java") else None
-    check_java(java.stderr if java else "")
-    adb = sdk / "platform-tools" / ("adb.exe" if WINDOWS else "adb")
-    if not args.build:
+    if building:
+        java = run("java", "-version", capture_output=True) if shutil.which("java") else None
+        check_java(java.stderr if java else "")
+    if not args.apk:
+        adb = find_adb(os.environ, places)
         listing = run(adb, "devices", "-l", capture_output=True).stdout
         serial, _, model = pick_tablet(parse_devices(listing), args.tablet)
         on = (adb, "-s", serial)
         prop = lambda k: run(*on, "shell", "getprop", k, capture_output=True).stdout.strip()
         check_tablet(int(prop("ro.build.version.sdk") or 0), prop("ro.product.cpu.abilist"))
-        print(f"Tablet   {model or serial}, Android {prop('ro.build.version.release')}")
-    print(f"Android  {sdk}\nNDK      {ndk.name}", flush=True)
+        print(f"Tablet   {model or serial}, Android {prop('ro.build.version.release')}", flush=True)
+    if building:
+        print(f"Android  {sdk}\nNDK      {ndk.name}", flush=True)
     if args.dry_run:
         return
-    add_target()
-    print("\nBuilding (the first time takes a few minutes)", flush=True)
-    build(sdk, ndk)
-    if args.build:
+    if building:
+        add_target()
+        print("\nBuilding (the first time takes a few minutes)", flush=True)
+        build(sdk, ndk)
+    if args.apk:
         print(f"\n{APK.relative_to(ROOT)}")
         return
-    print("Installing", flush=True)
-    put = run(*on, "install", "-r", APK, capture_output=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        apk = APK if building else download(os.environ, Path(tmp))
+        print("Installing", flush=True)
+        put = run(*on, "install", "-r", apk, capture_output=True)
     after_install(put.returncode, put.stdout + put.stderr)
-    run(*on, "shell", "am", "start", "-n", f"{APP}/.MainActivity", capture_output=True)
+    run(*on, "shell", "am", "start", "-n", f"{APP}/{ACTIVITY}", capture_output=True)
     print("\nmpc-rs is installed and open on the tablet.")
 
 

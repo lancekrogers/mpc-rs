@@ -12,21 +12,41 @@ set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 ipad *args:
     @python3 crates/mpc-mobile/ios/install.py "$@"
 
-# Build mpc-rs and put it on your Android tablet (docs/android.md); name the tablet if you have several
+# Put the latest release on your Android tablet (docs/android.md); name the tablet if you have several; --build builds it here
 [positional-arguments]
 [unix]
 android *args:
     @python3 -B crates/mpc-mobile/android/install.py "$@"
 
-# Build mpc-rs and put it on your Android tablet (docs/android.md); name the tablet if you have several
+# Put the latest release on your Android tablet (docs/android.md); name the tablet if you have several; --build builds it here
 [windows]
 android *args:
     @python -B crates/mpc-mobile/android/install.py {{args}}
 
-# Build mpc-rs and add it to the Start menu; run it again to update
+# Put the latest release in Applications; again to update; --build builds it here
+[macos]
+mac how="":
+    @scripts/install.sh mac {{how}}
+
+# Take mpc-rs off this Mac; projects and settings stay
+[macos]
+remove-mac:
+    @scripts/install.sh mac --remove
+
+# Put the latest release in the application menu; again to update; --build builds it here
+[linux]
+linux how="":
+    @scripts/install.sh linux {{how}}
+
+# Take mpc-rs off this computer; projects and settings stay
+[linux]
+remove-linux:
+    @scripts/install.sh linux --remove
+
+# Put the latest release in the Start menu; again to update; --build builds it here
 [windows]
-windows:
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1
+windows how="":
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1 {{ if how == "--build" { "-Build" } else { how } }}
 
 # Take mpc-rs off this PC; projects and settings stay
 [windows]

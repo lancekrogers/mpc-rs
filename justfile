@@ -4,7 +4,7 @@
 set dotenv-load := false
 set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 
-[doc('Install on your tablet or PC: just install ipad, android or windows')]
+[doc('Install on your device: just install mac, windows, linux, android or ipad')]
 mod install '.justfiles/install.just'
 
 [doc('Checks: fmt, clippy, core without devices')]
@@ -21,6 +21,9 @@ mod ios '.justfiles/ios.just'
 
 [doc('The Android app: checks, APK and log (docs/android.md)')]
 mod android '.justfiles/android.just'
+
+[doc('Releases: this computer’s download, the Android key (docs/releasing.md)')]
+mod release '.justfiles/release.just'
 
 import '.justfiles/dev.just'
 import '.justfiles/chop.just'

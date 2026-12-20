@@ -13,7 +13,7 @@ check:
 
 # Make the APK, installing nothing
 build:
-    {{python}} -B {{app}}/install.py --build
+    {{python}} -B {{app}}/install.py --apk
 
 # What the app says, as it happens
 log:

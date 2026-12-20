@@ -19,7 +19,7 @@ install-desktop *args:
         fi
     }
     if [ "${MPC_RS_DESKTOP_SKIP_BUILD:-}" != 1 ]; then cargo build --release -p mpc-app; fi
-    bin="$(pwd)/target/release/mpc-rs"
+    bin="${MPC_RS_DESKTOP_BIN:-$(pwd)/target/release/mpc-rs}"
     for s in 16 32 48 64 128 256 512; do
         d="$data/icons/hicolor/${s}x${s}/apps"
         mkdir -p "$d"

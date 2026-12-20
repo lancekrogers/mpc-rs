@@ -245,7 +245,26 @@ Same layout as term-mpc. Keys play at a fixed velocity of 100. With
 
 ## Install and build
 
-You need Rust 1.95 or newer (`rustup update stable` if yours is older) and [just](https://github.com/casey/just).
+**Download it** from the [latest release](https://github.com/lancekrogers/mpc-rs/releases/latest):
+macOS, Windows, Linux and Android. The table there says what to do with each file.
+
+**Or with one command**, from a clone of this repository with [just](https://github.com/casey/just).
+Run it again to update; your projects stay.
+
+| Device | Command | Needs |
+| --- | --- | --- |
+| Mac | `just install mac` | nothing else |
+| Windows 10 or 11 | `just install windows` | nothing else |
+| Linux (x86_64, aarch64) | `just install linux` | the run-time libraries below |
+| Android tablet | `just install android` | Python 3, `adb`, and a cable: [docs/android.md](docs/android.md) |
+| iPad | `just install ipad` | a Mac with Xcode, as it is built and signed for your iPad: [docs/ipad.md](docs/ipad.md) |
+
+`--build` after the first four builds this checkout instead of downloading the release.
+`just install remove-mac`, `remove-windows` and `remove-linux` take it off again.
+
+### Build it yourself
+
+You need Rust 1.95 or newer (`rustup update stable` if yours is older) and just.
 
 **macOS:** the Xcode command line tools and Rust. Nothing else.
 
@@ -261,17 +280,11 @@ rustup default stable && rustup update stable
 `wayland`, `libxkbcommon` and `mesa` for a Wayland window, the X11 libraries
 for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
 
-**iPad:** from a Mac with Xcode and `brew install xcodegen`, connect the iPad and run
-`just install ipad`. The steps before the first time: [docs/ipad.md](docs/ipad.md).
-
-**Android tablet:** with the Android command line tools, turn on USB debugging, connect the
-tablet and run `just install android`. The steps before the first time:
-[docs/android.md](docs/android.md).
-
 **Windows 10 or 11:** Rust with the C++ build tools its installer offers, and
-`winget install Casey.Just`. Then `just run`, or `just install windows` to put mpc-rs in the
-Start menu (`just install remove-windows` takes it off; your projects stay). The other
-recipes here are for macOS and Linux.
+`winget install Casey.Just`. The recipes other than `run`, `test` and `install` are for macOS
+and Linux.
+
+**Tablets:** [docs/ipad.md](docs/ipad.md) and [docs/android.md](docs/android.md).
 
 Then, from a clone of this repository:
 
@@ -306,7 +319,7 @@ cache otherwise leaves the icon blank on KDE. Restart the app after
 installing to see the icon on its window.
 
 On macOS the window and Dock show the icon while the app runs. To have it in
-Finder too, `just icns` writes `target/mpc-rs.icns` with the system's
+Finder too, use `just install mac`; or `just icns` writes `target/mpc-rs.icns` with the system's
 `iconutil`; use it in an app bundle or paste it onto the binary in Finder's
 Get Info window.
 
