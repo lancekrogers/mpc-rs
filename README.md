@@ -261,7 +261,8 @@ rustup default stable && rustup update stable
 `wayland`, `libxkbcommon` and `mesa` for a Wayland window, the X11 libraries
 for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
 
-**iPad:** built with Xcode and installed from your own Mac: [docs/ipad.md](docs/ipad.md).
+**iPad:** from a Mac with Xcode and `brew install xcodegen`, connect the iPad and run
+`just install ipad`. The steps before the first time: [docs/ipad.md](docs/ipad.md).
 
 **Windows:** not built yet.
 

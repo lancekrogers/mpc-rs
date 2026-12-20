@@ -3,6 +3,9 @@
 
 set dotenv-load := false
 
+[doc('Install on your iPad: just install ipad')]
+mod install '.justfiles/install.just'
+
 [doc('Checks: fmt, clippy, core without devices')]
 mod check '.justfiles/check.just'
 
