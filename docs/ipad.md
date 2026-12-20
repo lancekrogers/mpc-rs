@@ -8,25 +8,35 @@ and install it on your own iPad.
 
 ## Build and install
 
-You need Xcode, [xcodegen](https://github.com/yonaskolb/XcodeGen), Rust's iOS targets and an
-Apple account signed in to Xcode (Settings > Accounts):
+On a Mac with Xcode, [Rust](https://rustup.rs), [just](https://github.com/casey/just) and
+[xcodegen](https://github.com/yonaskolb/XcodeGen) (`brew install just xcodegen`):
+
+1. Add your Apple account in Xcode > Settings > Accounts. A free one will do.
+2. Connect the iPad with a cable, unlock it and tap Trust.
+3. Turn on Developer Mode on the iPad: Settings > Privacy & Security > Developer Mode. It
+   shows once the iPad has been connected to a Mac with Xcode.
+4. From a clone of this repository:
 
 ```sh
-brew install xcodegen
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+just install ipad
 ```
 
-Connect the iPad, trust the Mac, turn on Developer Mode (Settings > Privacy & Security) and:
+The first time, the iPad does not open the app until you trust yourself as its developer:
+Settings > General > VPN & Device Management, your account, Trust.
 
-```sh
-xcrun devicectl list devices          # the iPad's name or identifier
-MPC_IOS_TEAM=ABCDE12345 MPC_IOS_BUNDLE=com.yourname.mpc-rs just ios device-run "My iPad"
-```
+The same command updates the app and keeps your projects. With a free Apple account the app
+opens for seven days; run it again then. Deleting the app deletes its projects, so copy them
+out in the Files app first.
 
-The team id is the ten characters under Membership on developer.apple.com. The bundle id is
-any name of your own; keep the same one, since a different one is a different app with its
-own projects. Neither is written into the repository. With a free Apple account the app
-stops opening after seven days; run the command again, and your projects stay.
+| If | Then |
+| --- | --- |
+| you have several iPads | `just install ipad "Studio iPad"` |
+| Xcode has several teams | `MPC_IOS_TEAM=ABCDE12345 just install ipad`; the command lists them |
+| you want an app id of your own | `MPC_IOS_BUNDLE=com.yourname.mpc-rs just install ipad`. Without it, the copy on the iPad keeps its id and a new one gets an id made from your team's. Another id is another app, with its own projects |
+| the installed copy was signed by another account | set `MPC_IOS_BUNDLE` to a new id, or delete that copy after copying its projects out |
+| you only want to see what it found | `just install ipad --dry-run` |
+
+Neither the team nor the app id is written into the repository.
 
 In a simulator, with no account:
 

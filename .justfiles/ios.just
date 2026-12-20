@@ -6,8 +6,9 @@ app := 'crates/mpc-mobile/ios'
 products := 'target/xcode/Build/Products'
 bundle := 'org.example.mpc-rs'
 
-# Lint the iPad app for the device and the simulator
+# Lint the iPad app for the device and the simulator, and test what `just install ipad` chooses
 check:
+    python3 -B crates/mpc-mobile/ios/test_install.py
     cargo clippy -p mpc-mobile --target aarch64-apple-ios -- -D warnings
     cargo clippy -p mpc-mobile --target aarch64-apple-ios-sim -- -D warnings
 
@@ -44,18 +45,6 @@ sim-run device="": sim-build
 # Screenshot of a simulator (default: the booted one)
 sim-shot file device="booted":
     xcrun simctl io {{quote(device)}} screenshot {{quote(file)}}
-
-# Build signed and run on an iPad: MPC_IOS_TEAM=<team id> MPC_IOS_BUNDLE=<your bundle id>, device from `xcrun devicectl list devices`
-device-run device: project
-    #!/usr/bin/env bash
-    set -euo pipefail
-    : "${MPC_IOS_TEAM:?set MPC_IOS_TEAM to your Apple team id (docs/ipad.md)}"
-    : "${MPC_IOS_BUNDLE:?set MPC_IOS_BUNDLE to a bundle id of your own (docs/ipad.md)}"
-    xcodebuild -project {{app}}/mpc-rs.xcodeproj -scheme mpc-rs -destination 'generic/platform=iOS' \
-        -configuration Release -derivedDataPath target/xcode -quiet -allowProvisioningUpdates \
-        DEVELOPMENT_TEAM="$MPC_IOS_TEAM" PRODUCT_BUNDLE_IDENTIFIER="$MPC_IOS_BUNDLE" build
-    xcrun devicectl device install app --device {{quote(device)}} {{products}}/Release-iphoneos/mpc-rs.app
-    xcrun devicectl device process launch --device {{quote(device)}} --terminate-existing "$MPC_IOS_BUNDLE"
 
 # Build for a device without signing, to check that it links
 device-build: project
