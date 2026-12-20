@@ -56,6 +56,9 @@ saved touch calibration on Linux; MIDI with a controller (and, on Linux, ALSA
 MIDI and the app's own MIDI port); sampling from a real microphone; touch on
 macOS or Windows. Latency has not been measured on real hardware yet;
 [docs/pi-bench.md](pi-bench.md) has the benches for it (`just bench`). On Windows 11 the tests pass.
+The Android app has run in tablet emulators only (Android 10 and 16): touch, four fingers at once,
+recording, files, rotation and playing in the background work there; its sound delay and MIDI
+on a real tablet are unknown.
 The current code was built and tested on macOS only. Code that only builds on
 Linux (the touchscreen reader's contact-size reads, ALSA MIDI, the app's own
 MIDI port) has never been compiled.

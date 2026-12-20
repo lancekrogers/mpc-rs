@@ -21,3 +21,12 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-uniform-type-identifiers = { version = "0.3.2", default-features = false, features = ["std", "UTType"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIActivity", "UIActivityViewController", "UIApplication", "UIDocumentPickerViewController", "UIPopoverPresentationController", "UIPresentationController", "UIResponder", "UIScene", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+mpc-app.workspace = true
+mpc-audio.workspace = true
+eframe.workspace = true
+egui.workspace = true
+log.workspace = true
+jni = "0.22"
+winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }

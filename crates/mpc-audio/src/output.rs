@@ -1,8 +1,11 @@
 use std::fmt;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
+use cpal::{
+    BufferSize, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize,
+};
 use mpc_core::project::Project;
 use mpc_core::{Kit, Player};
 
@@ -55,18 +58,112 @@ impl std::error::Error for AudioError {}
 
 /// A running output stream; audio stops when it is dropped.
 pub struct Output {
-    stream: cpal::Stream,
+    stream: Option<cpal::Stream>,
     pub info: OutputInfo,
+    config: StreamConfig,
+    format: SampleFormat,
+    status: Arc<Status>,
+    home: Home,
+    lost: Arc<AtomicBool>,
+    paused: AtomicBool,
+}
+
+/// Where the engine waits while no stream plays it.
+type Home = Arc<Mutex<Option<Engine>>>;
+
+/// The engine while a stream has it: closing the stream sends it home.
+struct Loan {
+    engine: Option<Engine>,
+    home: Home,
+}
+
+impl Drop for Loan {
+    fn drop(&mut self) {
+        let mut home = self.home.lock().unwrap_or_else(PoisonError::into_inner);
+        *home = self.engine.take();
+    }
+}
+
+fn gone(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated
+    )
 }
 
 impl Output {
     /// Stops pulling sound from the engine, which stands still meanwhile.
     pub fn pause(&self) -> Result<(), String> {
-        self.stream.pause().map_err(|e| e.to_string())
+        let Some(stream) = &self.stream else {
+            return Ok(());
+        };
+        stream.pause().map_err(|e| e.to_string())?;
+        self.paused.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
+    /// Goes on after `pause`. A stream that runs is left alone: Android refuses to start it.
     pub fn resume(&self) -> Result<(), String> {
-        self.stream.play().map_err(|e| e.to_string())
+        if !self.paused.swap(false, Ordering::Relaxed) {
+            return Ok(());
+        }
+        let Some(stream) = &self.stream else {
+            return Ok(());
+        };
+        stream.play().map_err(|e| e.to_string())
+    }
+
+    /// The system closed the stream, as Android does when headphones come or go.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    /// Plays the same engine, from where it stopped, through the output that is the default
+    /// now. After an error `lost` still holds, and this can be tried again.
+    pub fn reopen(&mut self) -> Result<(), AudioError> {
+        self.lost.store(true, Ordering::Relaxed);
+        self.stream = None;
+        let device = cpal::default_host()
+            .default_output_device()
+            .ok_or(AudioError::NoDevice)?;
+        let engine = self
+            .home
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .ok_or_else(|| AudioError::Build("the last stream is still closing".into()))?;
+        let loan = Loan {
+            engine: Some(engine),
+            home: self.home.clone(),
+        };
+        self.lost.store(false, Ordering::Relaxed);
+        let opened = build(
+            &device,
+            &self.config,
+            self.format,
+            loan,
+            self.status.clone(),
+            self.lost.clone(),
+        )
+        .and_then(|s| match s.play() {
+            Ok(()) => Ok(s),
+            Err(e) => Err(AudioError::Play(e.to_string())),
+        });
+        match opened {
+            Ok(stream) => {
+                self.info.buffer_frames = stream.buffer_size().ok();
+                if let Ok(d) = device.description() {
+                    self.info.device = d.name().to_string();
+                }
+                self.stream = Some(stream);
+                self.paused.store(false, Ordering::Relaxed);
+                Ok(())
+            }
+            Err(e) => {
+                self.lost.store(true, Ordering::Relaxed);
+                Err(e)
+            }
+        }
     }
 }
 
@@ -148,11 +245,26 @@ pub fn start_output_prepared(
         let (controller, mut engine) = engine_pair(player);
         prepare(config.sample_rate, &mut engine);
         let status = controller.status().clone();
-        match build(&device, &config, format, engine, status) {
+        let (home, lost) = (Home::default(), Arc::new(AtomicBool::new(false)));
+        let loan = Loan {
+            engine: Some(engine),
+            home: home.clone(),
+        };
+        match build(&device, &config, format, loan, status.clone(), lost.clone()) {
             Ok(stream) => {
                 stream.play().map_err(|e| AudioError::Play(e.to_string()))?;
                 info.buffer_frames = stream.buffer_size().ok();
-                return Ok((controller, Output { stream, info }));
+                let output = Output {
+                    stream: Some(stream),
+                    info,
+                    config,
+                    format,
+                    status,
+                    home,
+                    lost,
+                    paused: AtomicBool::new(false),
+                };
+                return Ok((controller, output));
             }
             Err(e) => {
                 if matches!(buffer_size, BufferSize::Fixed(_)) {
@@ -169,15 +281,16 @@ fn build(
     device: &cpal::Device,
     config: &StreamConfig,
     format: SampleFormat,
-    engine: Engine,
+    loan: Loan,
     status: Arc<Status>,
+    lost: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, AudioError> {
     match format {
-        SampleFormat::F32 => build_typed::<f32>(device, config, engine, status),
-        SampleFormat::I16 => build_typed::<i16>(device, config, engine, status),
-        SampleFormat::I32 => build_typed::<i32>(device, config, engine, status),
-        SampleFormat::U16 => build_typed::<u16>(device, config, engine, status),
-        SampleFormat::F64 => build_typed::<f64>(device, config, engine, status),
+        SampleFormat::F32 => build_typed::<f32>(device, config, loan, status, lost),
+        SampleFormat::I16 => build_typed::<i16>(device, config, loan, status, lost),
+        SampleFormat::I32 => build_typed::<i32>(device, config, loan, status, lost),
+        SampleFormat::U16 => build_typed::<u16>(device, config, loan, status, lost),
+        SampleFormat::F64 => build_typed::<f64>(device, config, loan, status, lost),
         other => Err(AudioError::UnsupportedFormat(format!("{other}"))),
     }
 }
@@ -185,8 +298,9 @@ fn build(
 fn build_typed<T>(
     device: &cpal::Device,
     config: &StreamConfig,
-    mut engine: Engine,
+    mut loan: Loan,
     status: Arc<Status>,
+    lost: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, AudioError>
 where
     T: SizedSample + FromSample<f32> + 'static,
@@ -194,11 +308,19 @@ where
     let channels = config.channels as usize;
     let rate = config.sample_rate as f64;
     let mut scratch = vec![0.0f32; MAX_BLOCK * channels.max(1)];
-    let on_error = move |_err: cpal::Error| status.note_stream_error();
+    let on_error = move |err: cpal::Error| {
+        status.note_stream_error();
+        if gone(err.kind()) {
+            lost.store(true, Ordering::Relaxed);
+        }
+    };
     device
         .build_output_stream(
             *config,
             move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+                let Some(engine) = loan.engine.as_mut() else {
+                    return;
+                };
                 let ts = info.timestamp();
                 let ahead = ts.playback.duration_since(ts.callback).as_secs_f64();
                 let frames = if ahead > 0.0 {
@@ -207,7 +329,7 @@ where
                     (data.len() / channels.max(1)) as u32
                 };
                 engine.set_latency(frames);
-                write_converted(&mut engine, &mut scratch, data, channels)
+                write_converted(engine, &mut scratch, data, channels)
             },
             on_error,
             None,
@@ -235,4 +357,66 @@ pub fn write_converted<T: FromSample<f32>>(
         }
     }
     engine.end_callback(data.len() / channels);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_stream_sends_the_engine_home_with_its_project() {
+        let project = Project::default();
+        let (mut controller, engine) = engine_pair(Player::new(Kit::default(), &project, 48_000));
+        let home = Home::default();
+        let mut loan = Loan {
+            engine: Some(engine),
+            home: home.clone(),
+        };
+        let mut scratch = vec![0.0; MAX_BLOCK * 2];
+        let mut out = vec![0.0f32; 512];
+        write_converted(loan.engine.as_mut().unwrap(), &mut scratch, &mut out, 2);
+        assert!(home.lock().unwrap().is_none(), "the stream has it");
+        drop(loan);
+        let mut back = home.lock().unwrap().take().expect("the engine is home");
+        write_converted(&mut back, &mut scratch, &mut out, 2);
+        assert_eq!(controller.status().frames(), 512, "it went on counting");
+        assert!(controller.hit(0, 100));
+        write_converted(&mut back, &mut scratch, &mut out, 2);
+        assert_eq!(
+            controller.status().frames(),
+            768,
+            "and still hears the panel"
+        );
+    }
+
+    #[test]
+    fn only_a_device_that_went_away_asks_for_a_new_stream() {
+        assert!(gone(ErrorKind::DeviceNotAvailable) && gone(ErrorKind::StreamInvalidated));
+        assert!(!gone(ErrorKind::Xrun) && !gone(ErrorKind::RealtimeDenied));
+    }
+
+    /// Silent: no pad is hit. `cargo test -p mpc-audio -- --ignored reopened`
+    #[test]
+    #[ignore = "opens the default output"]
+    fn a_reopened_output_plays_the_same_engine_on() {
+        let options = OutputOptions {
+            buffer_frames: Some(256),
+        };
+        let (controller, mut out) =
+            start_output(Kit::default(), &Project::default(), &options).unwrap();
+        let plays_past = |frames: u64| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while controller.status().frames() <= frames {
+                assert!(std::time::Instant::now() < until, "stuck at {frames}");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        plays_past(0);
+        out.reopen().unwrap();
+        assert!(!out.lost());
+        plays_past(controller.status().frames());
+        out.pause().unwrap();
+        out.resume().unwrap();
+        plays_past(controller.status().frames());
+    }
 }

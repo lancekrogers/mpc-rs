@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace = 'org.example.mpcrs'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'org.example.mpcrs'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = (file("$rootDir/../../../Cargo.toml").text =~ /(?m)^version = "(.+)"/)[0][1]
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    buildTypes {
+        // Signed with this computer's own debug key: enough to install it on your tablet.
+        release { signingConfig = signingConfigs.debug }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Put there by install.py before Gradle runs.
+    sourceSets.main.jniLibs.srcDirs = ["$rootDir/../../../target/android/jniLibs"]
+
+    lint { abortOnError = true }
+}
+
+dependencies {
+    // FileProvider, for the share sheet.
+    implementation 'androidx.core:core:1.17.0'
+}

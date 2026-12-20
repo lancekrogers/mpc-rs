@@ -222,3 +222,24 @@ fn a_take_cut_short_by_a_crash_is_recovered_when_the_project_opens() {
     assert!(r.status().contains("recovered"), "{}", r.status());
     assert!(!part.exists());
 }
+
+#[test]
+fn sample_record_pressed_again_listens_once_the_input_can_be_opened() {
+    let (host, ctl) = FakeInputs::new(&["Mic"], None, 48_000, 1);
+    let mut sampling = Sampling::new(Box::new(host), RecConfig::default());
+    sampling.select(&InputSpec::Index(0)).unwrap();
+    let mut r = Rig::bundled();
+    r.m.sampling = Some(sampling);
+    let listening = |r: &Rig| r.m.sampling.as_ref().unwrap().listening();
+    ctl.set_devices(&[]);
+    r.tap("samplerecord");
+    r.run(0.02);
+    assert!(r.status().contains("not listening"), "{}", r.status());
+    ctl.set_devices(&["Mic"]);
+    r.run(0.02);
+    assert!(!listening(&r), "not by itself");
+    r.tap("samplerecord");
+    r.run(0.02);
+    assert!(listening(&r) && r.m.screen == ScreenId::Record);
+    assert!(!r.status().contains("not listening"), "{}", r.status());
+}

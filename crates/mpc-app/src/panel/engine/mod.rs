@@ -573,6 +573,16 @@ impl EngineModel {
         }
     }
 
+    /// Opens the sound output again when the system took it away; None when it plays.
+    pub(crate) fn recover_sound(&mut self) -> Option<Result<(), String>> {
+        match &mut self.audio {
+            Audio::Running { output, .. } if output.lost() => {
+                Some(output.reopen().map_err(|e| e.to_string()))
+            }
+            _ => None,
+        }
+    }
+
     /// Stops or restarts the sound output, for an app nobody sees or hears.
     pub(crate) fn rest(&mut self, resting: bool) -> Result<(), String> {
         match &self.audio {

@@ -4,7 +4,7 @@
 set dotenv-load := false
 set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 
-[doc('Install on your iPad: just install ipad')]
+[doc('Install on your tablet or PC: just install ipad, android or windows')]
 mod install '.justfiles/install.just'
 
 [doc('Checks: fmt, clippy, core without devices')]
@@ -18,6 +18,9 @@ mod bench '.justfiles/bench.just'
 
 [doc('The iPad app: simulator and device (docs/ipad.md)')]
 mod ios '.justfiles/ios.just'
+
+[doc('The Android app: checks, APK and log (docs/android.md)')]
+mod android '.justfiles/android.just'
 
 import '.justfiles/dev.just'
 import '.justfiles/chop.just'

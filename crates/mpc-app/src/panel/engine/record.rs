@@ -439,6 +439,11 @@ pub fn sample_record_button(m: &mut EngineModel) {
         m.set_screen(ScreenId::Sample);
         return;
     }
+    if m.screen == ScreenId::Record && m.sampling.as_ref().is_some_and(|s| !s.listening()) {
+        // Pressed again after the input failed, as when the microphone was just allowed.
+        m.ui.record.listening = false;
+        m.say("");
+    }
     m.set_screen(ScreenId::Record);
     if m.sampling.is_none() {
         m.say("SAMPLE RECORD: no input device was opened, nothing can record");

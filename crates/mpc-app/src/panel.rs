@@ -181,6 +181,10 @@ impl<M: PanelModel> PanelApp<M> {
         &self.panel.model
     }
 
+    pub(crate) fn model_mut(&mut self) -> &mut M {
+        &mut self.panel.model
+    }
+
     /// Lets go of everything held, as when the window loses the focus, without waiting for
     /// another frame.
     pub(crate) fn let_go(&mut self) -> &mut M {

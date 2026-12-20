@@ -26,9 +26,14 @@ pub enum FromMidi {
 /// The name of the app's own ports.
 pub const VIRTUAL_PORT: &str = "mpc-rs";
 
-/// Why MIDI Port USB does nothing on Windows.
-#[cfg(not(unix))]
+/// The systems where the app can make MIDI ports of its own.
+pub const OWN_PORT: bool = cfg!(all(unix, not(target_os = "android")));
+
+/// Why MIDI Port USB does nothing on the others.
+#[cfg(windows)]
 pub const NO_OWN_PORT: &str = "Windows lets no app make a port; use --midi and --midi-out";
+#[cfg(target_os = "android")]
+pub const NO_OWN_PORT: &str = "not on Android yet; set MIDI Port to 5-Pin";
 
 /// Key of the rows in the project's app settings.
 pub const SETTINGS_KEY: &str = "midi";
@@ -142,9 +147,9 @@ impl MidiLink {
         let usb = settings.port == MidiPort::Usb;
         link.clock = clock.as_ref().map(|f| f.shared.clone());
         let sink: Option<Result<MidirSink, String>> = match (usb, out_spec) {
-            #[cfg(unix)]
+            #[cfg(all(unix, not(target_os = "android")))]
             (true, _) => Some(MidirSink::virtual_port(VIRTUAL_PORT)),
-            #[cfg(not(unix))]
+            #[cfg(not(all(unix, not(target_os = "android"))))]
             (true, None) => Some(Err(NO_OWN_PORT.into())),
             (_, Some(spec)) => Some(MidirSink::connect(spec)),
             _ => None,
@@ -290,7 +295,7 @@ impl MidiLink {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 fn open_virtual(
     spec: &str,
     tee: Arc<Mutex<MidiIn<UiTransport>>>,
@@ -312,7 +317,7 @@ fn open_virtual(
     ))
 }
 
-#[cfg(not(unix))]
+#[cfg(not(all(unix, not(target_os = "android"))))]
 fn open_virtual(
     _spec: &str,
     _tee: Arc<Mutex<MidiIn<UiTransport>>>,
