@@ -1,8 +1,9 @@
 # mpc-rs on an iPad
 
 The `crates/mpc-mobile` crate is the same panel and engine as the desktop app, built as an
-iPad app. It needs iPadOS 17 or newer and is not in the App Store: you build it on a Mac
-and install it on your own iPad.
+iPad app. It needs iPadOS 17 or newer and is not in the App Store. Apple lets an iPad install
+only apps signed for it, so there is no download: you build it on a Mac and install it on your
+own iPad.
 
 <img src="media/ipad.png" alt="The panel upright on a 13-inch iPad, and the Files picker open over it to import audio" width="720">
 

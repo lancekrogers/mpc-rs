@@ -1,5 +1,6 @@
 """What `just install android` chooses and says, without a tablet. Run by `just android check`."""
 
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,9 @@ from install import (
     Stop,
     after_install,
     check_java,
+    check_sum,
     check_tablet,
+    find_adb,
     find_ndk,
     find_sdk,
     parse_devices,
@@ -62,6 +65,21 @@ class Install(unittest.TestCase):
             self.assertEqual(find_ndk(sdk).name, "29.0.1")
         self.assertEqual(sdk_places({"ANDROID_HOME": "/x"}, Path("/h")), [Path("/x")])
 
+    def test_adb_is_enough_for_the_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sdk = Path(tmp)
+            self.stops("android-platform-tools", find_adb, {"PATH": ""}, [sdk])
+            (sdk / "platform-tools").mkdir()
+            for name in ("adb", "adb.exe"):
+                (sdk / "platform-tools" / name).touch()
+            self.assertEqual(find_adb({"PATH": ""}, [sdk / "none", sdk]).stem, "adb")
+
+    def test_only_the_released_file_is_installed(self):
+        good = hashlib.sha256(b"app").hexdigest()
+        check_sum(b"app", f"{good}  mpc.apk\n", "mpc.apk")
+        self.stops("not the file", check_sum, b"changed", f"{good}  mpc.apk\n", "mpc.apk")
+        self.stops("not the file", check_sum, b"app", f"{good}  other.apk\n", "mpc.apk")
+
     def test_java(self):
         check_java('openjdk version "21.0.1" 2023-10-17')
         self.stops("Java 17", check_java, 'java version "1.8.0_392"')
@@ -69,7 +87,7 @@ class Install(unittest.TestCase):
 
     def test_a_refused_install_says_why(self):
         after_install(0, "Performing Streamed Install\nSuccess")
-        self.stops("another computer", after_install, 1, "[INSTALL_FAILED_UPDATE_INCOMPATIBLE: x]")
+        self.stops("came from somewhere else", after_install, 1, "[INSTALL_FAILED_UPDATE_INCOMPATIBLE: x]")
         self.stops("Install via USB", after_install, 1, "INSTALL_FAILED_USER_RESTRICTED")
         self.stops("boom", after_install, 1, "boom")
 

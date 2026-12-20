@@ -1,0 +1,162 @@
+# Builds the downloads. A version tag also makes a draft release with them (docs/releasing.md).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/package.sh
+      - scripts/install*
+      - scripts/licences.py
+      - crates/mpc-mobile/android/**
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, system: mac }
+          - { runner: ubuntu-22.04, system: linux }
+          - { runner: ubuntu-22.04-arm, system: linux }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.system == 'mac'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - if: matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: scripts/package.sh ${{ matrix.system }}
+      - name: Install it from the download, start it, take it off
+        run: |
+          curl -fsSL https://just.systems/install.sh | bash -s -- --tag 1.60.0 --to "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          (cd target/dist && openssl dgst -sha256 -r mpc-rs-* | sed 's/ \*/  /' > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
+          export MPC_RS_DOWNLOADS="file://$PWD/target/dist"
+          just install ${{ matrix.system }}
+          case ${{ matrix.system }} in
+            mac) exe=/Applications/mpc-rs.app/Contents/MacOS/mpc-rs ;;
+            linux) exe="$HOME/.local/bin/mpc-rs" ;;
+          esac
+          "$exe" --help
+          just install remove-${{ matrix.system }}
+          test ! -e "$exe"
+          rm target/dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.runner }}
+          path: target/dist/*
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - run: cargo build --release --locked -p mpc-app
+      - name: Pack it
+        run: |
+          New-Item -ItemType Directory -Force target\dist, target\pack | Out-Null
+          Copy-Item target\release\mpc-rs.exe target\pack
+          Copy-Item LICENSE target\pack\LICENSE.txt
+          python scripts/licences.py target/pack/THIRD-PARTY.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive target\pack\* target\dist\mpc-rs-windows.zip
+      - name: Install it from the download, start it, take it off
+        shell: powershell
+        run: |
+          $sum = (Get-FileHash target\dist\mpc-rs-windows.zip).Hash.ToLower()
+          New-Item -ItemType Directory target\served | Out-Null
+          Copy-Item target\dist\mpc-rs-windows.zip target\served
+          Set-Content target\served\SHA256SUMS "$sum  mpc-rs-windows.zip"
+          $env:MPC_RS_DOWNLOADS = 'file:///' + (Resolve-Path target\served).Path.Replace('\', '/')
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          $exe = "$env:LOCALAPPDATA\Programs\mpc-rs\mpc-rs.exe"
+          $p = Start-Process $exe --help -Wait -PassThru
+          if ($p.ExitCode) { throw "--help ended with $($p.ExitCode)" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Remove
+          if (Test-Path $exe) { throw 'still there' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: target/dist/*
+          if-no-files-found: error
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: The Android tools
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" > /dev/null
+      - name: The release key
+        if: github.ref_type == 'tag'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ] || { echo "::error::No Android key: just release android-key"; exit 1; }
+          base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/android.p12"
+          echo "MPC_ANDROID_KEYSTORE=$RUNNER_TEMP/android.p12" >> "$GITHUB_ENV"
+      - run: python3 -B crates/mpc-mobile/android/test_install.py
+      - name: Build the APK
+        env:
+          MPC_ANDROID_KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: python3 -B crates/mpc-mobile/android/install.py --apk
+      - run: |
+          mkdir -p target/dist
+          cp target/android/gradle/app/outputs/apk/release/app-release.apk target/dist/mpc-rs-android.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs target/dist/mpc-rs-android.apk
+          python3 scripts/licences.py target/dist/THIRD-PARTY.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: target/dist/*
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [desktop, windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -- * > ../SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "mpc-rs ${GITHUB_REF_NAME#v}" \
+            --notes-file docs/release-notes.md dist/* SHA256SUMS

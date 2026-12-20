@@ -1,39 +1,47 @@
 # mpc-rs on an Android tablet
 
-The `crates/mpc-mobile` crate is the same panel and engine as the desktop app, built as an
-Android app. It needs Android 10 or newer on a 64-bit ARM tablet and is not in the Play
-Store: you build it on a computer and install it on your own tablet.
+The same panel and engine as the desktop app. It needs Android 10 or newer on a 64-bit ARM
+tablet. It is not in the Play Store: you install it from this repository's releases.
 
 <img src="media/android.png" alt="The panel on an Android tablet, playing a sequence" width="720">
 
 It has run in tablet emulators (Android 10 and 16), and not yet on a real tablet. How long a pad takes to sound
 differs a lot between tablets; wired or built-in output is faster than Bluetooth on all of them.
 
-## Build and install
+## Install
 
-On macOS, Linux or Windows with [Rust](https://rustup.rs),
-[just](https://github.com/casey/just), Python 3 and Java 17 or newer:
+**On the tablet itself:** open the
+[latest release](https://github.com/lancekrogers/mpc-rs/releases/latest) in its browser, download
+`mpc-rs-android.apk`, open it, and allow the browser to install apps when it asks.
 
-1. Install the Android tools: [Android Studio](https://developer.android.com/studio), or only
-   its command line tools (on a Mac, `brew install --cask android-commandlinetools`).
-2. Turn on USB debugging on the tablet: Settings > About, tap Build number seven times, then
+**From a computer**, with [just](https://github.com/casey/just), Python 3 and `adb` (on a Mac,
+`brew install --cask android-platform-tools`; on Windows, `winget install Google.PlatformTools`):
+
+1. Turn on USB debugging on the tablet: Settings > About, tap Build number seven times, then
    Settings > System > Developer options > USB debugging.
-3. Connect the tablet with a cable and tap Allow when it asks.
-4. From a clone of this repository:
+2. Connect the tablet with a cable and tap Allow when it asks.
+3. From a clone of this repository:
 
 ```sh
 just install android
 ```
 
-If parts of the Android tools are missing, it prints the command that gets them; that one asks
-you to accept Google's licence. The same command updates the app and keeps your projects.
-Deleting the app deletes its projects, so copy them out in the Files app first.
+Either way again updates the app and keeps your projects. Deleting the app deletes its projects,
+so copy them out in the Files app first.
+
+## Build it yourself
+
+`just install android --build` builds this checkout and installs that. It also needs
+[Rust](https://rustup.rs), Java 17 or newer and the Android tools:
+[Android Studio](https://developer.android.com/studio), or only its command line tools (on a Mac,
+`brew install --cask android-commandlinetools`). If parts of them are missing, it prints the
+command that gets them; that one asks you to accept Google's licence.
 
 | If | Then |
 | --- | --- |
 | you have several Android devices | `just install android SERIAL`; the command lists them |
 | the Android tools are somewhere unusual | set `ANDROID_HOME` to their folder |
-| you build on another computer than last time | Android refuses the update: copy your projects out, delete the app, install again |
+| you change between the release and your own build, or between computers you build on | Android refuses the update: copy your projects out, delete the app, install again |
 | you only want to see what it found | `just install android --dry-run` |
 | you want the APK | `just android build` |
 
@@ -68,7 +76,7 @@ In an emulator, with the emulator and a system image from `sdkmanager`:
 ```sh
 avdmanager create avd -n tablet -d pixel_tablet -k "system-images;android-36;google_apis;arm64-v8a"
 emulator -avd tablet
-just install android
+just install android --build
 ```
 
 [Back to the README](../README.md)
