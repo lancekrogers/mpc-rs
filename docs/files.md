@@ -9,6 +9,7 @@ four sequences ready to play, in the data folder:
 | --- | --- | --- |
 | Linux | `$XDG_CONFIG_HOME/mpc-rs/settings.json` (`~/.config/...`) | `$XDG_DATA_HOME/mpc-rs/projects/` (`~/.local/share/...`) |
 | macOS | `~/Library/Application Support/mpc-rs/settings.json` | `~/Library/Application Support/mpc-rs/projects/` |
+| iPad | the app's own folder | Files app: On My iPad > mpc-rs > mpc-rs > projects ([ipad.md](ipad.md)) |
 | Windows | `%APPDATA%\mpc-rs\settings.json` | `%APPDATA%\mpc-rs\projects\` |
 
 `MPC_RS_CONFIG_DIR` and `MPC_RS_DATA_DIR` move either folder. The project is

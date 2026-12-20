@@ -88,6 +88,21 @@ fn path_value(p: &Path) -> Value {
     Value::String(p.to_string_lossy().into_owned())
 }
 
+/// The saved project folder `last`, or the one of the same name in the projects folder when
+/// the projects folder itself has moved: iOS gives the app a new container path on an update.
+fn find_project(last: &Path, dirs: &Dirs) -> Option<PathBuf> {
+    let holds = |p: &PathBuf| p.join(PROJECT_FILE).is_file();
+    if holds(&last.to_path_buf()) {
+        return Some(last.to_path_buf());
+    }
+    let projects = dirs.projects();
+    let ends = Path::new(dirs.data.file_name()?).join(projects.file_name()?);
+    if !last.parent()?.ends_with(ends) {
+        return None;
+    }
+    Some(projects.join(last.file_name()?)).filter(holds)
+}
+
 /// The last project open, if its folder still holds one; else the first project, made from
 /// the bundled kit and saved at once so a relaunch reopens it.
 fn default_project(
@@ -95,8 +110,8 @@ fn default_project(
     machine: &Machine,
     read_only: bool,
 ) -> Result<(Session, Kit), String> {
-    if let Some(last) = machine.str(machine::LAST_PROJECT).map(PathBuf::from)
-        && last.join(PROJECT_FILE).is_file()
+    if let Some(last) = machine.str(machine::LAST_PROJECT)
+        && let Some(last) = find_project(Path::new(last), dirs)
     {
         return Session::open(&last).map_err(|e| format!("project {}: {e}", last.display()));
     }
@@ -177,4 +192,46 @@ pub fn midi_ports(
     }
     let _ = machine.sync();
     args
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_project_is_found_after_the_app_container_moved() {
+        let root = std::env::temp_dir().join(format!("mpc-rs-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (a, b) = (root.join("A"), root.join("B"));
+        std::fs::create_dir_all(&a).unwrap();
+        let before = Dirs::under(&a);
+        open(&Open::Default, false, Some(&before)).unwrap();
+        let beat = before.projects().join("My Beat");
+        Session::open(&beat).unwrap().0.save().unwrap();
+        let mut m = Machine::load(&before.settings_file(), true);
+        m.set(machine::LAST_PROJECT, Some(path_value(&beat)));
+        m.sync().unwrap();
+        std::fs::rename(&a, &b).unwrap();
+
+        let after = Dirs::under(&b);
+        let again = open(&Open::Default, false, Some(&after)).unwrap();
+        assert_eq!(again.session.dir, Some(after.projects().join("My Beat")));
+
+        std::fs::remove_dir_all(after.projects().join("My Beat")).unwrap();
+        let gone = open(&Open::Default, false, Some(&after)).unwrap();
+        assert_eq!(gone.session.dir, Some(after.projects().join(FIRST_PROJECT)));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_missing_project_from_elsewhere_is_not_swapped_for_one_of_the_same_name() {
+        let root = std::env::temp_dir().join(format!("mpc-rs-elsewhere-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dirs = Dirs::under(&root);
+        let here = dirs.projects().join("Beat");
+        Session::open(&here).unwrap().0.save().unwrap();
+        assert_eq!(find_project(Path::new("/music/Beat"), &dirs), None);
+        assert_eq!(find_project(&here, &dirs), Some(here.clone()));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

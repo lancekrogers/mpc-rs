@@ -1,0 +1,23 @@
+[package]
+name = "mpc-mobile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+mpc-app.workspace = true
+mpc-audio.workspace = true
+eframe.workspace = true
+egui.workspace = true
+log.workspace = true
+block2 = "0.6.2"
+objc2 = "0.6.4"
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVAudioApplication", "AVAudioSession", "AVAudioSessionRoute", "AVAudioSessionTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSError", "NSNotification", "NSOperation", "NSSet", "NSString", "NSURL"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-uniform-type-identifiers = { version = "0.3.2", default-features = false, features = ["std", "UTType"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-uniform-type-identifiers", "UIActivity", "UIActivityViewController", "UIApplication", "UIDocumentPickerViewController", "UIPopoverPresentationController", "UIPresentationController", "UIResponder", "UIScene", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }

@@ -59,6 +59,20 @@ const ACTIONS: [&str; 5] = [
     "DELETE",
     "RESTORE LAST DELETED",
 ];
+const IMPORT: &str = "IMPORT FROM FILES";
+
+/// The file menu: the actions, and bringing files in where the system has a picker.
+fn actions(m: &EngineModel) -> impl Iterator<Item = &'static str> {
+    ACTIONS.into_iter().chain(m.host.as_ref().map(|_| IMPORT))
+}
+
+/// Highlights the file `rel`, if it is in the open folder.
+pub(super) fn show(m: &mut EngineModel, rel: &str) {
+    let at = entries(m)
+        .iter()
+        .position(|e| matches!(e, Entry::File(r) if r == rel));
+    m.ui.menus.at = at.unwrap_or(0);
+}
 
 fn library_path_of(m: &EngineModel, i: usize) -> Option<&str> {
     let id = m.kit.sample_names.get(i)?;
@@ -129,7 +143,7 @@ fn entry_name(m: &EngineModel, e: &Entry) -> String {
 pub(super) fn browser_rows(m: &EngineModel) -> (Vec<(bool, String)>, Option<usize>) {
     if let Some(menu) = &m.ui.browser.menu {
         let rows: Vec<String> = match menu {
-            Menu::Actions(_) => ACTIONS.iter().map(|s| s.to_string()).collect(),
+            Menu::Actions(_) => actions(m).map(str::to_string).collect(),
             Menu::MoveTo { .. } => move_targets(m),
             Menu::Delete { rel, pads } => vec![
                 format!("DELETE {}?", files::name(rel)),
@@ -317,6 +331,10 @@ fn highlighted_rel(m: &EngineModel) -> Option<String> {
 
 fn run_action(m: &mut EngineModel, at: usize) {
     m.ui.browser.menu = None;
+    if at == ACTIONS.len() {
+        super::files_io::import(m);
+        return;
+    }
     let Some(_) = writable(m, ACTIONS[at.min(ACTIONS.len() - 1)]) else {
         return;
     };
@@ -513,8 +531,9 @@ impl Screen for BrowserScreen {
     fn turn_encoder(&self, m: &mut EngineModel, dir: i32, _shift: bool) {
         let clamp = |at: usize, n: usize| (at as i32 + dir).clamp(0, n.max(1) as i32 - 1) as usize;
         let n_targets = move_targets(m).len();
+        let n_actions = actions(m).count();
         match &mut m.ui.browser.menu {
-            Some(Menu::Actions(at)) => *at = clamp(*at, ACTIONS.len()),
+            Some(Menu::Actions(at)) => *at = clamp(*at, n_actions),
             Some(Menu::MoveTo { at, .. }) => *at = clamp(*at, n_targets),
             Some(Menu::Delete { .. }) => {}
             None => {

@@ -55,8 +55,19 @@ impl std::error::Error for AudioError {}
 
 /// A running output stream; audio stops when it is dropped.
 pub struct Output {
-    _stream: cpal::Stream,
+    stream: cpal::Stream,
     pub info: OutputInfo,
+}
+
+impl Output {
+    /// Stops pulling sound from the engine, which stands still meanwhile.
+    pub fn pause(&self) -> Result<(), String> {
+        self.stream.pause().map_err(|e| e.to_string())
+    }
+
+    pub fn resume(&self) -> Result<(), String> {
+        self.stream.play().map_err(|e| e.to_string())
+    }
 }
 
 /// Opens the default output device and plays the project's kit and sequences through it.
@@ -141,13 +152,7 @@ pub fn start_output_prepared(
             Ok(stream) => {
                 stream.play().map_err(|e| AudioError::Play(e.to_string()))?;
                 info.buffer_frames = stream.buffer_size().ok();
-                return Ok((
-                    controller,
-                    Output {
-                        _stream: stream,
-                        info,
-                    },
-                ));
+                return Ok((controller, Output { stream, info }));
             }
             Err(e) => {
                 if matches!(buffer_size, BufferSize::Fixed(_)) {

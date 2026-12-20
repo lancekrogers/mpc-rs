@@ -221,8 +221,9 @@ pub fn poll(m: &mut EngineModel) -> bool {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            m.ui.song.exported = Some(path);
+            m.ui.song.exported = Some(path.clone());
             m.say(format!("song exported to recordings/{file}"));
+            super::files_io::offer(m, &path);
         }
         Ok(Err(err)) => m.say(format!("export failed: {}", err.err)),
         Err(_) => m.say("export failed"),

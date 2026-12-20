@@ -69,7 +69,10 @@ pub fn key_label(spec: &str) -> String {
 }
 
 pub(super) fn primary_key(b: &Binding) -> String {
-    b.keys.first().map_or(String::new(), |k| key_label(k))
+    b.keys
+        .first()
+        .filter(|_| crate::host::DESKTOP)
+        .map_or(String::new(), |k| key_label(k))
 }
 
 pub fn draw(painter: &Painter, layout: &Layout, view: &PanelView, input: &PanelInput) {

@@ -216,6 +216,17 @@ pub fn close(m: &mut EngineModel) {
     m.bank = s.bank;
 }
 
+/// Saves the user's project waiting behind a lesson, when it has changes not yet saved.
+pub fn save_waiting(m: &mut EngineModel) {
+    if let Some(s) = m.ui.learn.stash.as_mut()
+        && s.session.dirty
+        && s.session.dir.is_some()
+        && !s.session.read_only
+    {
+        let _ = s.session.save();
+    }
+}
+
 pub fn active(m: &EngineModel) -> bool {
     m.ui.learn.stash.is_some()
 }

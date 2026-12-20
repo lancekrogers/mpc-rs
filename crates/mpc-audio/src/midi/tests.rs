@@ -406,3 +406,12 @@ fn midi_hits_sound_through_the_engine_without_a_ui_frame() {
     null.pull(256);
     assert_eq!(ctl.status().dropped_commands(), 0);
 }
+
+#[test]
+fn any_controller_is_the_first_thing_plugged_in() {
+    let ports = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let quiet = ports(&["Network Session 1", "mpc-rs"]);
+    assert_eq!(resolve_port(ANY, &quiet), Resolve::Missing);
+    let two = ports(&["Network Session 1", "Pad Controller", "Keys"]);
+    assert_eq!(resolve_port(ANY, &two), Resolve::Found(1));
+}

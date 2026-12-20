@@ -95,7 +95,11 @@ impl<M: PanelModel> Panel<M> {
 
     /// Reads this frame's input, passes the actions on, and paints. Returns the actions.
     pub fn show(&mut self, ui: &mut Ui) -> Vec<PanelAction> {
-        let screen = ui.max_rect();
+        let screen = ui.ctx().content_rect();
+        let whole = ui.ctx().viewport_rect();
+        if whole != screen {
+            ui.painter().rect_filled(whole, 0.0, palette::BACKGROUND);
+        }
         let (events, now) = ui.input(|i| (i.events.clone(), i.time));
         self.model.begin(now);
         let before = self.input_view();
@@ -168,9 +172,36 @@ pub(crate) struct PanelApp<M: PanelModel> {
     on_quit: fn(&mut M),
 }
 
+impl<M: PanelModel> PanelApp<M> {
+    pub(crate) fn new(panel: Panel<M>, on_quit: fn(&mut M)) -> Self {
+        PanelApp { panel, on_quit }
+    }
+
+    pub(crate) fn model(&self) -> &M {
+        &self.panel.model
+    }
+
+    /// Lets go of everything held, as when the window loses the focus, without waiting for
+    /// another frame.
+    pub(crate) fn let_go(&mut self) -> &mut M {
+        if let Some(layout) = self.panel.layout.take() {
+            let view = self.panel.input_view();
+            let lost = [egui::Event::WindowFocused(false)];
+            for a in self.panel.input.handle(&lost, &layout, &view) {
+                self.panel.model.act(a);
+            }
+            self.panel.layout = Some(layout);
+        }
+        &mut self.panel.model
+    }
+}
+
 impl<M: PanelModel> eframe::App for PanelApp<M> {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let actions = self.panel.show(ui);
+        if !crate::host::DESKTOP {
+            return;
+        }
         if actions.iter().any(|a| {
             matches!(
                 a,
@@ -185,7 +216,13 @@ impl<M: PanelModel> eframe::App for PanelApp<M> {
         }
     }
 
+    #[cfg(not(target_os = "ios"))]
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        (self.on_quit)(&mut self.panel.model);
+    }
+
+    #[cfg(target_os = "ios")]
+    fn on_exit(&mut self) {
         (self.on_quit)(&mut self.panel.model);
     }
 }
@@ -230,10 +267,7 @@ pub fn run<M: PanelModel + 'static>(
     touch: crate::touch::Options,
     on_quit: fn(&mut M),
 ) -> ExitCode {
-    let app = PanelApp {
-        panel: Panel::new(model).with_touch(touch),
-        on_quit,
-    };
+    let app = PanelApp::new(Panel::new(model).with_touch(touch), on_quit);
     let options = eframe::NativeOptions {
         viewport: crate::icon::viewport("mpc-rs")
             .with_inner_size([1280.0, 800.0])

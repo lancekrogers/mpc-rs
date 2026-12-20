@@ -12,6 +12,9 @@ mod song '.justfiles/song.just'
 [doc('Latency benches: engine (no device), device and loopback (at the machine)')]
 mod bench '.justfiles/bench.just'
 
+[doc('The iPad app: simulator and device (docs/ipad.md)')]
+mod ios '.justfiles/ios.just'
+
 import '.justfiles/dev.just'
 import '.justfiles/chop.just'
 import '.justfiles/desktop.just'

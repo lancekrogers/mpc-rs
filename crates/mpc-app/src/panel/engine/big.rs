@@ -119,7 +119,7 @@ pub fn sheet(m: &EngineModel) -> Option<Sheet> {
 fn menu(m: &EngineModel) -> Sheet {
     let mut items = Vec::new();
     let mut task = "";
-    for e in super::menu::ENTRIES.iter() {
+    for e in super::menu::entries(m) {
         if e.task != task {
             task = e.task;
             items.push(SheetItem::Heading(task.into()));

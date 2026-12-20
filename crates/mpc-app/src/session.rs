@@ -22,6 +22,15 @@ pub struct Session {
     pub read_only: bool,
 }
 
+/// A project folder as the status line names it: where it is on a computer, its own name on a
+/// tablet, where the path is the system's business.
+fn shown(dir: &Path) -> String {
+    match dir.file_name() {
+        Some(name) if !crate::host::DESKTOP => name.to_string_lossy().into_owned(),
+        _ => dir.display().to_string(),
+    }
+}
+
 impl Session {
     /// The bundled kit, not saved anywhere.
     pub fn bundled() -> Result<(Session, Kit), KitError> {
@@ -66,7 +75,7 @@ impl Session {
             let kit = Kit::from_project(&project, |p| {
                 mpc_core::kit::read_library_file(dir, p).or_else(|e| bundled_file(p).map_err(|_| e))
             });
-            let mut message = format!("opened {}", dir.display());
+            let mut message = format!("opened {}", shown(dir));
             if let Some(who) = project::lock_holder(dir) {
                 message = format!("open in {who}: will not save");
             }
@@ -108,7 +117,7 @@ impl Session {
             copies,
             dirty: false,
             read_only: false,
-            message: format!("new project in {} (saved on SAVE)", dir.display()),
+            message: format!("new project in {} (saved on SAVE)", shown(dir)),
         };
         Ok((session, kit))
     }
@@ -146,7 +155,7 @@ impl Session {
             return Err("read-only (--read-only)".into());
         }
         if dir.join(project::PROJECT_FILE).exists() {
-            return Err(format!("{} already holds a project", dir.display()));
+            return Err(format!("{} already holds a project", shown(dir)));
         }
         if let Some(old) = self.dir.clone() {
             for e in &self.project.library {

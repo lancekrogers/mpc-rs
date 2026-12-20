@@ -1,6 +1,7 @@
 //! Where the app keeps its per-user files: the settings file in the platform's config folder
 //! and the projects in its data folder. `MPC_RS_CONFIG_DIR` and `MPC_RS_DATA_DIR` override
-//! both, as do the XDG variables on Linux.
+//! both, as do the XDG variables on Linux. On iOS both are in the app's own container, the
+//! projects under Documents, where the Files app shows them.
 
 use std::path::PathBuf;
 
@@ -13,12 +14,15 @@ pub enum Platform {
     Linux,
     Mac,
     Windows,
+    Ios,
 }
 
 impl Platform {
     pub fn current() -> Platform {
         if cfg!(target_os = "macos") {
             Platform::Mac
+        } else if cfg!(target_os = "ios") {
+            Platform::Ios
         } else if cfg!(windows) {
             Platform::Windows
         } else {
@@ -73,6 +77,10 @@ pub fn resolve(platform: Platform, env: &dyn Fn(&str) -> Option<String>) -> Opti
             let base = set(env, "APPDATA");
             (base.clone(), base)
         }
+        Platform::Ios => (
+            home.as_ref().map(|h| h.join("Library/Application Support")),
+            home.as_ref().map(|h| h.join("Documents")),
+        ),
     };
     let config = set(env, CONFIG_ENV).or_else(|| config.map(|c| c.join(APP)))?;
     let data = set(env, DATA_ENV).or_else(|| data.map(|d| d.join(APP)))?;
@@ -146,6 +154,15 @@ mod tests {
         assert_eq!(mac.data, mac.config);
         let win = resolve(Platform::Windows, &env(&[("APPDATA", r"C:\A")])).unwrap();
         assert_eq!(win.config, PathBuf::from(r"C:\A").join("mpc-rs"));
+        let ios = resolve(Platform::Ios, &env(&[("HOME", "/c")])).unwrap();
+        assert_eq!(
+            ios.settings_file(),
+            PathBuf::from("/c/Library/Application Support/mpc-rs/settings.json")
+        );
+        assert_eq!(
+            ios.projects(),
+            PathBuf::from("/c/Documents/mpc-rs/projects")
+        );
         assert!(resolve(Platform::Windows, &env(&[("HOME", "/h")])).is_none());
         assert!(resolve(Platform::Linux, &env(&[])).is_none());
     }
@@ -153,7 +170,12 @@ mod tests {
     #[test]
     fn the_overrides_win_on_every_platform() {
         let e = env(&[("HOME", "/h"), (CONFIG_ENV, "/s/c"), (DATA_ENV, "/s/d")]);
-        for p in [Platform::Linux, Platform::Mac, Platform::Windows] {
+        for p in [
+            Platform::Linux,
+            Platform::Mac,
+            Platform::Windows,
+            Platform::Ios,
+        ] {
             let d = resolve(p, &e).unwrap();
             assert_eq!(d.config, PathBuf::from("/s/c"));
             assert_eq!(d.data, PathBuf::from("/s/d"));

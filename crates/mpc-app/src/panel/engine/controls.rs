@@ -396,7 +396,7 @@ impl EngineModel {
                     self.say(format!("the encoder push does nothing on {}", self.title()));
                 }
             }
-            "quit" => {
+            "quit" if crate::host::DESKTOP => {
                 self.closing();
                 self.quit = true;
             }

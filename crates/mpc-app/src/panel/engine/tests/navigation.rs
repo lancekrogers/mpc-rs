@@ -42,7 +42,10 @@ fn every_menu_entry_lands_where_its_buttons_do_and_back_returns() {
 fn a_menu_entry_does_what_the_buttons_do() {
     for (i, e) in ENTRIES.iter().enumerate() {
         let Some(lands) = e.lands else { continue };
-        if matches!(e.via, menu::Via::ResamplePads) {
+        if matches!(
+            e.via,
+            menu::Via::Import | menu::Via::Share | menu::Via::ResamplePads
+        ) {
             continue;
         }
         let mut by_hand = Rig::bundled();
@@ -51,7 +54,7 @@ fn a_menu_entry_does_what_the_buttons_do() {
             menu::Via::Shift(id) => by_hand.shift_tap(id),
             menu::Via::ShiftPad(p) => by_hand.shift_pad(p),
             menu::Via::Learn => by_hand.tap("guide"),
-            menu::Via::ResamplePads => unreachable!(),
+            menu::Via::Import | menu::Via::Share | menu::Via::ResamplePads => unreachable!(),
         }
         assert_eq!(by_hand.m.screen, lands, "{} by hand: {}", e.name, e.combo);
         let mut by_menu = Rig::bundled();

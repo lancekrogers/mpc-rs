@@ -115,6 +115,35 @@ fn free(dir: &Path, rel: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Moves the audio file `from`, from outside the project, into `folder` under a free name.
+pub fn bring_in(dir: &Path, folder: &str, from: &Path) -> Result<String, String> {
+    let file = from
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !mpc_core::import::is_audio_file(from) {
+        let _ = fs::remove_file(from);
+        return Err(format!(
+            "{file}: only WAV, AIFF, FLAC, Ogg and MP3 are read"
+        ));
+    }
+    check_name(&file)?;
+    let rel = free(dir, &join(folder, &file));
+    let to = dir.join(&rel);
+    fs::create_dir_all(dir.join(folder)).map_err(|e| format!("{file}: {e}"))?;
+    if fs::rename(from, &to).is_err() {
+        let part = to.with_extension("part");
+        fs::copy(from, &part)
+            .and_then(|_| fs::rename(&part, &to))
+            .map_err(|e| {
+                let _ = fs::remove_file(&part);
+                format!("{file}: {e}")
+            })?;
+        let _ = fs::remove_file(from);
+    }
+    Ok(rel)
+}
+
 fn rename(dir: &Path, from: &str, to: &str) -> Result<Done, String> {
     let (a, b) = (dir.join(from), dir.join(to));
     if let Some(p) = b.parent() {
