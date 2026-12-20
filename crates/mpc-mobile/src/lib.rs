@@ -1,6 +1,9 @@
-//! The sampler as an iPad app: the same panel, engine and projects as on a computer, started
-//! from the iPad's own entry point. Empty on every other system. See docs/ipad.md.
+//! The sampler as a tablet app: the same panel, engine and projects as on a computer, started
+//! from the tablet's own entry point. Empty on every other system. See docs/ipad.md and
+//! docs/android.md.
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(target_os = "ios")]
 mod files;
 #[cfg(target_os = "ios")]

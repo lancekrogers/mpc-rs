@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 /// True where the app is started from a command line, so a message may name a flag, and the
 /// keys beside the controls are worth showing.
-pub const DESKTOP: bool = cfg!(not(target_os = "ios"));
+pub const DESKTOP: bool = cfg!(not(any(target_os = "ios", target_os = "android")));
 
 pub trait Host {
     /// Shows the system's file picker for audio files.

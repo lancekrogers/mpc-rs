@@ -65,6 +65,12 @@ impl TabletApp {
         self.0.let_go().hidden();
     }
 
+    /// Opens the sound output again when the system took it away, as Android does when
+    /// headphones come or go; None when it plays.
+    pub fn recover_sound(&mut self) -> Option<Result<(), String>> {
+        self.0.model_mut().recover_sound()
+    }
+
     /// In the background: with nothing playing or recording the sound output stops, so the
     /// system can put the app to sleep.
     pub fn background(&mut self) -> Result<(), String> {

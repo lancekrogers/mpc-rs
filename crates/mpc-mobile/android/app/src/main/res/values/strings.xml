@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">mpc-rs</string>
+    <string name="projects">Projects, samples and recordings</string>
+    <string name="playing">Playing</string>
+    <string name="playing_channel">While it plays or records</string>
+</resources>

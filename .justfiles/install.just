@@ -12,6 +12,17 @@ set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 ipad *args:
     @python3 crates/mpc-mobile/ios/install.py "$@"
 
+# Build mpc-rs and put it on your Android tablet (docs/android.md); name the tablet if you have several
+[positional-arguments]
+[unix]
+android *args:
+    @python3 -B crates/mpc-mobile/android/install.py "$@"
+
+# Build mpc-rs and put it on your Android tablet (docs/android.md); name the tablet if you have several
+[windows]
+android *args:
+    @python -B crates/mpc-mobile/android/install.py {{args}}
+
 # Build mpc-rs and add it to the Start menu; run it again to update
 [windows]
 windows:

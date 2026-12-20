@@ -4,3 +4,5 @@
 /bench-results
 /crates/mpc-mobile/ios/mpc-rs.xcodeproj/
 /crates/mpc-mobile/ios/Info.plist
+/crates/mpc-mobile/android/.gradle/
+/crates/mpc-mobile/android/local.properties

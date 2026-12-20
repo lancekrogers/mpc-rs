@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/mpc-core", "crates/mpc-audio", "crates/mpc-app", "crates/mpc-mobile"]
-# The tablet crate is empty off iOS; `just ios` builds it.
+# The tablet crate is empty on a computer; `just ios` and `just android` build it.
 default-members = ["crates/mpc-core", "crates/mpc-audio", "crates/mpc-app"]
 
 [workspace.package]

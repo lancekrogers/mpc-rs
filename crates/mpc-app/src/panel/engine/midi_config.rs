@@ -102,7 +102,9 @@ fn change_midi(m: &mut EngineModel, name: &str, values: &[&str], dir: i32, round
         link.apply(s);
     }
     let note = match (name, next) {
-        ("MIDI Port", _) if cfg!(windows) => " (USB works on macOS, Linux and iPad only)",
+        ("MIDI Port", _) if !crate::midi_link::OWN_PORT => {
+            " (USB works on macOS, Linux and iPad only)"
+        }
         ("MIDI Port", _) => " (opens the ports at the next launch)",
         _ if m.link.is_none() => " (saved; MIDI is not running)",
         _ => "",
