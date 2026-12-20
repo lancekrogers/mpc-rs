@@ -26,6 +26,10 @@ pub enum FromMidi {
 /// The name of the app's own ports.
 pub const VIRTUAL_PORT: &str = "mpc-rs";
 
+/// Why MIDI Port USB does nothing on Windows.
+#[cfg(not(unix))]
+pub const NO_OWN_PORT: &str = "Windows lets no app make a port; use --midi and --midi-out";
+
 /// Key of the rows in the project's app settings.
 pub const SETTINGS_KEY: &str = "midi";
 
@@ -140,6 +144,8 @@ impl MidiLink {
         let sink: Option<Result<MidirSink, String>> = match (usb, out_spec) {
             #[cfg(unix)]
             (true, _) => Some(MidirSink::virtual_port(VIRTUAL_PORT)),
+            #[cfg(not(unix))]
+            (true, None) => Some(Err(NO_OWN_PORT.into())),
             (_, Some(spec)) => Some(MidirSink::connect(spec)),
             _ => None,
         };

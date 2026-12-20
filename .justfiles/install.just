@@ -1,6 +1,7 @@
 # Installing mpc-rs on a device of your own.
 
 set working-directory := '..'
+set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 
 [private]
 @default:
@@ -10,3 +11,13 @@ set working-directory := '..'
 [positional-arguments]
 ipad *args:
     @python3 crates/mpc-mobile/ios/install.py "$@"
+
+# Build mpc-rs and add it to the Start menu; run it again to update
+[windows]
+windows:
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1
+
+# Take mpc-rs off this PC; projects and settings stay
+[windows]
+remove-windows:
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Remove

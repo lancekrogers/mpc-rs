@@ -2,6 +2,7 @@
 # mpc-rs: pad sampler with a touch interface. Run `just` for the recipes.
 
 set dotenv-load := false
+set windows-shell := ['powershell.exe', '-NoLogo', '-NoProfile', '-Command']
 
 [doc('Install on your iPad: just install ipad')]
 mod install '.justfiles/install.just'
