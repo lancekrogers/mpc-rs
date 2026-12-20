@@ -5,13 +5,25 @@ build:
     cargo build --workspace --release
 
 # Run all tests (no audio device, no window; per-user folders point at scratch)
+[unix]
 test:
     MPC_RS_CONFIG_DIR=/tmp/mpc-rs-test/config MPC_RS_DATA_DIR=/tmp/mpc-rs-test/data XDG_CONFIG_HOME=/tmp/mpc-rs-test/xdg-config XDG_DATA_HOME=/tmp/mpc-rs-test/xdg-data cargo test --workspace
 
+# Run all tests (no audio device, no window; per-user folders point at scratch)
+[windows]
+test:
+    $env:MPC_RS_CONFIG_DIR="$env:TEMP\mpc-rs-test\config"; $env:MPC_RS_DATA_DIR="$env:TEMP\mpc-rs-test\data"; cargo test --workspace; exit $LASTEXITCODE
+
 # Open the pad window (mpc-rs flags: just run --help)
+[unix]
 [positional-arguments]
 run *args:
     cargo run --release -p mpc-app -- "$@"
+
+# Open the pad window (mpc-rs flags: just run --help)
+[windows]
+run *args:
+    cargo run --release -p mpc-app -- {{args}}
 
 # Open the pad window with the touch probe readout
 [positional-arguments]

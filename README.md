@@ -9,7 +9,7 @@
 
 <p>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-DEA584?logo=rust&amp;logoColor=white" alt="Rust 1.95 or newer"></a>
-  <a href="#install-and-build"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20iPad-555" alt="Platform: Linux, macOS and iPad"></a>
+  <a href="#install-and-build"><img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20iPad-555" alt="Platform: Linux, macOS, Windows and iPad"></a>
   <a href="#status"><img src="https://img.shields.io/badge/status-early%3A%20playable-d29922" alt="Status: early, playable"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
@@ -264,7 +264,10 @@ for X11. On a PipeWire desktop, sound goes through `pipewire-alsa`.
 **iPad:** from a Mac with Xcode and `brew install xcodegen`, connect the iPad and run
 `just install ipad`. The steps before the first time: [docs/ipad.md](docs/ipad.md).
 
-**Windows:** not built yet.
+**Windows 10 or 11:** Rust with the C++ build tools its installer offers, and
+`winget install Casey.Just`. Then `just run`, or `just install windows` to put mpc-rs in the
+Start menu (`just install remove-windows` takes it off; your projects stay). The other
+recipes here are for macOS and Linux.
 
 Then, from a clone of this repository:
 
