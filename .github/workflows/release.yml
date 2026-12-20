@@ -50,7 +50,7 @@ jobs:
       - run: scripts/package.sh ${{ matrix.system }}
       - name: Install it from the download, start it, take it off
         run: |
-          curl -fsSL https://just.systems/install.sh | bash -s -- --to "$RUNNER_TEMP/bin"
+          curl -fsSL https://just.systems/install.sh | bash -s -- --tag 1.60.0 --to "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
           (cd target/dist && openssl dgst -sha256 -r mpc-rs-* | sed 's/ \*/  /' > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
           export MPC_RS_DOWNLOADS="file://$PWD/target/dist"
