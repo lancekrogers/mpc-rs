@@ -43,6 +43,9 @@ crate. An [egui](https://github.com/emilk/egui) app on top. It reads
 made there plays here. It is aimed at touchscreens first and, later,
 dedicated hardware.
 
+mpc-rs is an independent project, not affiliated with or endorsed by Akai.
+"MPC" and "Akai" are their trademarks.
+
 ## Quick start
 
 With Rust and [just](https://github.com/casey/just) installed (see
@@ -88,9 +91,10 @@ https://github.com/user-attachments/assets/e81516ae-27e1-4354-90ba-06f0b261a180
 
 Early. Playable end to end from the panel, which opens by default: pads in
 eight banks, the transport, every mode and screen of the device's guide that
-has an engine behind it, sampling, chop, effects, song and export. All of it
-is tested over a silent audio backend; very little of it has been tried on a
-real machine, and nothing has been checked by ear.
+has an engine behind it, sampling, chop, effects, song and export. It has been
+used on an iPad and a Windows PC and works on both. The Android app has run
+only in emulators. The automated tests use a silent audio backend, and the
+effects have not been checked by ear one by one.
 
 What works, what has never run on a real device and what MIDI sync does:
 [docs/status.md](docs/status.md). [PARITY.md](PARITY.md) gives every row of

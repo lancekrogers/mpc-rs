@@ -51,7 +51,9 @@ What works from the panel:
 - MIDI in plays pads; MIDI Config holds the guide's MIDI rows, clock in and
   out, Thru, Program Change and Pad MIDI Out.
 
-Never run on a real device: three or more fingers, contact size and the
+Used on real machines: the iPad app and the Windows app, and both work.
+
+Not yet tried on a real device: three or more fingers, contact size and the
 saved touch calibration on Linux; MIDI with a controller (and, on Linux, ALSA
 MIDI and the app's own MIDI port); sampling from a real microphone; touch on
 macOS or Windows. Latency has not been measured on real hardware yet;
@@ -59,9 +61,9 @@ macOS or Windows. Latency has not been measured on real hardware yet;
 The Android app has run in tablet emulators only (Android 10 and 16): touch, four fingers at once,
 recording, files, rotation and playing in the background work there; its sound delay and MIDI
 on a real tablet are unknown.
-The current code was built and tested on macOS only. Code that only builds on
-Linux (the touchscreen reader's contact-size reads, ALSA MIDI, the app's own
-MIDI port) has never been compiled.
+GitHub builds each release for macOS, Windows, Linux (x86_64 and ARM) and Android. The parts
+that only exist on Linux (the touchscreen reader's contact-size reads, ALSA MIDI, the app's own
+MIDI port) are compiled there but have not been tried with real hardware.
 On one Linux touchscreen laptop, earlier builds played two fingers at once
 and felt immediate.
 
